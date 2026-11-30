@@ -66,7 +66,7 @@ Build the Tauri app for the Windows x64 MSVC target:
 npm.cmd --silent run release
 ```
 
-Run this command after every ROMnomicon change, including documentation changes. It runs the Angular production build and the locked Tauri build for Windows x64, then checks that the expected executable exists and is nonempty. It reports **Rebuilt** or **Already current** with the executable path; either is a successful result. Share that executable path with the owner after verification. A failed build prints a short excerpt and the full log path under `target/`. An executable left over from an earlier build does not establish that the latest build succeeded.
+Run this command when the owner needs a Windows executable to see or test application changes. Skip it for documentation-only changes. The script runs the Angular production build and the locked Tauri build for Windows x64, then checks that the executable exists and is nonempty. On success it reports **Rebuilt** or **Already current**. Share the reported executable path with the owner. On failure, the script prints a short excerpt and the full log path under `target/`.
 
 Run the executable with the following command.
 

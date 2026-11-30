@@ -972,6 +972,7 @@ async fn compare_folders(
     sd_folder: PathBuf,
     progress: Channel<ComparisonProgress>,
     artwork_firmware: Option<core::bios::Firmware>,
+    transfer_artwork: Option<core::TransferArtwork>,
 ) -> Outcome<CompareResults> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
@@ -987,7 +988,10 @@ async fn compare_folders(
             return Err("The SD card ROM folder changed. Refresh the drive list.".into());
         }
         let lib=managed::card_library(&settings,&identity)?;
-        let items = profile_items(&lib.lists()?, &profile_id)?;
+        let lists = lib.lists()?;
+        let profile = find_profile(&lists, &profile_id)?;
+        let items = list_items(profile)?;
+        let resolved = transfer_artwork.unwrap_or_default().resolve(artwork_firmware, profile.artwork_type);
         let report_progress = |update| {
             let _ = progress.send(update);
         };
@@ -996,13 +1000,12 @@ async fn compare_folders(
         #[cfg(windows)]
         let result = {
             let store = artwork::managed_store(&state, left)?;
-            let kind = artwork::list_kind(&settings, &profile_id);
-            let art = artwork::proposed_art(&store, kind, left, &result, &BTreeMap::new(), true,
+            let art = artwork::proposed_art(&store, resolved.kind, left, &result, &BTreeMap::new(), true,
                 artwork_firmware == Some(core::bios::Firmware::Minui));
-            state.artworks()?.comparison(result, art, &store, kind, left)
+            state.artworks()?.comparison(result, art, &store, resolved, left)
         };
         #[cfg(not(windows))]
-        let result = state.artworks()?.comparison(result);
+        let result = state.artworks()?.comparison(result, resolved);
         Ok(result)
     })
     .await
@@ -1034,10 +1037,17 @@ async fn read_rom_artwork(
 }
 
 fn profile_items(profiles: &[Profile], id: &str) -> Outcome<Vec<ListItem>> {
-    let profile = profiles
+    list_items(find_profile(profiles, id)?)
+}
+
+fn find_profile<'a>(profiles: &'a [Profile], id: &str) -> Outcome<&'a Profile> {
+    Ok(profiles
         .iter()
         .find(|list| list.id == id)
-        .ok_or("Choose a ROM list.")?;
+        .ok_or("Choose a ROM list.")?)
+}
+
+fn list_items(profile: &Profile) -> Outcome<Vec<ListItem>> {
     core::validate_profile(profile)?;
     if profile.schema_version == 1 {
         profile
@@ -1070,10 +1080,14 @@ struct CopyRequest {
     bios_plan_id: Option<String>,
     artwork_firmware: Option<core::bios::Firmware>,
     #[serde(default)]
+    transfer_artwork: core::TransferArtwork,
+    #[serde(default)]
     artwork_only: bool,
     #[cfg(windows)]
     #[serde(default)]
     art_approval: Vec<artwork::ArtApproval>,
+    #[cfg(windows)]
+    art_review: Option<artwork::ArtReview>,
     #[serde(default)]
     destinations: std::collections::BTreeMap<String, String>,
     #[serde(default)]
@@ -1296,9 +1310,11 @@ async fn copy_roms(
             {
                 state.check_metadata_write(&request.root, &request.identity)?;
             }
-            let lib=managed::card_library(&settings,&request.identity)?;
-        let items = profile_items(&lib.lists()?, &request.profile_id)?;
-        lib.check_list(&items)?;
+            let lib = managed::card_library(&settings, &request.identity)?;
+            let lists = lib.lists()?;
+            let profile = find_profile(&lists, &request.profile_id)?;
+            let items = list_items(profile)?;
+            lib.check_list(&items)?;
             let left = settings
                 .left
                 .as_deref()
@@ -1348,12 +1364,18 @@ async fn copy_roms(
                         return Err("An artwork-only upload cannot include ROM selections.".into());
                     }
                     check()?;
-                    let kind = artwork::list_kind(&settings, &request.profile_id);
-                    let store = artwork::managed_store(&state, left)?;
                     let uploads_to_card = request
                         .selections
                         .iter()
                         .any(|selection| selection.direction == core::CopyDirection::ToCard);
+                    let review = artwork::ArtReview::new(&request, profile);
+                    if request.artwork_only || uploads_to_card {
+                        if request.art_review.as_ref() != Some(&review) {
+                            return Err("The artwork selection changed. Review the upload again.".into());
+                        }
+                    }
+                    let kind = review.resolved.kind;
+                    let store = artwork::managed_store(&state, left)?;
                     let art = if kind.is_some() && (request.artwork_only || uploads_to_card) {
                         let (comparison, targets) =
                             artwork::art_targets(left, &right, &items, &request.selections, &control)?;
@@ -1367,8 +1389,10 @@ async fn copy_roms(
                             request.minui_art(),
                         );
                         artwork::validate_art_upload(rows, &comparison, &request)?
-                    } else {
+                    } else if request.art_approval.is_empty() && !request.artwork_only {
                         Vec::new()
+                    } else {
+                        return Err("The artwork proposal changed. Review the upload again.".into());
                     };
                     let mut report = core::copy_missing_with(
                         left,
@@ -1903,6 +1927,7 @@ fn main() {
             artwork::import_artwork,
             #[cfg(windows)]
             artwork::preview_art_upload,
+            artwork::firmware_artwork_defaults,
             #[cfg(windows)]
             scrape::scrape_artwork,
             #[cfg(windows)]

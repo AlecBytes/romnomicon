@@ -91,6 +91,62 @@ impl ListArtwork {
     }
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum TransferArtwork {
+    Mode(TransferArtworkMode),
+    Explicit(ListArtwork),
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum TransferArtworkMode {
+    FirmwareDefault,
+    UseListSetting,
+}
+
+impl Default for TransferArtwork {
+    fn default() -> Self {
+        Self::Mode(TransferArtworkMode::FirmwareDefault)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedTransferArtwork {
+    pub kind: Option<ArtworkKind>,
+    pub app_fallback: bool,
+}
+
+pub const FIRMWARE_ARTWORK_DEFAULTS: &[(bios::Firmware, ArtworkKind)] = &[
+    // https://github.com/goweiwen/Allium/blob/main/README.md
+    (bios::Firmware::Allium, ArtworkKind::BoxArt),
+    // https://github.com/ericreinsmidt/TortOS/blob/main/docs/guide.md
+    (bios::Firmware::Tortos, ArtworkKind::BoxArt),
+];
+
+impl TransferArtwork {
+    pub fn resolve(
+        self,
+        firmware: Option<bios::Firmware>,
+        list: Option<ListArtwork>,
+    ) -> ResolvedTransferArtwork {
+        let mut app_fallback = false;
+        let kind = match self {
+            Self::Explicit(artwork) => artwork.kind(),
+            Self::Mode(TransferArtworkMode::UseListSetting) => list.unwrap_or_default().kind(),
+            Self::Mode(TransferArtworkMode::FirmwareDefault) => {
+                let preferred = FIRMWARE_ARTWORK_DEFAULTS
+                    .iter()
+                    .find_map(|&(profile, kind)| (Some(profile) == firmware).then_some(kind));
+                app_fallback = preferred.is_none();
+                Some(preferred.unwrap_or(ArtworkKind::BoxArt))
+            }
+        };
+        ResolvedTransferArtwork { kind, app_fallback }
+    }
+}
+
 pub fn relative(path: &str) -> Outcome<PathBuf> {
     if path.is_empty() || path.len() > 4096 {
         return Err("Empty or excessively long relative path.".into());

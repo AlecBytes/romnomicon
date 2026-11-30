@@ -552,4 +552,69 @@ mod tests {
             "none"
         );
     }
+
+    #[test]
+    fn transfer_artwork_resolves_the_selected_image_and_exports_its_bytes() {
+        let (temp, library, card) = fixture();
+        let rom = "GB/Game.gb";
+        let store = ArtLibrary::new(temp.path(), &library).unwrap();
+        let box_art = png(2, 2, 10);
+        let screenshot = png(2, 2, 20);
+        for (kind, art) in [
+            (ArtworkKind::BoxArt, &box_art),
+            (ArtworkKind::Screenshot, &screenshot),
+        ] {
+            store.save(rom, kind, art, false, || false).unwrap();
+        }
+        let list = Some(ListArtwork::Screenshot);
+        let firmware = Some(bios::Firmware::Minui);
+        for (choice, expected, fallback) in [
+            ("firmware-default", &box_art, true),
+            ("use-list-setting", &screenshot, false),
+        ] {
+            let card = card.join(choice);
+            let choice: TransferArtwork = serde_json::from_value(serde_json::json!(choice)).unwrap();
+            let resolved = choice.resolve(firmware, list);
+            assert_eq!(resolved.app_fallback, fallback);
+            let bytes = store.png(rom, resolved.kind.unwrap()).unwrap();
+            assert_eq!(bytes, expected.0);
+
+            let system = card.join("GB");
+            fs::create_dir_all(&system).unwrap();
+            let (preview, rendered) = card_art(&system, &card.join(rom), &bytes, true).unwrap();
+            let destination = preview.destination.unwrap();
+            assert_eq!(destination, system.join(".res/Game.gb.png"));
+            assert!(!destination.exists());
+            upload(&card, &destination, &rendered, || Ok(())).unwrap();
+            assert_eq!(fs::read(&destination).unwrap(), rendered);
+        }
+    }
+
+    #[test]
+    fn transfer_artwork_distinguishes_fallback_legacy_and_explicit_choices() {
+        let list_choice = TransferArtwork::Mode(TransferArtworkMode::UseListSetting);
+        assert_eq!(
+            list_choice.resolve(None, None).kind,
+            Some(ArtworkKind::BoxArt)
+        );
+        assert_eq!(list_choice.resolve(None, Some(ListArtwork::None)).kind, None);
+        for firmware in [bios::Firmware::Allium, bios::Firmware::Tortos] {
+            let resolved =
+                TransferArtwork::default().resolve(Some(firmware), Some(ListArtwork::None));
+            assert_eq!(resolved.kind, Some(ArtworkKind::BoxArt));
+            assert!(!resolved.app_fallback);
+        }
+        for (wire, kind) in [
+            ("boxArt", Some(ArtworkKind::BoxArt)),
+            ("screenshot", Some(ArtworkKind::Screenshot)),
+            ("titleScreen", Some(ArtworkKind::TitleScreen)),
+            ("box3d", Some(ArtworkKind::Box3d)),
+            ("cartridge", Some(ArtworkKind::Cartridge)),
+            ("logo", Some(ArtworkKind::Logo)),
+            ("none", None),
+        ] {
+            let choice: TransferArtwork = serde_json::from_value(serde_json::json!(wire)).unwrap();
+            assert_eq!(choice.resolve(None, Some(ListArtwork::Screenshot)).kind, kind);
+        }
+    }
 }

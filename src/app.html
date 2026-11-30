@@ -133,17 +133,35 @@
           <div class="actions"><button type="button" class="primary" (click)="saveFolderMappings()" [disabled]="!!busy">Save mappings</button></div>
         </section>
       }
-      <div class="bios-setup">
-        <label class="bios-toggle"><input type="checkbox" [checked]="includeBios" (change)="toggleBios($any($event.target).checked)" [disabled]="!!busy"> Include BIOS</label>
+      <section class="transfer-options" aria-labelledby="transfer-options-title">
+        <h2 id="transfer-options-title">Transfer options</h2>
+        <div class="transfer-options-fields">
           <div class="field">
-            <label for="bios-firmware">SD card firmware</label>
-            <select id="bios-firmware" [value]="firmware" (change)="selectFirmware($any($event.target).value)" [disabled]="!!busy || !selectedDrive">
-              <option value="" [selected]="!firmware">Default artwork layout</option>
+            <label for="sd-firmware">SD card firmware</label>
+            <select id="sd-firmware" [value]="firmware" (change)="selectFirmware($any($event.target).value)" [disabled]="!!busy || !selectedDrive">
+              <option value="" [selected]="!firmware">Unspecified</option>
               @for (option of firmwareOptions; track option.id) {
                 <option [value]="option.id" [selected]="firmware === option.id">{{option.label}}</option>
               }
             </select>
           </div>
+          <div class="field">
+            <label for="transfer-artwork">Artwork to transfer</label>
+            <select id="transfer-artwork" [value]="transferArtwork" (change)="selectTransferArtwork($any($event.target).value)"
+              [disabled]="!!busy" [attr.aria-describedby]="transferArtworkHint ? 'transfer-artwork-hint' : null">
+              <option value="firmware-default" [selected]="transferArtwork === 'firmware-default'">Firmware default</option>
+              <option value="use-list-setting" [selected]="transferArtwork === 'use-list-setting'">Use list setting</option>
+              @for (media of mediaOptions; track media.id) {
+                <option [value]="media.id" [selected]="transferArtwork === media.id">{{media.label}}</option>
+              }
+              <option value="none" [selected]="transferArtwork === 'none'">No artwork</option>
+            </select>
+          </div>
+          <label class="bios-toggle"><input type="checkbox" [checked]="includeBios" (change)="toggleBios($any($event.target).checked)" [disabled]="!!busy"> Include BIOS</label>
+          @if (transferArtworkHint; as hint) {
+            <small id="transfer-artwork-hint" class="muted">{{hint}}</small>
+          }
+        </div>
         @if (includeBios) {
           @if (firmware === 'generic') {
             <div class="field">
@@ -153,7 +171,7 @@
           } @else if (firmwareFolder) { <small class="muted">On-card destination /{{firmwareFolder}}</small> }
           @if (biosSetupIssue) { <p class="setup-note">{{biosSetupIssue}} Compare can run for ROMs only.</p> }
         }
-      </div>
+      </section>
       @if (compareBlocker) { <p class="setup-note" id="compare-reason">{{compareBlocker}}</p> }
     </section>
     <section class="panel comparison" aria-labelledby="comparison-title">
@@ -290,7 +308,7 @@
                               <rom-thumbnail [artwork]="row.artwork"></rom-thumbnail>
                               <span><span class="file-name">{{row.filename}}</span> @if (row.path !== row.filename) { <small class="result-path file-name">{{row.path}}</small> }</span>
                             </div>  @if (row.cardArt; as art) {
-                            <small [attr.title]="art.destination">{{mediaLabel(profile?.artworkType ?? 'boxArt')}}: {{cardArtLabels[art.status]}} @if (art.message) { <span>{{art.message}}</span> }</small>
+                            <small [attr.title]="art.destination">{{mediaLabel(result.transferArtwork.kind ?? 'none')}} · {{cardArtLabels[art.status]}} @if (art.message) { <span>{{art.message}}</span> }</small>
                           }
                           </th>
                             <td>
@@ -936,6 +954,7 @@
   <form method="dialog">
     <h2 id="art-transfer-title">Review artwork upload</h2>
     @if (artReview; as review) {
+      @if (review.kind; as kind) { <p>{{mediaLabel(kind)}}</p> }
       <ul class="scrape-result-list">
         @for (row of review.rows; track row.index) {
           <li><strong>{{row.rom}}</strong> <small>{{cardArtLabels[row.status]}}</small>

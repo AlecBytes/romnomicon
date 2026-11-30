@@ -51,6 +51,8 @@ pub struct CompareRow {
 pub struct CompareResults {
     rows: Vec<CompareRow>,
     issues: Vec<String>,
+    #[serde(rename = "transferArtwork")]
+    transfer_artwork: core::ResolvedTransferArtwork,
 }
 
 impl ArtworkRegistry {
@@ -62,12 +64,19 @@ impl ArtworkRegistry {
     }
 
     #[cfg(not(windows))]
-    pub fn comparison(&mut self, result: Comparison) -> CompareResults {
+    pub fn comparison(
+        &mut self,
+        result: Comparison,
+        transfer_artwork: core::ResolvedTransferArtwork,
+    ) -> CompareResults {
         let entries =
             result
                 .rows
                 .iter()
                 .map(|row| {
+                    if transfer_artwork.kind.is_none() {
+                        return Vec::new();
+                    }
                     row.left
                         .iter()
                         .filter_map(|path| ArtworkSource::from_scanned(&result.library_base, path))
@@ -86,6 +95,7 @@ impl ArtworkRegistry {
         CompareResults {
             rows,
             issues: result.issues,
+            transfer_artwork,
         }
     }
 
@@ -95,14 +105,14 @@ impl ArtworkRegistry {
         result: Comparison,
         art: Vec<ArtUploadRow>,
         store: &core::art_library::ArtLibrary,
-        kind: Option<ArtworkKind>,
+        transfer_artwork: core::ResolvedTransferArtwork,
         library: &Path,
     ) -> CompareResults {
         let sources = result
             .rows
             .iter()
             .map(|row| {
-                let Some(kind) = kind else { return Vec::new() };
+                let Some(kind) = transfer_artwork.kind else { return Vec::new() };
                 let [source] = row.left.as_slice() else {
                     return Vec::new();
                 };
@@ -128,6 +138,7 @@ impl ArtworkRegistry {
         CompareResults {
             rows,
             issues: result.issues,
+            transfer_artwork,
         }
     }
 
@@ -279,13 +290,40 @@ fn scanned_relative<'a>(library: &Path, scanned: &'a str) -> &'a str {
     }
 }
 
+#[tauri::command]
+pub fn firmware_artwork_defaults() -> &'static [(core::bios::Firmware, ArtworkKind)] {
+    core::FIRMWARE_ARTWORK_DEFAULTS
+}
+
 #[cfg(windows)]
-pub fn list_kind(settings: &Settings, profile_id: &str) -> Option<ArtworkKind> {
-    settings
-        .profiles
-        .iter()
-        .find(|list| list.id == profile_id)
-        .and_then(|list| list.artwork_type.unwrap_or_default().kind())
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ArtReview {
+    identity: String,
+    profile_id: String,
+    firmware: Option<core::bios::Firmware>,
+    choice: core::TransferArtwork,
+    pub(super) resolved: core::ResolvedTransferArtwork,
+}
+
+#[cfg(windows)]
+impl ArtReview {
+    pub(super) fn new(request: &CopyRequest, profile: &Profile) -> Self {
+        Self {
+            identity: request.identity.clone(),
+            profile_id: profile.id.clone(),
+            firmware: request.artwork_firmware,
+            choice: request.transfer_artwork,
+            resolved: request.transfer_artwork.resolve(request.artwork_firmware, profile.artwork_type),
+        }
+    }
+}
+
+#[cfg(windows)]
+#[derive(Serialize)]
+pub(crate) struct ArtUploadPreview {
+    rows: Vec<ArtUploadRow>,
+    review: ArtReview,
 }
 
 #[cfg(windows)]
@@ -518,13 +556,15 @@ fn only_matching(rows: &mut Vec<ArtUploadRow>, comparison: &Comparison, request:
 pub(crate) async fn preview_art_upload(
     app: AppHandle,
     request: CopyRequest,
-) -> Outcome<Vec<ArtUploadRow>> {
+) -> Outcome<ArtUploadPreview> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
         let _access = state.card_access()?;
         let settings = state.snapshot()?;
-        let lib=managed::card_library(&settings,&request.identity)?;
-        let items=profile_items(&lib.lists()?,&request.profile_id)?;
+        let lib = managed::card_library(&settings, &request.identity)?;
+        let lists = lib.lists()?;
+        let profile = find_profile(&lists, &request.profile_id)?;
+        let items = list_items(profile)?;
         lib.check_list(&items)?;
         let library = settings
             .left
@@ -538,6 +578,11 @@ pub(crate) async fn preview_art_upload(
         .filter(|card| *card == request.sd_folder)
         .ok_or("The SD card ROM folder changed.")?;
         validate_destination_approvals(&request, &card, library)?;
+        let review = ArtReview::new(&request, profile);
+        if review.resolved.kind.is_none() {
+            check_card(&request.root, &request.identity)?;
+            return Ok(ArtUploadPreview { rows: Vec::new(), review });
+        }
         let control = core::CopyControl {
             cancelled: &|| false,
             progress: &|_| {},
@@ -546,7 +591,7 @@ pub(crate) async fn preview_art_upload(
         let (comparison, targets) = art_targets(library, &card, &items, &request.selections, &control)?;
         let mut rows = proposed_art(
             &managed_store(&state, library)?,
-            list_kind(&settings, &request.profile_id),
+            review.resolved.kind,
             library,
             &comparison,
             &targets,
@@ -555,10 +600,55 @@ pub(crate) async fn preview_art_upload(
         );
         only_matching(&mut rows, &comparison, &request);
         check_card(&request.root, &request.identity)?;
-        Ok(rows)
+        Ok(ArtUploadPreview { rows, review })
     })
     .await
     .map_err(describe)?
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn artwork_review_changes_with_transfer_options_and_target() {
+        let mut request: CopyRequest = serde_json::from_value(serde_json::json!({
+            "profileId": "games",
+            "root": "E:\\",
+            "identity": "first-card",
+            "sdFolder": "E:\\Roms",
+            "selections": [],
+            "transferArtwork": "firmware-default"
+        }))
+        .unwrap();
+        let mut profile: Profile = serde_json::from_value(serde_json::json!({
+            "schemaVersion": 2,
+            "id": "games",
+            "name": "Games",
+            "artworkType": "boxArt"
+        }))
+        .unwrap();
+        let original = ArtReview::new(&request, &profile);
+        let round_trip: ArtReview =
+            serde_json::from_value(serde_json::to_value(&original).unwrap()).unwrap();
+        assert!(round_trip == original);
+
+        request.artwork_firmware = Some(core::bios::Firmware::Minui);
+        let minui = ArtReview::new(&request, &profile);
+        assert_eq!(minui.resolved, original.resolved);
+        assert!(minui != original);
+
+        request.transfer_artwork =
+            core::TransferArtwork::Mode(core::TransferArtworkMode::UseListSetting);
+        let list_choice = ArtReview::new(&request, &profile);
+        assert!(list_choice != minui);
+        profile.artwork_type = Some(core::ListArtwork::None);
+        assert!(ArtReview::new(&request, &profile) != list_choice);
+
+        let before_swap = ArtReview::new(&request, &profile);
+        request.identity = "second-card".into();
+        assert!(ArtReview::new(&request, &profile) != before_swap);
+    }
 }
 
 #[cfg(windows)]

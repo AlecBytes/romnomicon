@@ -61,7 +61,9 @@ Manual checks with the Windows executable:
 - Open **Art** in Retro Vibes and Retro Emo at 1050 × 760 and 760 × 560. The system list, search, missing-only filter, type selector, and action buttons must stay usable, and the job panel and results list must scroll inside their panels.
 - Scrape one ROM, the checked ROMs, and a system. Cancel mid-job and confirm completed images stay. Use **Retry failed** and resolve an ambiguous match from the results.
 - Run **Import existing artwork** against a copy of a library with `Imgs`, `.previews`, and `.res` images. Check the preview, the shared-image warning, and that the source files are unchanged.
-- In **ROM Lists**, change a list's **Artwork type**, including **No artwork**, and confirm it persists after restart. In Compare, check the artwork status column, then use **Upload artwork** and a combined upload on scratch media with and without the MinUI firmware selected.
+- Save a list with **Screenshot** and use synthetic ROMs with visibly different screenshots and 2D box art. In Compare, confirm the default selection and fallback hint show 2D box art. Check the result rows, review, and copied image on scratch media. Repeat on a fresh fixture with **Use list setting** and check that all three show the screenshot. Verify list settings persist after restart, including **No artwork**.
+- Exercise single-ROM, bulk, and artwork-only transfers. With **No artwork**, check that artwork statuses are hidden and **Upload artwork** is disabled. Verify a missing selected image still allows ROM upload, a different destination image is preserved, and selecting MinUI produces its sized PNG at the launcher-relative path.
+- Change artwork or firmware after preview and verify an old review cannot authorize a write. Swap cards at the same drive letter and repeat. Confirm refresh and upload completion preserve the choice for the same list and card, while changing either resets it. At both supported window sizes, check keyboard navigation and that artwork remains available with BIOS off.
 
 ## BIOS
 

@@ -15,6 +15,12 @@ import { ScraperAccountSettings, mediaOptions, providerOptions, regionOptions, s
 
 interface ListItem extends ScrapeItem { artwork?: string; artworkTypes?: ScrapeMedia[]; }
 type ListArt = ScrapeMedia | 'none';
+type TransferArtwork = ListArt | 'firmware-default' | 'use-list-setting';
+interface ResolvedTransferArtwork { kind: ScrapeMedia | null; appFallback: boolean; }
+interface ArtReview {
+  identity: string; profileId: string; firmware: Firmware | null; choice: TransferArtwork;
+  resolved: ResolvedTransferArtwork;
+}
 interface ArtImportRow { item: ScrapeItem; kind: ScrapeMedia; candidates: string[]; issue: string | null; }
 interface ArtApproval { index: number; kind: ScrapeMedia; destination: string; digest: number[]; }
 interface ArtUploadRow { index: number; rom: string; status: string; destination: string | null; message?: string; approval: ArtApproval | null; }
@@ -22,7 +28,7 @@ interface TransferOptions {
   selections: ReturnType<typeof copySelections>; destinations: Record<string, string>;
   existingDestinations?: string[];
   bios: { firmware: Firmware | ''; genericFolder: string | null } | null;
-  biosPlanId: string | null; artworkOnly?: boolean; artApproval?: ArtApproval[];
+  biosPlanId: string | null; artworkOnly?: boolean; artApproval?: ArtApproval[]; artReview?: ArtReview;
 }
 interface Profile { artworkType?: ListArt; id: string; name: string; entries?: string[]; items?: ListItem[]; }
 type MenuPosition = 'top' | 'left' | 'right';
@@ -39,7 +45,7 @@ interface CardRecord {
 interface CardFile { status: 'missing' | 'valid' | 'invalid' | 'unsupported'; record: CardRecord | null; revision: string | null; error: string | null; }
 interface CardSaveResult { file: CardFile; warning: string | null; }
 interface Drive { root: string; label: string; identity: string; metadata: CardFile; duplicateId: boolean; identityChanged: boolean; }
-interface Comparison { rows: Row[]; issues: string[]; }
+interface Comparison { rows: Row[]; issues: string[]; transferArtwork: ResolvedTransferArtwork; }
 type ComparisonProgress = { phase: 'scan-library' | 'scan-card' } | { phase: 'match-names'; checked: number; total: number };
 interface CopyReport { copied: number; bios_copied: number; artwork_copied: number; artwork_issues: string[]; issues: string[]; cancelled: boolean; }
 interface CopyProgress { checked: number; total: number; current: string; }
@@ -109,7 +115,7 @@ class RomCurator implements OnInit {
   artSelection = new Set<string>();
   artImport: ArtImportRow[] | null = null;
   artImportChoices = new Map<number, string>();
-  artReview: { rows: ArtUploadRow[]; submit: () => Promise<void>; canSubmit: boolean } | null = null;
+  artReview: { rows: ArtUploadRow[]; kind: ScrapeMedia | null; submit: () => Promise<void>; canSubmit: boolean } | null = null;
   readonly cardArtLabels: Record<string, string> = {
     ready: 'Ready to upload', present: 'Already on card', 'missing-local': 'Missing locally',
     conflict: 'Artwork conflict', available: 'Available for ROM upload', 'review-rom': 'Review ROM match',
@@ -169,6 +175,9 @@ class RomCurator implements OnInit {
   private savedKeys = new Set<string>();
   private discardAction: (() => void) | null = null;
   includeBios = false;
+  transferArtwork: TransferArtwork = 'firmware-default';
+  private firmwareArtworkDefaults = new Map<Firmware, ScrapeMedia>();
+  private transferRevision = 0;
   firmware: Firmware | '' = '';
   genericBiosFolder: string | null = null;
   biosPreview: BiosPreview | null = null;
@@ -211,7 +220,16 @@ class RomCurator implements OnInit {
   ngOnInit() {
     void this.perform('Loading lists…', async () => {
       await getCurrentWindow().onResized(() => this.scheduleWindowSizeSave());
-      [this.settings, this.systems, this.drives] = await Promise.all([invoke<Settings>('dashboard'), invoke<Systems>('system_options'), invoke<Drive[]>('list_drives')]);
+      const [settings, systems, drives, artworkDefaults] = await Promise.all([
+        invoke<Settings>('dashboard'),
+        invoke<Systems>('system_options'),
+        invoke<Drive[]>('list_drives'),
+        invoke<[Firmware, ScrapeMedia][]>('firmware_artwork_defaults'),
+      ]);
+      this.settings = settings;
+      this.systems = systems;
+      this.drives = drives;
+      this.firmwareArtworkDefaults = new Map(artworkDefaults);
       this.selectedId = this.settings.profiles[0]?.id ?? '';
       this.syncWindowSizeInputs();
       this.page = this.settings.left ? 'library' : 'setup';
@@ -337,6 +355,22 @@ class RomCurator implements OnInit {
   get artImportReady() { return [...this.artImportChoices.values()].some(Boolean); }
   selectVisibleArt() { for (const item of this.artRows) this.toggleArt(item, true); }
   mediaLabel(kind: ListArt) { return this.mediaOptions.find(media => media.id === kind)?.label ?? 'No artwork'; }
+
+  get transferArtworkHint() {
+    const result = this.comparison?.transferArtwork;
+    if (this.transferArtwork === 'use-list-setting') {
+      if (!this.profile) return '';
+      const kind = result ? result.kind ?? 'none' : this.profile.artworkType ?? 'boxArt';
+      return kind === 'none' ? 'No artwork' : `Using ${this.mediaLabel(kind)}`;
+    }
+    if (this.transferArtwork === 'firmware-default') {
+      const preferred = this.firmware ? this.firmwareArtworkDefaults.get(this.firmware) : undefined;
+      const kind = result?.kind ?? preferred ?? 'boxArt';
+      const fallback = result?.appFallback ?? !preferred;
+      return `Using ${this.mediaLabel(kind)}${fallback ? ' · app fallback' : ''}`;
+    }
+    return '';
+  }
   toggleArt(item: ListItem, checked: boolean) {
     if (checked) this.artSelection.add(this.key(item));
     else this.artSelection.delete(this.key(item));
@@ -821,10 +855,28 @@ class RomCurator implements OnInit {
   }
 
   selectFirmware(firmware: Firmware | '') {
+    if (firmware === this.firmware) return;
     this.firmware = firmware;
     this.genericBiosFolder = null;
+    this.invalidateTransfer();
+  }
+
+  selectTransferArtwork(choice: TransferArtwork) {
+    if (choice === this.transferArtwork) return;
+    this.transferArtwork = choice;
+    this.invalidateTransfer();
+  }
+
+  private invalidateTransfer() {
+    this.transferRevision++;
     this.comparison = null;
-    this.invalidateBios();
+    this.copyReport = null;
+    this.artReview = null;
+    this.folderReview = null;
+    this.folderReviewErrors.clear();
+    this.biosReview = null;
+    this.biosPreview = null;
+    this.biosPreviewError = '';
   }
 
   pickGenericBiosFolder() {
@@ -1030,8 +1082,12 @@ class RomCurator implements OnInit {
   private async reloadSelectedDrive(root: string, identity: string) {
     this.drives = await invoke<Drive[]>('list_drives');
     const drive = this.drives.find(item => item.root === root && item.identity === identity) ?? null;
-    this.selectedDrive = drive;
-    if (drive) await this.resolveSdFolder(drive, this.sdFallback);
+    if (drive) {
+      this.selectedDrive = drive;
+      await this.resolveSdFolder(drive, this.sdFallback);
+    } else {
+      this.resetSdFolder(null);
+    }
   }
 
   ejectSdCard(dialog: HTMLDialogElement, allowReader = false) {
@@ -1073,6 +1129,7 @@ class RomCurator implements OnInit {
 
   private resetSdFolder(drive: Drive | null) {
     const changed = drive?.identity !== this.selectedDrive?.identity || drive?.root !== this.selectedDrive?.root;
+    if (drive?.identity !== this.selectedDrive?.identity) this.transferArtwork = 'firmware-default';
     if (changed) {
       this.firmware = '';
       this.genericBiosFolder = null;
@@ -1089,8 +1146,7 @@ class RomCurator implements OnInit {
     this.sdFallback = null;
     this.folderLayout = [];
     this.folderChoices.clear();
-    this.comparison = null;
-    this.copyReport = null;
+    this.invalidateTransfer();
     this.cardDraft = null;
     this.cardRevision = null;
     this.cardDialogError = '';
@@ -1142,15 +1198,24 @@ class RomCurator implements OnInit {
     });
   }
 
-  select(id: string) { this.selectedId = id; this.comparison = null; this.copyReport = null; }
+  select(id: string) {
+    if (id !== this.selectedId) this.transferArtwork = 'firmware-default';
+    this.selectedId = id;
+    this.invalidateTransfer();
+  }
 
   private comparisonRequest() {
     const drive = this.selectedDrive;
     if (!drive || !this.sdFolder) throw new Error('Choose an SD card ROM folder.');
-    return { profileId: this.selectedId, root: drive.root, identity: drive.identity, fallback: this.sdFallback, sdFolder: this.sdFolder, artworkFirmware: this.firmware || null };
+    return {
+      profileId: this.selectedId, root: drive.root, identity: drive.identity,
+      fallback: this.sdFallback, sdFolder: this.sdFolder, artworkFirmware: this.firmware || null,
+      transferArtwork: this.transferArtwork,
+    };
   }
 
   private async runComparison(request: ReturnType<RomCurator['comparisonRequest']>) {
+    const revision = this.transferRevision;
     this.expandedReview.clear();
     this.biosPreview = null;
     this.biosPreviewError = '';
@@ -1161,7 +1226,9 @@ class RomCurator implements OnInit {
       this.change.markForCheck();
     };
     try {
-      this.comparison = await invoke<Comparison>('compare_folders', { ...request, progress });
+      const comparison = await invoke<Comparison>('compare_folders', { ...request, progress });
+      if (revision !== this.transferRevision) return;
+      this.comparison = comparison;
     } finally {
       progress.onmessage = () => {};
       this.compareProgress = null;
@@ -1170,7 +1237,8 @@ class RomCurator implements OnInit {
       this.biosChecking = true;
       this.change.markForCheck();
       try {
-        this.biosPreview = await invoke<BiosPreview>('preview_bios', { request: { ...request, selections: [], bios: this.biosOptions } });
+        const preview = await invoke<BiosPreview>('preview_bios', { request: { ...request, selections: [], bios: this.biosOptions } });
+        if (revision === this.transferRevision) this.biosPreview = preview;
       } catch (error) {
         this.biosPreviewError = String(error);
       } finally {
@@ -1263,6 +1331,7 @@ class RomCurator implements OnInit {
 
   copy(mode: CopyMode, rowIndex?: number, approvedDestinations?: Record<string, string>, existingDestinations: string[] = []) {
     return this.perform('Checking folders for copying…', async () => {
+      const revision = this.transferRevision;
       const request = this.comparisonRequest();
       const selections = copySelections(this.comparison?.rows ?? [], mode, rowIndex);
       if (!selections.length) return;
@@ -1270,6 +1339,7 @@ class RomCurator implements OnInit {
         const plans = await invoke<CopyFolderPlan[]>('preview_copy_folders', {
           request: { ...request, selections, bios: null, biosPlanId: null, destinations: {} },
         });
+        if (revision !== this.transferRevision) return;
         if (plans.length) {
           const destinations = new Map<string, string>();
           this.folderReviewErrors.clear();
@@ -1287,17 +1357,25 @@ class RomCurator implements OnInit {
   }
 
   uploadArtwork() {
+    if (!this.artworkReady) return;
     return this.perform('Preparing artwork upload?', () => this.prepareArtUpload(this.comparisonRequest(), {
       selections: [], destinations: {}, bios: null, biosPlanId: null, artworkOnly: true,
     }), true);
   }
 
   private async prepareArtUpload(request: ReturnType<RomCurator['comparisonRequest']>, transfer: TransferOptions) {
-    const rows = await invoke<ArtUploadRow[]>('preview_art_upload', { request: { ...request, ...transfer } });
+    const revision = this.transferRevision;
+    const { rows, review } = await invoke<{ rows: ArtUploadRow[]; review: ArtReview }>(
+      'preview_art_upload', { request: { ...request, ...transfer } },
+    );
+    if (revision !== this.transferRevision) return;
     const artApproval = rows.flatMap(row => row.approval ? [row.approval] : []);
-    if (!rows.length && !transfer.artworkOnly) return this.runTransfer(request, transfer);
-    this.artReview = { rows, canSubmit: !transfer.artworkOnly || artApproval.length > 0,
-      submit: () => this.runTransfer(request, { ...transfer, artApproval }) };
+    const reviewed = { ...transfer, artReview: review, artApproval };
+    if (!rows.length && !transfer.artworkOnly) return this.runTransfer(request, reviewed);
+    this.artReview = {
+      rows, kind: review.resolved.kind, canSubmit: !transfer.artworkOnly || artApproval.length > 0,
+      submit: () => this.runTransfer(request, reviewed),
+    };
     const dialog = document.getElementById('art-transfer-review') as HTMLDialogElement;
     dialog.returnValue = '';
     dialog.showModal();
