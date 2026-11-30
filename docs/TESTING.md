@@ -65,6 +65,13 @@ Manual checks with the Windows executable:
 - Exercise single-ROM, bulk, and artwork-only transfers. With **No artwork**, check that artwork statuses are hidden and **Upload artwork** is disabled. Verify a missing selected image still allows ROM upload, a different destination image is preserved, and selecting MinUI produces its sized PNG at the launcher-relative path.
 - Change artwork or firmware after preview and verify an old review cannot authorize a write. Swap cards at the same drive letter and repeat. Confirm refresh and upload completion preserve the choice for the same list and card, while changing either resets it. At both supported window sizes, check keyboard navigation and that artwork remains available with BIOS off.
 
+## Library display settings
+
+- Run `cargo test --workspace --locked` for default loading, partial settings, round-trip persistence, failed writes, scoped reset, per-library history, and independent artwork references and fallback with synthetic files. Run `node --experimental-strip-types --test scripts/library-display.test.ts` for display name and initial system selection tests.
+- In Settings, select **Screenshot** for listings and **2D box art** for Details. Browse a synthetic library with both images and enough rows to scroll. Verify both images can load at once and offscreen rows defer image reads. Test fallback with one requested image missing, then set each artwork slot and system logos to **None** and check the reserved space is removed. Check all densities with keyboard navigation at the default and minimum window sizes.
+- Verify a confirmed canonical title appears in the listing and Details and can be found by title and managed filename. Check an unidentified entry still shows its full filename and that an offline library shows cached titles and ROM metadata.
+- Select different systems in two managed libraries and verify each selection returns after switching libraries and restarting. Check **Go to Library** opens on the imported system and that **Remember last system** off and **Reset Library settings** clear history. Confirm reset preserves ROM Lists, scraper preferences, and the active Compare transfer choice.
+
 ## BIOS
 
 - Reopen the BIOS page and restart the app to verify that the previous inventory and timestamp appear without a scan. Check that a successful **Rescan** replaces the snapshot and a failed scan keeps the previous results.

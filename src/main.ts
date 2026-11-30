@@ -9,6 +9,7 @@ import { systemArtwork } from './system-artwork';
 import { ManagedLibrary } from './library';
 import { RomThumbnail } from './rom-thumbnail';
 import { LibraryBrowser } from './library-browser';
+import { libraryDisplayDefaults, type LibraryDisplaySettings } from './library-display';
 import { ScraperAccountSettings, mediaOptions, providerOptions, regionOptions, scrapeStatusLabels, scraperDefaults,
   type ScrapeCandidate, type ScrapeItem, type ScrapeMedia, type ScrapeOptions, type ScrapeProgress, type ScrapeReport,
   type ScrapeResult, type ScrapeTarget, type ScraperAccount, type ScraperPreferences, type ScreenScraperIssue } from './artwork-scraper';
@@ -34,7 +35,17 @@ interface Profile { artworkType?: ListArt; id: string; name: string; entries?: s
 type MenuPosition = 'top' | 'left' | 'right';
 type Theme = 'retro-vibes' | 'retro-emo' | 'dark-mode' | 'nintendo-purple' | 'matrix';
 interface DeviceProfile { name: string; variant: string; }
-interface Settings { left: string | null; menu_position: MenuPosition; theme: Theme; systems_sidebar_width: number; window_width: number; window_height: number; bios_folder: string | null; bios_scan: BiosScan | null; profiles: Profile[]; devices: Record<string, DeviceProfile>; scraper?: ScraperPreferences; }
+interface Settings { left: string | null; menu_position: MenuPosition; theme: Theme; systems_sidebar_width: number; window_width: number; window_height: number; bios_folder: string | null; bios_scan: BiosScan | null; profiles: Profile[]; devices: Record<string, DeviceProfile>; scraper?: ScraperPreferences; library_display: LibraryDisplaySettings; }
+type LibraryDisplayControl = {
+  [K in keyof LibraryDisplaySettings]: {
+    key: K;
+    label: string;
+    options: readonly { value: LibraryDisplaySettings[K]; label: string }[];
+  }
+}[keyof LibraryDisplaySettings];
+const noArtwork = { value: 'none', label: 'None' } as const;
+const libraryRomArtOptions = [noArtwork, ...mediaOptions.map(({ id, label }) => ({ value: id, label }))];
+const onOffOptions = [{ value: true, label: 'On' }, { value: false, label: 'Off' }] as const;
 type CardSlot = 'int' | 'ext' | 'sd1' | 'sd2' | 'single' | 'unknown';
 type CardRole = 'system' | 'games' | 'system-and-games' | 'saves' | 'backup' | 'test' | 'unknown';
 interface CardRecord {
@@ -84,7 +95,21 @@ interface ScrapeSetupPrompt {
 class RomCurator implements OnInit {
   private readonly change = inject(ChangeDetectorRef);
   private readonly injector = inject(Injector);
-  settings: Settings = { left: null, menu_position: 'top', theme: 'retro-vibes', systems_sidebar_width: 380, window_width: 1050, window_height: 760, bios_folder: null, bios_scan: null, profiles: [], devices: {} };
+  settings: Settings = { left: null, menu_position: 'top', theme: 'retro-vibes', systems_sidebar_width: 380, window_width: 1050, window_height: 760, bios_folder: null, bios_scan: null, profiles: [], devices: {}, library_display: libraryDisplayDefaults };
+  readonly libraryDisplayControls: readonly LibraryDisplayControl[] = [
+    { key: 'listingArt', label: 'ROM listing art type', options: libraryRomArtOptions },
+    { key: 'detailsArt', label: 'ROM Details art type', options: libraryRomArtOptions },
+    { key: 'systemArt', label: 'System art type', options: [noArtwork, { value: 'logo', label: 'Logo' }] },
+    { key: 'displayNames', label: 'ROM display names', options: [{ value: 'canonical', label: 'Canonical' }] },
+    { key: 'artworkFallback', label: 'Artwork fallback', options: onOffOptions },
+    { key: 'density', label: 'ROM listing density', options: [
+      { value: 'compact', label: 'Compact' }, { value: 'standard', label: 'Standard' },
+      { value: 'comfortable', label: 'Comfortable' },
+    ] },
+    { key: 'rememberLastSystem', label: 'Remember last system', options: onOffOptions },
+  ];
+  private pendingLibrarySystemSave = Promise.resolve();
+  librarySystemError = '';
   readonly themeOptions: readonly { id: Theme; label: string }[] = [
     { id: 'retro-vibes', label: 'Retro Vibes' },
     { id: 'retro-emo', label: 'Retro Emo' },
@@ -734,6 +759,27 @@ class RomCurator implements OnInit {
     });
   }
 
+  applyLibraryDisplay(control: LibraryDisplayControl, select: HTMLSelectElement) {
+    const value = control.options.find(option => String(option.value) === select.value)?.value;
+    const current = this.settings.library_display[control.key];
+    select.value = String(current);
+    if (value === undefined || value === current) return;
+    return this.saveLibraryDisplay({ ...this.settings.library_display, [control.key]: value });
+  }
+
+  resetLibraryDisplay() { return this.saveLibraryDisplay(); }
+
+  private saveLibraryDisplay(display?: LibraryDisplaySettings) {
+    return this.perform('Saving Library settings…', async () => {
+      await this.pendingLibrarySystemSave;
+      const library_display = display
+        ? await invoke<LibraryDisplaySettings>('update_library_display', { display })
+        : await invoke<LibraryDisplaySettings>('reset_library_display');
+      this.settings = { ...this.settings, library_display };
+      this.librarySystemError = '';
+    });
+  }
+
   get windowSizeInputValid() {
     const width = Number(this.windowWidthInput);
     const height = Number(this.windowHeightInput);
@@ -1037,10 +1083,29 @@ class RomCurator implements OnInit {
 
   showLibrary(system: string | null = null) {
     if (this.page === 'library' || this.busy || !this.settings.left) return;
-    this.confirmDiscard(() => { this.librarySystem = system; this.page = 'library'; });
+    this.confirmDiscard(() => {
+      void this.perform('Opening Library…', async () => {
+        await this.pendingLibrarySystemSave;
+        this.librarySystem = system;
+        this.page = 'library';
+      });
+    });
+  }
+
+  rememberLibrarySystem(selection: { libraryId: string; system: string }) {
+    this.pendingLibrarySystemSave = this.pendingLibrarySystemSave.then(async () => {
+      try {
+        await invoke('remember_library_system', selection);
+        this.librarySystemError = '';
+      } catch (error) {
+        this.librarySystemError = `Could not remember the Library system. ${String(error)}`;
+      }
+      this.change.markForCheck();
+    });
   }
 
   async libraryChanged() {
+    await this.pendingLibrarySystemSave;
     this.settings=await invoke<Settings>('dashboard');
     this.selectedId=this.settings.profiles[0]?.id ?? '';
     this.comparison=null;

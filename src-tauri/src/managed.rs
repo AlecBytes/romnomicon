@@ -46,6 +46,7 @@ pub struct LibraryStatus {
     online: bool,
     message: String,
     scanned: u64,
+    last_system: Option<String>,
 }
 pub fn active(settings: &Settings) -> Outcome<Library> {
     let b = settings
@@ -131,6 +132,13 @@ pub fn library_status(state: tauri::State<'_, State>) -> Outcome<LibraryStatus> 
     };
     let s = state.snapshot()?;
     let recoverable = s.managed.as_ref().is_some_and(Library::volume_present);
+    let last_system = s.managed.as_ref().and_then(|binding| {
+        if s.library_display.remember_last_system {
+            s.library_last_systems.get(&binding.id).cloned()
+        } else {
+            None
+        }
+    });
     Ok(LibraryStatus {
         recoverable,
         retry,
@@ -139,6 +147,7 @@ pub fn library_status(state: tauri::State<'_, State>) -> Outcome<LibraryStatus> 
         online,
         message,
         scanned: s.scanned,
+        last_system,
     })
 }
 fn active_binding(state: &State) -> Outcome<Binding> {
@@ -172,6 +181,7 @@ pub async fn delete_library(app: AppHandle, token: String) -> Outcome<DeletePrev
             s.left = None;
             s.profiles = vec![];
             s.scanned = 0;
+            s.library_last_systems.remove(&binding.id);
             Ok(())
         })?;
         let _ = fs::remove_file(cache_path(&state, &binding)?);

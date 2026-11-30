@@ -53,7 +53,10 @@
   } @else if (page === 'setup') {
     <managed-library [systems]="systems" [source]="importSource" [preferred]="importEntry" (changed)="libraryChanged()" (activity)="busy=$event" (openLibrary)="showLibrary($event)"></managed-library>
   } @else if (page === 'library') {
-    <library-browser [systems]="systems" [sidebarWidth]="settings.systems_sidebar_width" [romRoot]="settings.left ?? null" [initialSystem]="librarySystem" (importRequested)="pickLibrary()" (changed)="libraryChanged()" (activity)="busy=$event"></library-browser>
+    @if (librarySystemError) { <p class="message error" role="alert">{{librarySystemError}}</p> }
+    <library-browser [systems]="systems" [display]="settings.library_display"
+      [initialSystem]="librarySystem" (systemVisited)="rememberLibrarySystem($event)" (importRequested)="pickLibrary()"
+      (changed)="libraryChanged()" (activity)="busy=$event"></library-browser>
   } @else if (page === 'compare') {
     <header class="intro"><p class="muted" id="compare-heading" tabindex="-1">Check a ROM list against your library and SD card.</p></header>
     @if (busy && !resultsBusy) { <p class="message" role="status">{{busy}}</p> }
@@ -769,6 +772,25 @@
               <span class="theme-swatch" aria-hidden="true"></span>
             </label>
           }
+        </div>
+      </section>
+      <section class="panel settings-section" aria-labelledby="settings-library-title">
+        <header class="settings-section-header">
+          <h2 id="settings-library-title">Library</h2>
+        </header>
+        @for (control of libraryDisplayControls; track control.key) {
+          <div class="settings-row">
+            <label [for]="'library-display-' + control.key">{{control.label}}</label>
+            <select #librarySetting [id]="'library-display-' + control.key" [disabled]="!!busy"
+              (change)="applyLibraryDisplay(control, librarySetting)">
+              @for (choice of control.options; track choice.value) {
+                <option [value]="choice.value" [selected]="settings.library_display[control.key] === choice.value">{{choice.label}}</option>
+              }
+            </select>
+          </div>
+        }
+        <div class="actions library-settings-actions">
+          <button type="button" (click)="resetLibraryDisplay()" [disabled]="!!busy">Reset Library settings</button>
         </div>
       </section>
       <section class="panel settings-section" aria-labelledby="settings-roms-title">

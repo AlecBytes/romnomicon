@@ -6,6 +6,7 @@ use core::{
     RemovalPreview, RemovalReport,
 };
 mod artwork;
+mod library_display;
 mod managed;
 #[cfg(windows)]
 mod scrape;
@@ -83,6 +84,10 @@ struct Settings {
     menu_position: MenuPosition,
     #[serde(default)]
     theme: Theme,
+    #[serde(default)]
+    library_display: library_display::LibraryDisplay,
+    #[serde(default)]
+    library_last_systems: BTreeMap<String, String>,
     #[serde(
         default = "default_systems_sidebar_width",
         deserialize_with = "deserialize_systems_sidebar_width"
@@ -135,6 +140,8 @@ impl Default for Settings {
             managed: None,scanned:0,
             menu_position: MenuPosition::default(),
             theme: Theme::default(),
+            library_display: library_display::LibraryDisplay::default(),
+            library_last_systems: BTreeMap::new(),
             systems_sidebar_width: DEFAULT_SYSTEMS_SIDEBAR_WIDTH,
             window_width: DEFAULT_WINDOW_WIDTH,
             window_height: DEFAULT_WINDOW_HEIGHT,
@@ -1021,7 +1028,17 @@ async fn read_rom_artwork(
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
         let _access = state.card_access()?;
-        let sources = state.artworks()?.sources(&reference).unwrap_or_default();
+        let library_id = state
+            .data
+            .lock()
+            .map_err(|_| "Settings unavailable.")?
+            .managed
+            .as_ref()
+            .map(|binding| binding.id.clone());
+        let sources = state
+            .artworks()?
+            .sources(&reference, library_id.as_deref())
+            .unwrap_or_default();
         let mut response = Vec::new();
         if let Some((next, bytes)) = core::read_artwork_from(&sources, cursor as usize) {
             if let Ok(next) = u32::try_from(next) {
@@ -1784,20 +1801,8 @@ mod tests {
             mappings_path: path.with_file_name("folder-mappings.json"),
             path,
             data: Mutex::new(Settings {
-                left: None,
-            managed: None,scanned:0,
-                menu_position: MenuPosition::Top,
-                theme: Theme::RetroVibes,
-                systems_sidebar_width: DEFAULT_SYSTEMS_SIDEBAR_WIDTH,
-                window_width: DEFAULT_WINDOW_WIDTH,
-                window_height: DEFAULT_WINDOW_HEIGHT,
-                bios_folder: None,
-                bios_scan: None,
                 profiles: vec![profile.clone()],
-                cards: BTreeMap::new(),
-                devices: BTreeMap::new(),
-                #[cfg(windows)]
-                scraper: scrape::Preferences::default(),
+                ..Settings::default()
             }),
             mappings: Mutex::new(core::FolderMappings::default()),
             _instance: fs::File::create(&instance).unwrap(),
@@ -1919,6 +1924,11 @@ fn main() {
 
             catalogue,
             read_rom_artwork,
+            library_display::update_library_display,
+            library_display::reset_library_display,
+            library_display::remember_library_system,
+            #[cfg(windows)]
+            artwork::library_artwork,
             #[cfg(windows)]
             artwork::art_catalogue,
             #[cfg(windows)]

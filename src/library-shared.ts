@@ -9,7 +9,7 @@ export interface RecordRow {
 }
 export interface LibraryStatus {
   recoverable: boolean; retry: string[]; binding: { root: string; id: string } | null;
-  online: boolean; message: string; records: RecordRow[]; scanned: number;
+  online: boolean; message: string; records: RecordRow[]; scanned: number; last_system: string | null;
 }
 export interface Progress { phase: string; current: string; items_done: number; items_total: number; bytes_done: number; bytes_total: number; }
 

@@ -6,6 +6,8 @@ pub struct ArtworkRegistry {
     compare: Batch,
     lists: Batch,
     art: Batch,
+    library: Batch,
+    library_id: Option<String>,
 }
 
 #[derive(Default)]
@@ -34,6 +36,15 @@ pub struct ListRow {
     artwork: Option<String>,
     #[serde(rename = "artworkTypes", skip_serializing_if = "Option::is_none")]
     artwork_types: Option<Vec<ArtworkKind>>,
+}
+
+#[cfg(windows)]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LibraryArtworkRow {
+    id: String,
+    listing: Option<String>,
+    details: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -142,10 +153,43 @@ impl ArtworkRegistry {
         }
     }
 
-    pub fn sources(&self, reference: &str) -> Option<Vec<ArtworkSource>> {
+    #[cfg(windows)]
+    fn library_display(
+        &mut self,
+        library_id: String,
+        records: BTreeMap<String, String>,
+        store: &core::art_library::ArtLibrary,
+        display: crate::library_display::LibraryDisplay,
+    ) -> Vec<LibraryArtworkRow> {
+        let entries = records
+            .keys()
+            .flat_map(|path| {
+                [display.listing_art, display.details_art].map(|art| {
+                    library_sources(store, path, art.kind(), display.artwork_fallback)
+                })
+            })
+            .collect();
+        self.library_id = Some(library_id);
+        let mut references = self.library.replace(entries).into_iter();
+        records
+            .into_values()
+            .map(|id| LibraryArtworkRow {
+                id,
+                listing: references.next().flatten(),
+                details: references.next().flatten(),
+            })
+            .collect()
+    }
+
+    pub fn sources(&self, reference: &str, active_library_id: Option<&str>) -> Option<Vec<ArtworkSource>> {
         let (batch, index) = reference.split_once(':')?;
         let batch = Uuid::parse_str(batch).ok()?;
         let index = index.parse::<usize>().ok()?;
+        if self.library.id == batch {
+            return (self.library_id.as_deref() == active_library_id)
+                .then(|| self.library.entries.get(index).cloned())
+                .flatten();
+        }
         [&self.compare, &self.lists, &self.art]
             .into_iter()
             .find(|candidate| candidate.id == batch)?
@@ -153,6 +197,46 @@ impl ArtworkRegistry {
             .get(index)
             .cloned()
     }
+}
+
+#[cfg(windows)]
+fn library_sources(
+    store: &core::art_library::ArtLibrary,
+    path: &str,
+    requested: Option<ArtworkKind>,
+    fallback: bool,
+) -> Vec<ArtworkSource> {
+    let Some(requested) = requested else {
+        return Vec::new();
+    };
+    std::iter::once(requested)
+        .chain(
+            ArtworkKind::ALL
+                .into_iter()
+                .filter(|&kind| fallback && kind != requested),
+        )
+        .filter_map(|kind| store.source(path, kind))
+        .collect()
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn library_artwork(app: AppHandle, library_id: String) -> Outcome<Vec<LibraryArtworkRow>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<State>();
+        let _access = state.card_access()?;
+        let settings = state.snapshot()?;
+        let lib = super::managed::active(&settings)?;
+        if lib.binding.id != library_id {
+            return Err("The active library changed.".into());
+        }
+        let records: BTreeMap<_, _> = lib.records()?.into_iter().map(|r| (r.path, r.id)).collect();
+        let store = core::art_library::ArtLibrary::managed(&lib.binding.root, records.clone());
+        let rows = state.artworks()?.library_display(library_id, records, &store, settings.library_display);
+        Ok(rows)
+    })
+    .await
+    .map_err(describe)?
 }
 
 #[cfg(windows)]
@@ -609,6 +693,72 @@ pub(crate) async fn preview_art_upload(
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn library_slots_resolve_independently_and_keep_their_references() {
+        let fixture_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("target/test-fixtures");
+        fs::create_dir_all(&fixture_root).unwrap();
+        let fixture = tempfile::tempdir_in(fixture_root).unwrap();
+        let path = "gb/Example.gb";
+        let id = Uuid::new_v4().to_string();
+        let library_id = Uuid::new_v4().to_string();
+        let records = BTreeMap::from([(path.to_owned(), id.clone())]);
+        let store = core::art_library::ArtLibrary::managed(fixture.path(), records.clone());
+        let images = fixture.path().join(".romnomicon/artwork").join(&id).join("Imgs");
+        fs::create_dir_all(&images).unwrap();
+        let box_art = b"\xff\xd8\xffbox\xff\xd9";
+        let screenshot = b"\xff\xd8\xffscreenshot\xff\xd9";
+        let title = b"\xff\xd8\xfftitle\xff\xd9";
+        fs::write(images.join("BoxArt.jpg"), box_art).unwrap();
+        fs::write(images.join("Screenshot.jpg"), screenshot).unwrap();
+        fs::write(images.join("TitleScreen.jpg"), title).unwrap();
+
+        let mut registry = ArtworkRegistry::default();
+        let mut display = crate::library_display::LibraryDisplay::default();
+        display.listing_art = core::ListArtwork::Screenshot;
+        display.details_art = core::ListArtwork::BoxArt;
+        let rows = registry.library_display(library_id.clone(), records.clone(), &store, display);
+        assert_eq!(rows[0].id, id);
+        let listing = rows[0].listing.as_deref().unwrap();
+        let details = rows[0].details.as_deref().unwrap();
+        assert_ne!(listing, details);
+        let other_sources = vec![store.source(path, ArtworkKind::Screenshot).unwrap()];
+        let art_ref = registry.art.replace(vec![other_sources.clone()])[0].clone().unwrap();
+        registry.lists.replace(vec![other_sources.clone()]);
+        registry.compare.replace(vec![other_sources]);
+        let read = |registry: &ArtworkRegistry, reference: &str| {
+            let sources = registry.sources(reference, Some(&library_id)).unwrap();
+            core::read_artwork_from(&sources, 0).map(|(_, bytes)| bytes)
+        };
+        assert_eq!(read(&registry, listing).as_deref(), Some(screenshot.as_slice()));
+        assert_eq!(read(&registry, details).as_deref(), Some(box_art.as_slice()));
+        assert!(registry.sources(details, Some("different-library")).is_none());
+
+        display.listing_art = core::ListArtwork::None;
+        display.details_art = core::ListArtwork::Logo;
+        let rows = registry.library_display(library_id.clone(), records.clone(), &store, display);
+        assert!(rows[0].listing.is_none());
+        assert!(read(&registry, rows[0].details.as_deref().unwrap()).is_none());
+        assert_eq!(read(&registry, &art_ref).as_deref(), Some(screenshot.as_slice()));
+
+        display.listing_art = core::ListArtwork::Screenshot;
+        display.details_art = core::ListArtwork::None;
+        display.artwork_fallback = true;
+        let rows = registry.library_display(library_id.clone(), records.clone(), &store, display);
+        assert!(rows[0].details.is_none());
+        let sources = registry.sources(rows[0].listing.as_deref().unwrap(), Some(&library_id)).unwrap();
+        let (cursor, bytes) = core::read_artwork_from(&sources, 0).unwrap();
+        assert_eq!(bytes, screenshot);
+        let (_, after_decode_failure) = core::read_artwork_from(&sources, cursor).unwrap();
+        assert_eq!(after_decode_failure, box_art);
+        fs::write(images.join("Screenshot.jpg"), b"unreadable artwork").unwrap();
+        assert_eq!(read(&registry, rows[0].listing.as_deref().unwrap()).as_deref(), Some(box_art.as_slice()));
+        fs::remove_file(images.join("BoxArt.jpg")).unwrap();
+        assert_eq!(read(&registry, rows[0].listing.as_deref().unwrap()).as_deref(), Some(title.as_slice()));
+    }
 
     #[test]
     fn artwork_review_changes_with_transfer_options_and_target() {

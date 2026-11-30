@@ -25,17 +25,19 @@
 }
 
 @if (groups.length) {
-  <section class="panel workspace library-workspace" aria-label="Managed library" [style.--systems-sidebar-width]="sidebarWidth + 'px'">
+  <section class="panel workspace library-workspace" aria-label="Managed library">
     <aside class="sidebar" aria-label="Systems">
       <h2>Systems</h2>
       <div class="systems">
         @for (g of groups; track g.id) {
-          <button type="button" (click)="pickSystem(g.id)" [attr.aria-pressed]="current === g.id">
+          <button type="button" (click)="pickSystem(g.id)" [attr.aria-pressed]="current === g.id" [disabled]="!!busy">
             <span class="system-identity">
-              <span class="system-logo" aria-hidden="true">
-                @let logo = systemArtwork(g.id);
-                @if (logo && !failedLogos.has(logo)) { <img [src]="logo" alt="" width="60" height="24" (error)="failedLogos.add(logo)"> }
-              </span>
+              @if (display.systemArt === 'logo') {
+                <span class="system-logo" aria-hidden="true">
+                  @let logo = systemArtwork(g.id);
+                  @if (logo && !failedLogos.has(logo)) { <img [src]="logo" alt="" width="60" height="24" (error)="failedLogos.add(logo)"> }
+                </span>
+              }
               <span class="system-name-block">
                 <span class="system-name" [attr.title]="g.name">{{ g.name }}</span>
                 @if (g.unavailable) { <small class="amber">{{ g.unavailable }} missing</small> }
@@ -62,18 +64,23 @@
         </div>
         @if (visible.length) {
           <div class="table-wrap" role="region" tabindex="0" [attr.aria-label]="'ROMs in ' + g.name">
-            <table class="list-table library-table">
+            <table class="list-table library-table" [attr.data-density]="display.density">
               <thead><tr><th scope="col">ROM</th><th scope="col">Identification</th><th scope="col">Size</th></tr></thead>
               <tbody>
                 @for (r of visible; track r.id) {
                   <tr [attr.aria-selected]="selectedId === r.id" [class.selected]="selectedId === r.id" [class.unavailable]="!r.available" (click)="select(r)">
                     <th scope="row">
                       <button type="button" class="quiet rom-title row-button" (click)="$event.stopPropagation(); select(r)" [attr.aria-pressed]="selectedId === r.id">
-                        <rom-thumbnail [artwork]="thumbnail(r)"></rom-thumbnail>
-                        <span class="file-name">{{ filename(r) }}</span>
+                        @if (display.listingArt !== 'none') { <rom-thumbnail [artwork]="thumbnail(r, 'listing')"></rom-thumbnail> }
+                        <span class="file-name" [title]="title(r)">{{ title(r) }}</span>
                       </button>
                     </th>
-                    <td><span class="review-badge" [title]="statusHelp(r.status)">{{ statusLabel(r.status) }}</span>@if (!r.available) { <span class="review-badge amber">Missing</span> }</td>
+                    <td>
+                      <div class="library-status-badges">
+                        <span class="review-badge" [title]="statusHelp(r.status)">{{ statusLabel(r.status) }}</span>
+                        @if (!r.available) { <span class="review-badge amber">Missing</span> }
+                      </div>
+                    </td>
                     <td class="file-size">{{ gigabytes(r.hashes.size) }}</td>
                   </tr>
                 }
@@ -91,8 +98,10 @@
 
     <aside class="library-details" aria-label="ROM details">
       @if (selected; as r) {
-        <div class="library-details-art"><rom-thumbnail [artwork]="thumbnail(r)"></rom-thumbnail></div>
-        <h2 class="file-name">{{ filename(r) }}</h2>
+        @if (display.detailsArt !== 'none') {
+          <div class="library-details-art"><rom-thumbnail [artwork]="thumbnail(r, 'details')"></rom-thumbnail></div>
+        }
+        <h2 class="file-name">{{ title(r) }}</h2>
         <p><span class="review-badge">{{ statusLabel(r.status) }}</span>@if (!r.available) { <span class="review-badge amber">Missing or changed</span> }</p>
         <p class="muted">{{ statusHelp(r.status) }}</p>
         @let ev = evidence(r);
@@ -121,7 +130,7 @@
           @for (s of r.sources; track s) { <li class="file-name">{{ s }}</li> } @empty { <li class="muted">No source recorded (rebuilt index).</li> }
         </ul>
       } @else {
-        <p class="muted">Select a ROM to see its artwork, identification, hashes and where it was imported from.</p>
+        <p class="muted">Select a ROM to see its details.</p>
       }
     </aside>
   </section>

@@ -29,6 +29,7 @@ This index records established product and architecture choices, not a backlog. 
 | Angular presentation, Tauri desktop integration, Rust core policy | Keep comparison and filesystem safety policy outside the UI. SQLite is bundled through `rusqlite`. | [Stack and boundaries](ARCHITECTURE.md#tech-stack) |
 | Local artwork storage; provider scraping is explicit | Offline transfers use stored images; missing artwork does not silently trigger provider requests. Compare artwork selection is independent of saved list and scraper preferences. | [Artwork architecture](ARCHITECTURE.md#artwork), [transfer options design](plans/compare-artwork-transfer-options.md) |
 | Shared Sweetie 16 roles and pixel-styled components | Preserve established appearance across views and overlays; Retro Vibes is the light default and Retro Emo is the dark pairing. | [Appearance](ARCHITECTURE.md#presentation-and-appearance), [settings](FEATURES.md#settings) |
+| Independent Library display preferences | Library can select separate artwork for listings and Details, display confirmed reference names, and remember the last system per library. | [Settings](SETTINGS_PLAN.md#library), [implementation plan](plans/library-display-settings.md) |
 | Retain internal `rom-curator` names and app-data identifier | The current app is ROMnomicon; existing internal names are not instructions to rename persistence or build paths. | [Project layout](DEVELOPMENT.md#project-layout) |
 
 ## Historical checkpoints and document maintenance
