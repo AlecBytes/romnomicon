@@ -24,4 +24,9 @@ Thumbs.db
 /reference/**/*.zip
 /reference/**/*.dat
 /reference/**/*.xml
+/reference/**/*.cue
 /reference/.*partial*
+/reference/.*.check/
+
+# Per-user Claude Code settings.
+/.claude/settings.local.json
