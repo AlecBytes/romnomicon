@@ -1,15 +1,47 @@
 # ROMnomicon agent instructions
 
-Read the [README](README.md), [feature reference](docs/FEATURES.md), [architecture](docs/ARCHITECTURE.md), and [testing plan](docs/TESTING.md). Use the [developer guide](docs/DEVELOPMENT.md) for setup and build commands. The workspace-level `../../AGENTS.md` applies.
+The workspace-level [instructions](../../AGENTS.md) apply. Read this file first, then load the relevant sections linked below before changing a subsystem. There is no requirement to read every document for every task.
 
-- Keep the README focused on the app overview and feature highlights, the feature reference on current behavior, and the developer guide on development workflows. Update the feature reference when behavior changes.
+## App and stack
 
-- Library owns reviewed copy-only imports into the managed collection. Lists select managed entries. Main covers comparison and additive uploads to the selected SD card. Keep comparison and copying in the Rust core, native dialog IPC in Tauri, and presentation in Angular.
+- ROMnomicon is a local Windows desktop app for a portable managed ROM collection, reusable game lists, and reviewed SD card uploads.
+- Stack: Angular 21 / TypeScript, Tauri 2, Rust, bundled SQLite through `rusqlite`, and Windows native integration. Exact dependency versions belong in [package.json](package.json), the [core manifest](core/Cargo.toml), the [desktop manifest](src-tauri/Cargo.toml), and their lockfiles.
+- Angular owns presentation; Tauri owns desktop integration, native dialogs, IPC, and local preferences; the Rust core owns inventory, identification, comparison, transfer policy, and managed-library data.
+- **Setup** owns library location and reviewed copy-only imports. **Library** browses the collection and runs maintenance. **ROM Lists** selects managed entries. **Compare** compares and additively uploads to the selected SD card. **Art**, **BIOS**, and **Settings** provide their respective workflows.
+- Code lives in `src/`, `src-tauri/`, and `core/`. Internal `rom-curator` names and the `local.romcurator.desktop` identifier remain intentional; see the [project layout](docs/DEVELOPMENT.md#project-layout).
+
+## Essential constraints
+
 - Compare is read-only. Copy requires an explicit action and may only add missing listed ROMs, required dependencies, and reviewed BIOS additions to the selected SD card. Preserve the local BIOS tree and existing card contents. Reject reparse points and publish verified files without replacement. Keep BIOS identification and copy policy in the Rust core and use synthetic fixtures for writes.
 - Regenerate the bundled ROM reference database only with `tools/reference-builder` from owner-supplied snapshots: No-Intro for cartridges and Redump for discs (approved by the owner on 2026-11-30), following `docs/REFERENCE_DATA.md`. Never commit raw DAT archives or extracted DATs. Recheck each provider's terms and update `reference/NOTICE.md` with each snapshot. Users do not import DATs.
 - Update the bundled BIOS catalog from reference metadata only. Record source revisions, check firmware layouts before adding placement rules, and preserve upstream metadata attribution.
 - Managed library deletion requires a confirmed preview bound to the exact inventory. Delete only the library's `Roms` and `.romnomicon` trees after revalidating identity and drive, refuse links, keep other items, and never touch source folders.
 - SD card removal requires a separately confirmed preview. Revalidate the selected card and files before removal. Preserve listed ROMs and their dependencies, protected directories, and the local library.
-- Skip release checks for documentation-only changes. Run `npm.cmd --silent run release` from the project root when the owner needs a Windows executable to see or test application changes. On success, link the executable the script verifies.
 - The earlier Card Settings workflow is preserved on `card-settings-checkpoint`.
 - Verified canonical filenames and collision suffixes apply to managed imports only. Custom ROM naming (display names and renamed SD card copies) was abandoned at the owner's request. Its last state is preserved on `custom-naming-checkpoint`. Do not reintroduce it unless the owner asks.
+
+## Load context by task
+
+| Task | Read the relevant context |
+| --- | --- |
+| App overview / current behavior | [README](README.md), then the applicable [feature section](docs/FEATURES.md) |
+| Implementation boundaries / data flow | [Architecture](docs/ARCHITECTURE.md#subsystem-boundaries), then its subsystem section |
+| Prior choices / excluded features | [Decision index](docs/DECISIONS.md) |
+| Setup / commands / Windows builds | [Developer guide](docs/DEVELOPMENT.md) |
+| Validation | Applicable scenarios in the [testing plan](docs/TESTING.md) |
+| Library / imports / recovery | [Current library behavior](docs/FEATURES.md#managed-master-library), [persistence](docs/ARCHITECTURE.md#persistence), and [import flow](docs/ARCHITECTURE.md#library-and-import-flow); consult the historical [product specification](docs/MANAGED_MASTER_LIBRARY_FEATURE.md) and [implementation plan](docs/plans/managed-master-library.md) for design background |
+| Card detection / identity / transfers / removal / eject | [Card operations](docs/ARCHITECTURE.md#card-operations), applicable [features](docs/FEATURES.md#compare-and-copy), and [metadata specification](docs/CARD_METADATA_FEATURE.md) |
+| System folder recognition | [Implemented resolver design](docs/GENERAL_ROM_FOLDER_RECOGNITION_PLAN.md) |
+| Artwork | [Current behavior](docs/FEATURES.md#scrape-library-artwork), [architecture](docs/ARCHITECTURE.md#artwork), historical [provider design](docs/ROM-Curator-Artwork-Scraper-Implementation.md), and [transfer options design](docs/plans/compare-artwork-transfer-options.md) |
+| BIOS policy / catalog | [Current behavior](docs/FEATURES.md#manage-bios-files) and [BIOS architecture and source references](docs/ARCHITECTURE.md#bios) |
+| Reference database updates | [Reference-data workflow](docs/REFERENCE_DATA.md), [notice](reference/NOTICE.md), and generated [build report](reference/BUILD_REPORT.md) |
+| Appearance / settings | [Settings behavior](docs/FEATURES.md#settings), [presentation architecture](docs/ARCHITECTURE.md#presentation-and-appearance), and [settings specification](docs/SETTINGS_PLAN.md) |
+| MinUI-specific layouts | Applicable [image guide](docs/OperatingSystems/MinUI/MinUI-Image-Guide.md) or [map.txt reference](docs/OperatingSystems/MinUI/MinUI-ROM-Map-Reference.md); these are firmware references, not permission to restore custom naming |
+
+## Validation and documentation
+
+- Run relevant synthetic Rust tests (`cargo test --workspace --locked` for workspace validation) and `npm.cmd run build` for frontend changes; use the developer guide and testing plan for task-specific checks. Frontend/browser or release builds do not establish physical-card correctness.
+- Skip release checks for documentation-only changes. Run `npm.cmd --silent run release` from the project root when the owner needs a Windows executable to see or test application changes. On success, link the executable the script verifies.
+- Keep the README focused on the app overview and feature highlights, the feature reference on current behavior, and the developer guide on development workflows. Update the feature reference when behavior changes.
+- Record established choices and exclusions in the decision index, linking to detailed context. Mark plans as historical, implemented, or proposed; a plan does not establish current availability or authorize implementation.
+- Preserve unrelated uncommitted work. If documentation and implementation disagree, inspect the relevant code and report the discrepancy; do not use historical plans to restore superseded behavior.

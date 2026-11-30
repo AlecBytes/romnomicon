@@ -1,5 +1,7 @@
 # Settings
 
+**Status: Implemented settings specification.** Despite the filename, this describes settings behavior rather than a pending implementation request. Use [Features](FEATURES.md#settings) for the maintained behavior summary and [architecture](ARCHITECTURE.md#persistence) for storage boundaries.
+
 The Settings page provides controls for display preferences and the master ROM and BIOS library locations.
 
 ## Display

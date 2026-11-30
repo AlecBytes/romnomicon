@@ -1,5 +1,7 @@
 # General ROM system folder recognition
 
+**Status: Implemented resolver design.** The filename is retained for existing links. Historical card observations below are not instructions to modify live media. See [current comparison behavior](FEATURES.md#compare-and-copy) and [card architecture](ARCHITECTURE.md#card-operations).
+
 ## Goal
 
 ROMnomicon must inspect every immediate directory under a selected ROM root and resolve firmware-specific names to stable system IDs before comparison or copying. MinUI is one supported naming convention, not a special-case workflow.

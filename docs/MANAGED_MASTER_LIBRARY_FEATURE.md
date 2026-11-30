@@ -1,5 +1,7 @@
 # Feature: Managed Master ROM Library
 
+**Status: Historical approved product specification; managed-library operation is implemented.** The original planning status below is retained as history. User-imported DATs and any other conflicting proposals are superseded by the bundled reference workflow. Use [current library behavior](FEATURES.md#managed-master-library), [architecture](ARCHITECTURE.md#library-and-import-flow), and the [decision index](DECISIONS.md) as the current entry points.
+
 Status: Product decisions approved; ready for technical planning  
 Priority: Foundation / next major feature  
 Scope: Managed library only; external-directory management is a future feature.

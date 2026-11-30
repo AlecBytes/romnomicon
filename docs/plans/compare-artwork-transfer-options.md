@@ -1,5 +1,7 @@
 # Compare artwork transfer options
 
+**Status: Implemented in the current working tree; retained as design and acceptance context.** This notice does not claim release or physical-media validation. The introductory description of the previous list-only behavior is historical. See [current Compare behavior](../FEATURES.md#compare-and-copy), [artwork architecture](../ARCHITECTURE.md#artwork), and [testing](../TESTING.md#artwork).
+
 ## Outcome
 
 Let the user choose which stored artwork to send with a ROM transfer to the selected SD card. Compare currently takes the artwork type from the saved ROM list. The proposed **Transfer options** group gives the user a per-transfer choice alongside **SD card firmware** and **Include BIOS**.

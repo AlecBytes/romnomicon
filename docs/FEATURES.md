@@ -1,6 +1,6 @@
 # Feature reference
 
-This is the detailed reference for ROMnomicon's current features, workflows, limitations, and saved data. Agents should read it alongside the [architecture](ARCHITECTURE.md) and [testing plan](TESTING.md), and update it when behavior changes. The [README](../README.md) provides the app overview; the [developer guide](DEVELOPMENT.md) covers working on the project.
+This is the detailed reference for ROMnomicon's current features, workflows, limitations, and saved data. Load the relevant sections alongside the applicable [architecture](ARCHITECTURE.md) and [testing scenarios](TESTING.md), and update this reference when behavior changes. Start with [AGENTS.md](../AGENTS.md) for task routing and the [decision index](DECISIONS.md) for established choices. The [README](../README.md) provides the app overview; the [developer guide](DEVELOPMENT.md) covers working on the project.
 
 ## Managed master library
 
@@ -26,7 +26,7 @@ ROMnomicon checks every immediate system directory against its bundled folder ca
 
 1. Open your managed library, select an **SD card**, and pick a saved list. If this is your first list, choose **Create ROM list**. Use **Refresh** after inserting a card. ROMnomicon uses the card’s root `Roms` directory when present and otherwise offers a folder picker. Generic USB readers are detected when Windows reports removable media and the volume has a root `Roms` folder.
 2. Select **Compare** to see the collapsed **ROMs** and **BIOS** summaries. Expand **ROMs** to see the counts and per-system results. A match is an exact filename within the canonical system, regardless of subfolder. Comparison does not verify ROM contents. Use filters, search, the system headings, or **Collapse all** to navigate the results.
-3. Use **Upload ROMs** under **SD Card** to add missing listed files. **Import from SD** opens Library with the card ROM folder as a source for a reviewed import. To copy one ROM, use its row action. Copies check disc dependencies, verify the bytes written, and preserve existing files. **Remove Unlisted ROMs** opens a preview for confirmation.
+3. Use **Upload ROMs** under **SD Card** to add missing listed files. **Import from SD** opens Setup with the card ROM folder as a source for a reviewed import. To copy one ROM, use its row action. Copies check disc dependencies, verify the bytes written, and preserve existing files. **Remove Unlisted ROMs** opens a preview for confirmation.
 
 A unique recognized destination folder is reused. If a system has no destination or has several possible folders, choose **Create suggested folder** or browse to a matching existing system folder directly inside the destination root, then approve the choice before copying. ROMnomicon does not silently create a folder after a failed match.
 
@@ -88,8 +88,13 @@ The **ROMs** section opens managed-library selection. **BIOS** selects a separat
 
 ## Related specifications
 
+- [Established decisions and exclusions](DECISIONS.md)
+- [Managed library product specification (historical)](MANAGED_MASTER_LIBRARY_FEATURE.md)
+- [Managed library implementation plan (historical)](plans/managed-master-library.md)
+- [System folder resolver (implemented)](GENERAL_ROM_FOLDER_RECOGNITION_PLAN.md)
+- [Compare artwork transfer options (implemented design)](plans/compare-artwork-transfer-options.md)
 - [Settings behavior and persistence](SETTINGS_PLAN.md)
 - [Portable SD card metadata](CARD_METADATA_FEATURE.md)
 - [Artwork scraper implementation and verification](ROM-Curator-Artwork-Scraper-Implementation.md)
 
-These documents provide design and implementation context. This reference describes current behavior; planned features are not guarantees of availability.
+These documents provide design and implementation context; read their status notices first. This reference describes current behavior. Historical or proposed features are not guarantees of availability or instructions to implement them.

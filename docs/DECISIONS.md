@@ -1,0 +1,39 @@
+# Decision index
+
+This index records established product and architecture choices, not a backlog. [Features](FEATURES.md) describes current behavior; [architecture](ARCHITECTURE.md) describes how it works. Historical specifications preserve design context and may contain superseded details. Approval dates and rationale are recorded only where supported by the existing instructions or specifications.
+
+## Managed collection and identity
+
+| Choice | Reason or constraint | Details |
+| --- | --- | --- |
+| One active portable library; reviewed copy-only imports | Keep source collections and emulator installations intact. Moving, linking, and managing external directories in place are deferred. | [Library behavior](FEATURES.md#managed-master-library), [original product decisions](MANAGED_MASTER_LIBRARY_FEATURE.md#product-decisions) |
+| Ordinary ROM files under `Roms`, portable metadata under `.romnomicon`, authoritative SQLite index | Keep playable files and collection data together; local cached snapshots support offline browsing rather than authorizing writes. | [Persistence](ARCHITECTURE.md#persistence) |
+| Lists select managed entries; SD imports use the managed importer | Keep library review, dependency handling, and provenance at one boundary. Earlier direct reverse-copy and bidirectional sync plans are superseded. | [Library integration design](plans/managed-master-library.md), [current lists](FEATURES.md#manage-rom-lists) |
+| Canonical filenames and collision suffixes apply only to managed imports | Preserve sources and descriptor references. Custom display naming and renamed SD copies were abandoned by the owner; do not restore them without a request. | [Agent constraints](../AGENTS.md#essential-constraints), [library behavior](FEATURES.md#managed-master-library) |
+
+## Identification and card operations
+
+| Choice | Reason or constraint | Details |
+| --- | --- | --- |
+| Offline identification with bundled No-Intro cartridge and Redump disc metadata | Users do not import DATs. Owner approved these providers on 2026-11-30; regeneration uses owner-supplied snapshots, reviewed terms, and attribution. | [Reference-data workflow](REFERENCE_DATA.md), [notice](../reference/NOTICE.md) |
+| Read-only comparison; explicit additive uploads with verified publication without replacement | Preserve existing card contents. Revalidate identity, reviewed destinations, and required dependencies before writes. | [Card operations](ARCHITECTURE.md#card-operations) |
+| Separate BIOS review and upload; reference metadata only | ROM uploads do not implicitly authorize BIOS writes. Identification coverage and firmware placement coverage are separate. | [BIOS architecture](ARCHITECTURE.md#bios) |
+| Portable card UUID supplements live Windows volume identity | Friendly identity follows a card across drive letters; a portable marker alone cannot authorize writes to a replaced volume. Device UUIDs are backend-generated. | [Metadata identity model](CARD_METADATA_FEATURE.md#identity-model) |
+| Library deletion and card cleanup each require their own confirmed preview | Bind destructive operations to the exact reviewed inventory and preserve sources, listed dependencies, and protected content. | [Library deletion](FEATURES.md#managed-master-library), [card cleanup](FEATURES.md#remove-unlisted-roms) |
+| General system-folder resolver with reviewed unknown folders | Support firmware aliases without making MinUI a special-case workflow; bundled aliases cannot be overridden. | [Implemented resolver](GENERAL_ROM_FOLDER_RECOGNITION_PLAN.md) |
+
+## Presentation and integration
+
+| Choice | Reason or constraint | Details |
+| --- | --- | --- |
+| Angular presentation, Tauri desktop integration, Rust core policy | Keep comparison and filesystem safety policy outside the UI. SQLite is bundled through `rusqlite`. | [Stack and boundaries](ARCHITECTURE.md#tech-stack) |
+| Local artwork storage; provider scraping is explicit | Offline transfers use stored images; missing artwork does not silently trigger provider requests. Compare artwork selection is independent of saved list and scraper preferences. | [Artwork architecture](ARCHITECTURE.md#artwork), [transfer options design](plans/compare-artwork-transfer-options.md) |
+| Shared Sweetie 16 roles and pixel-styled components | Preserve established appearance across views and overlays; Retro Vibes is the light default and Retro Emo is the dark pairing. | [Appearance](ARCHITECTURE.md#presentation-and-appearance), [settings](FEATURES.md#settings) |
+| Retain internal `rom-curator` names and app-data identifier | The current app is ROMnomicon; existing internal names are not instructions to rename persistence or build paths. | [Project layout](DEVELOPMENT.md#project-layout) |
+
+## Historical checkpoints and document maintenance
+
+- `card-settings-checkpoint` preserves the earlier Card Settings workflow; it is not the current card metadata format.
+- `custom-naming-checkpoint` preserves abandoned custom naming; it is not an implementation target.
+- [Release scope](IMPLEMENTATION_PLAN.md), the managed-library plans, and the original scraper document are historical context. Follow their status notices before using detailed instructions.
+- Add or amend an entry when an owner decision or implemented architecture changes. Link to the authoritative detail; do not infer approval, completion, or rationale from a proposed plan.

@@ -1,5 +1,7 @@
 # Release scope
 
+**Status: Historical release scope; partially superseded.** This is not the current implementation checklist. Managed-library imports replaced direct reverse-copy and bidirectional sync; ROM and BIOS uploads have separate reviews. Read [Features](FEATURES.md) for current behavior and the [decision index](DECISIONS.md) for settled choices. Deferred items below remain deferred.
+
 ## Portable SD card identity
 
 Add an optional root-level `roms-curator.txt` record so an owner can give a card a stable UUID, friendly name, physical-device association, slot, role, firmware label, and relative ROM root. The app will combine that portable identity with its existing live Windows volume checks; it will not rely on drive letters or weaken current write safeguards.
