@@ -247,6 +247,22 @@ pub fn system_recognizes_extension(system: &str, extension: &str) -> bool {
         })
 }
 
+/// Canonical systems whose catalogue lists this file extension.
+pub fn systems_for_extension(extension: &str) -> Vec<String> {
+    catalogue()
+        .systems
+        .iter()
+        .filter(|system| system.extensions.iter().any(|candidate| candidate.eq_ignore_ascii_case(extension)))
+        .map(|system| system.id.clone())
+        .collect()
+}
+
+/// True when the owner chose to ignore this folder name (a mapping to no system).
+pub fn folder_ignored(folder: &str, mappings: &FolderMappings) -> bool {
+    bundled_system(folder).is_none()
+        && matches!(mappings.aliases.get(&normalize_folder(folder)), Some(None))
+}
+
 pub fn known_extension(extension: &str) -> bool {
     catalogue().systems.iter().any(|system| {
         system

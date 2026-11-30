@@ -1,0 +1,134 @@
+<header class="intro library-head">
+  <div class="library-head-info">
+    <p class="muted">Browse your managed collection by system. Select a ROM to see its details.</p>
+    @if (status?.binding) {
+      <p class="muted"><span class="folder-path">{{ status?.binding?.root }}</span> · {{ status?.online ? 'Online' : 'Offline' }} · Last scan {{ date(status?.scanned ?? 0) }}</p>
+    }
+  </div>
+  <div class="actions">
+    <button type="button" class="primary" [disabled]="!!busy" (click)="importRequested.emit()">Import ROMs</button>
+    <button type="button" [disabled]="!!busy || !status?.online" (click)="maintenance('scan', 'Scanning for changes')">Scan for changes</button>
+    <button type="button" [disabled]="!!busy || !status?.online" (click)="maintenance('verify', 'Verifying files')">Verify files</button>
+    <button type="button" [disabled]="!!busy || !status?.online" (click)="maintenance('backup', 'Backing up index')">Back up index</button>
+  </div>
+</header>
+@if (error) { <p role="alert" class="message error">{{ error }}</p> }
+@if (status && !status.online && status.binding) {
+  <p role="status" class="message error">The library is unavailable: {{ status.message }} Showing the last saved collection; changes are disabled until it is reconnected.</p>
+}
+@if (busy) { <library-progress [label]="busy" [tracker]="tracker" (cancel)="cancel()"></library-progress> }
+@if (notes.length) {
+  <div role="status" class="message library-notes">
+    @for (note of notes; track $index) { <p>{{ note }}</p> }
+    <button type="button" class="quiet" (click)="notes = []">Dismiss</button>
+  </div>
+}
+
+@if (groups.length) {
+  <section class="panel workspace library-workspace" aria-label="Managed library" [style.--systems-sidebar-width]="sidebarWidth + 'px'">
+    <aside class="sidebar" aria-label="Systems">
+      <h2>Systems</h2>
+      <div class="systems">
+        @for (g of groups; track g.id) {
+          <button type="button" (click)="pickSystem(g.id)" [attr.aria-pressed]="current === g.id">
+            <span class="system-identity">
+              <span class="system-logo" aria-hidden="true">
+                @let logo = systemArtwork(g.id);
+                @if (logo && !failedLogos.has(logo)) { <img [src]="logo" alt="" width="60" height="24" (error)="failedLogos.add(logo)"> }
+              </span>
+              <span class="system-name-block">
+                <span class="system-name" [attr.title]="g.name">{{ g.name }}</span>
+                @if (g.unavailable) { <small class="amber">{{ g.unavailable }} missing</small> }
+              </span>
+            </span>
+            <small [attr.aria-label]="g.records.length + ' ROMs' + (g.unavailable ? ', ' + g.unavailable + ' missing' : '')">{{ g.records.length }}</small>
+          </button>
+        }
+      </div>
+    </aside>
+
+    <div class="editing">
+      @if (group; as g) {
+        <div class="toolrow system-toolbar">
+          <div><h2>{{ g.name }}</h2><small>{{ g.records.length }} ROMs · {{ gigabytes(g.bytes) }}</small></div>
+          <div class="actions">
+            <input type="search" aria-label="Search this system" placeholder="Search" [value]="query" (input)="query = $any($event.target).value">
+            <select aria-label="Identification" [value]="identification" (change)="identification = $any($event.target).value">
+              <option value="">All identification</option>
+              @for (s of statuses; track s.id) { <option [value]="s.id">{{ s.label }}</option> }
+            </select>
+            <label><input type="checkbox" [checked]="unavailableOnly" (change)="unavailableOnly = $any($event.target).checked"> Missing only</label>
+          </div>
+        </div>
+        @if (visible.length) {
+          <div class="table-wrap" role="region" tabindex="0" [attr.aria-label]="'ROMs in ' + g.name">
+            <table class="list-table library-table">
+              <thead><tr><th scope="col">ROM</th><th scope="col">Identification</th><th scope="col">Size</th></tr></thead>
+              <tbody>
+                @for (r of visible; track r.id) {
+                  <tr [attr.aria-selected]="selectedId === r.id" [class.selected]="selectedId === r.id" [class.unavailable]="!r.available" (click)="select(r)">
+                    <th scope="row">
+                      <button type="button" class="quiet rom-title row-button" (click)="$event.stopPropagation(); select(r)" [attr.aria-pressed]="selectedId === r.id">
+                        <rom-thumbnail [artwork]="thumbnail(r)"></rom-thumbnail>
+                        <span class="file-name">{{ filename(r) }}</span>
+                      </button>
+                    </th>
+                    <td><span class="review-badge" [title]="statusHelp(r.status)">{{ statusLabel(r.status) }}</span>@if (!r.available) { <span class="review-badge amber">Missing</span> }</td>
+                    <td class="file-size">{{ gigabytes(r.hashes.size) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="empty"><h3>No ROMs match your filters.</h3></div>
+        }
+      }
+      <footer class="footer">
+        <div><strong>{{ totalRoms }} ROMs in {{ groups.length }} {{ groups.length === 1 ? 'system' : 'systems' }}</strong> <small>{{ gigabytes(totalBytes) }} total</small></div>
+      </footer>
+    </div>
+
+    <aside class="library-details" aria-label="ROM details">
+      @if (selected; as r) {
+        <div class="library-details-art"><rom-thumbnail [artwork]="thumbnail(r)"></rom-thumbnail></div>
+        <h2 class="file-name">{{ filename(r) }}</h2>
+        <p><span class="review-badge">{{ statusLabel(r.status) }}</span>@if (!r.available) { <span class="review-badge amber">Missing or changed</span> }</p>
+        <p class="muted">{{ statusHelp(r.status) }}</p>
+        @let ev = evidence(r);
+        @if (ev.reference) { <p class="muted">Reference: {{ ev.dataset ?? (ev.reference.provider + ' ' + ev.reference.snapshot) }}</p> }
+        @if (ev.candidates && ev.candidates.length > 1) {
+          <details class="notes"><summary>{{ ev.candidates.length }} possible matches</summary>
+            @for (c of ev.candidates; track c.filename) { <p class="file-name">{{ c.filename }}</p> }
+          </details>
+        }
+        <dl class="library-facts">
+          <dt>Location</dt><dd class="file-name">{{ r.path }}</dd>
+          <dt>Size</dt><dd>{{ r.hashes.size.toLocaleString() }} bytes</dd>
+          @for (h of [['CRC32', r.hashes.crc], ['MD5', r.hashes.md5], ['SHA-1', r.hashes.sha1], ['SHA-256', r.hashes.sha256]]; track h[0]) {
+            <dt>{{ h[0] }}</dt>
+            <dd class="hash"><code>{{ h[1] }}</code> <button type="button" class="quiet" (click)="copy(h[0] + r.id, h[1])" [attr.aria-label]="'Copy ' + h[0]">{{ copied === h[0] + r.id ? 'Copied' : 'Copy' }}</button></dd>
+          }
+        </dl>
+        @if (r.files.length > 1) {
+          <h3>Launch files</h3>
+          <ul class="library-files">
+            @for (f of r.files; track f.path) { <li><span class="file-name">{{ f.path }}</span> <small>{{ gigabytes(f.hashes.size) }}</small></li> }
+          </ul>
+        }
+        <h3>Imported from</h3>
+        <ul class="library-files">
+          @for (s of r.sources; track s) { <li class="file-name">{{ s }}</li> } @empty { <li class="muted">No source recorded (rebuilt index).</li> }
+        </ul>
+      } @else {
+        <p class="muted">Select a ROM to see its artwork, identification, hashes and where it was imported from.</p>
+      }
+    </aside>
+  </section>
+} @else if (!busy && status) {
+  <section class="panel empty">
+    <h3>No ROMs yet</h3>
+    <p class="muted">Import ROMs on the Setup page to fill your library.</p>
+    <button type="button" class="primary" (click)="importRequested.emit()">Import ROMs</button>
+  </section>
+}

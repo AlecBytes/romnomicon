@@ -1,38 +1,182 @@
-<header class="intro"><h1>Library</h1></header>
+<header class="intro"><p class="muted">Set up your managed library and import ROMs into it. Browse what you have on <strong>Library</strong>.</p></header>
 @if(error){<p role="alert" class="message error">{{error}}</p>}
-@if(busy){<p role="status" class="message">{{busy}} {{current}} <button (click)="cancel()">Cancel</button></p>}
-<section class="panel">
-  <h2>Managed library</h2>
-  @if(status?.binding){<p class="folder-path">{{status?.binding?.root}}</p><p>{{status?.message}} · Last scan {{date(status?.scanned ?? 0)}}</p>}
-  @else {<p>Choose an empty folder for your collection, or open a library created by ROMnomicon.</p>}
-  <div class="actions"><button [disabled]="!!busy" (click)="choose(true)">Create library</button><button [disabled]="!!busy" (click)="choose(false)">Open existing library</button><button [disabled]="!!busy" (click)="run('Checking library',refresh.bind(this))">Refresh status</button></div>
-  @if(location){<p>{{location.create?'Create a managed library in':'Use the managed library at'}} {{location.folder}}?</p><button [disabled]="!!busy" (click)="activate()">Confirm location</button><button (click)="location=null">Cancel</button>}
-</section>
-@if(status?.online){
-<section class="panel"><h2>Import ROMs</h2>
-@if(status?.retry?.length){<button [disabled]="!!busy" (click)="roots=status!.retry;preview()">Review interrupted import</button>}
-  <p>Import copies the selected files. Source folders stay intact and continue to use their existing disk space.</p>
-  <div class="actions"><button [disabled]="!!busy" (click)="addSources()">Add source folders</button><label><input type="checkbox" [disabled]="!!busy" [checked]="art" (change)="art=$any($event.target).checked;plan=null">Include matching artwork</label></div>
-  @for(root of roots;track root){<p class="folder-path">{{root}} <button [disabled]="!!busy" (click)="roots.splice($index,1);plan=null">Remove source</button></p>}
-  <button [disabled]="!!busy || !roots.length" (click)="preview()">Scan and preview</button>
-  @if(plan;as p){
-    <h3>Review import</h3><p>Selected ROMs and artwork require up to {{size(required)}} permanently. Each file is staged on this drive and renamed in place. Largest staged file {{size(p.largest)}}. Available {{size(p.free)}}. SQLite metadata uses additional space.</p>
-    @for(folder of p.unmapped;track $index){<label>Map {{folder}} <select [disabled]="!!busy" (change)="mapping(folder,$any($event.target).value)"><option value="">Choose</option><option value="ignore">Ignore folder</option>@for(s of systems;track s[0]){<option [value]="s[0]">{{s[1]}}</option>}</select></label>}
-    <p>Selecting unidentified or ambiguous entries approves their original filenames. Review any collision suffixes below.</p>
-    @for(system of groups;track system){<div class="actions"><strong>{{system}}</strong><button [disabled]="!!busy" (click)="group(system,true)">Accept system</button><button [disabled]="!!busy" (click)="group(system,false)">Exclude system</button></div>}
-    @for(item of p.items;track $index;let i=$index){<details><summary><label><input type="checkbox" [disabled]="!!busy" [checked]="selection.has(i)" (change)="select(i,$any($event.target).checked)">{{item.path}}</label> · {{item.status}} @if(item.duplicate){ · Duplicate}</summary><p>Source {{item.source}}</p>@for(f of item.parts;track f.path){<p>{{f.path}} · {{size(f.hashes.size)}}</p>}@for(a of item.artwork;track a.source){<p>{{a.kind}} · {{a.source}}</p>}</details>}
-    @for(note of p.issues;track $index){<p>{{note}}</p>}
-    <button class="primary" [disabled]="!!busy || !selection.size || required>p.free" (click)="commit()">Import {{selection.size}} reviewed entries</button>
+@if(busy && !importBusy){<library-progress [label]="busy" [tracker]="tracker" (cancel)="cancel()"></library-progress>}
+@if(notes.length){<div class="message library-notes" role="status"><div>@for(note of notes;track $index){<p>{{note}}</p>}</div><button type="button" class="quiet" (click)="notes=[]">Dismiss</button></div>}
+
+<section class="panel settings-section setup-card" aria-labelledby="setup-library-title">
+  <header class="settings-section-header">
+    <h2 id="setup-library-title">Managed library</h2>
+    <p class="muted">The folder where ROMnomicon keeps its own verified copy of your collection.</p>
+  </header>
+  @if(status?.binding){
+    <div class="setup-library">
+      <div class="setup-library-info">
+        <p class="folder-path"><strong>{{status?.binding?.root}}</strong></p>
+        <p class="muted">{{status?.online ? 'Online' : status?.message}} · {{status?.records?.length ?? 0}} ROMs · Last scan {{date(status?.scanned ?? 0)}}</p>
+      </div>
+      @if(hasRoms){<button type="button" class="primary" [disabled]="!!busy" (click)="openLibrary.emit(null)">Go to Library</button>}
+    </div>
+    <div class="actions setup-secondary">
+      <button type="button" class="quiet" [disabled]="!!busy" (click)="run('Checking library',refresh.bind(this))">Refresh status</button>
+      <button type="button" class="quiet" [disabled]="!!busy" (click)="choose(false)">Open another library…</button>
+      <button type="button" class="quiet" [disabled]="!!busy" (click)="choose(true)">Create a new library…</button>
+      @if(status?.online){<button type="button" class="quiet delete-list setup-danger" [disabled]="!!busy" (click)="reviewDelete()">Delete library…</button>}
+    </div>
+  } @else {
+    <div class="setup-choice">
+      <div class="setup-option">
+        <h3>Create a new library</h3>
+        <p class="muted">Pick an empty folder on a drive with room for copies of your ROMs.</p>
+        <button type="button" class="primary" [disabled]="!!busy" (click)="choose(true)">Create library…</button>
+      </div>
+      <div class="setup-option">
+        <h3>Open an existing library</h3>
+        <p class="muted">Use a library folder created by ROMnomicon, for example on another drive.</p>
+        <button type="button" [disabled]="!!busy" (click)="choose(false)">Open existing library…</button>
+      </div>
+    </div>
+  }
+  @if(location){
+    <div class="message setup-confirm">
+      <p>{{location.create?'Create a new managed library in':'Use the managed library at'}} <strong class="folder-path">{{location.folder}}</strong>?</p>
+      <div class="actions"><button type="button" class="primary" [disabled]="!!busy" (click)="activate()">Confirm</button><button type="button" [disabled]="!!busy" (click)="location=null">Cancel</button></div>
+    </div>
+  }
+  @if(deletion;as d){
+    <div class="message error setup-confirm" role="alertdialog" aria-labelledby="delete-library-title">
+      <h3 id="delete-library-title">Permanently delete this library?</h3>
+      <p class="folder-path">{{d.root}}</p>
+      <p>This deletes <strong>{{d.rom_files}}</strong> ROM files in <code>Roms</code> and <strong>{{d.metadata_files}}</strong> files in <code>.romnomicon</code> (the index, saved lists, imported artwork and backups), {{gigabytes(d.bytes)}} in total. They are not moved to the Recycle Bin and cannot be recovered.</p>
+      <p>Your source folders are not affected. If you have removed any original ROMs since importing them, these copies may be the only ones left.</p>
+      @if(d.kept.length){<p>Other items in this folder are kept: {{d.kept.join(', ')}}.</p>}
+      <label><input type="checkbox" [disabled]="!!busy" [checked]="deleteAcknowledged" (change)="deleteAcknowledged=$any($event.target).checked"> I understand these files will be permanently deleted.</label>
+      <div class="actions"><button type="button" class="delete-list" [disabled]="!!busy || !deleteAcknowledged" (click)="confirmDelete()">Delete permanently</button><button type="button" [disabled]="!!busy" (click)="deletion=null">Cancel</button></div>
+    </div>
   }
 </section>
-<section class="panel"><h2>Index and identification</h2><div class="actions">
-  <button [disabled]="!!busy" (click)="maintenance('scan')">Scan for changes</button><button [disabled]="!!busy" (click)="maintenance('verify')">Verify files</button><button [disabled]="!!busy" (click)="maintenance('backup')">Back up index</button></div>
-<label>Reference system <select [value]="datSystem" (change)="datSystem=$any($event.target).value"><option value="">Choose system</option>@for(s of systems;track s[0]){<option [value]="s[0]">{{s[1]}}</option>}</select></label><button [disabled]="!!busy||!datSystem" (click)="maintenance('dat')">Import or update local DAT</button></section>
-}
-@if(status?.recoverable){<section class="panel"><h2>Index recovery</h2><button [disabled]="!!busy" (click)="rebuildReview=true">Rebuild from files</button>
-@if(rebuildReview){<p>Build a fresh index of playable files at {{status?.binding?.root}}. The old database is retained. The new index starts without saved lists, artwork associations, DAT metadata, or import history.</p><button [disabled]="!!busy" (click)="maintenance('rebuild')">Confirm fresh index</button><button (click)="rebuildReview=false">Cancel</button>}</section>}
-@if(notes.length){<section class="panel" role="status">@for(note of notes;track $index){<p>{{note}}</p>}</section>}
-@if(status?.binding){<section class="panel"><h2>Collection</h2><div class="actions">
-<label>Search <input type="search" (input)="query=$any($event.target).value"></label><label>System <select (change)="system=$any($event.target).value"><option value="">All</option>@for(s of systems;track s[0]){<option [value]="s[0]">{{s[1]}}</option>}</select></label><label>Identification <select (change)="identification=$any($event.target).value"><option value="">All</option>@for(v of identifiers;track v){<option>{{v}}</option>}</select></label></div>
-@for(r of visible;track r.id){<details><summary>{{r.path}} · {{r.status}} @if(!r.available){ · Unavailable}</summary><p>{{size(r.hashes.size)}} · CRC32 {{r.hashes.crc}}</p><p>MD5 {{r.hashes.md5}}</p><p>SHA-1 {{r.hashes.sha1}}</p><p>SHA-256 {{r.hashes.sha256}}</p>@if(r.files.length>1){<h3>Launch files</h3>@for(f of r.files;track f.path){<p>{{f.path}} ? {{size(f.hashes.size)}} ? SHA-256 {{f.hashes.sha256}}</p>}}@for(s of r.sources;track s){<p>Imported from {{s}}</p>}<p>Identification evidence {{r.evidence}}</p></details>}@empty{<p>No matching managed entries.</p>}</section>}
 
+@if(status?.online){
+<section class="panel settings-section setup-card import-card" aria-labelledby="setup-import-title">
+  <header class="settings-section-header">
+    <h2 id="setup-import-title">Import ROMs</h2>
+    <p class="muted">Copies the ROMs you approve into your library. Your source folders are never changed.</p>
+  </header>
+
+  <ol class="stepper" aria-label="Import steps">
+    <li [class.active]="view==='sources'" [class.complete]="view!=='sources'">
+      <button type="button" class="stepper-step" [attr.aria-current]="view==='sources' ? 'step' : null" [disabled]="!!busy || view==='done'" (click)="stage='sources'"><span class="step-number">1</span>Choose sources</button>
+    </li>
+    <li [class.active]="view==='review'" [class.complete]="view==='done'">
+      <button type="button" class="stepper-step" [attr.aria-current]="view==='review' ? 'step' : null" [disabled]="!!busy || !plan || view==='done'" (click)="stage='review'"><span class="step-number">2</span>Review</button>
+    </li>
+    <li [class.active]="view==='done'">
+      <span class="stepper-step" [attr.aria-current]="view==='done' ? 'step' : null"><span class="step-number">3</span>Import</span>
+    </li>
+  </ol>
+
+  @if(importBusy){<library-progress [label]="busy" [tracker]="tracker" (cancel)="cancel()"></library-progress>}
+
+  @switch(view){
+  @case('sources'){
+    @if(status?.retry?.length){
+      <div class="message setup-confirm"><p>An earlier import was interrupted. Completed files were kept.</p><div class="actions"><button type="button" class="primary" [disabled]="!!busy" (click)="roots=status!.retry;preview()">Review interrupted import</button></div></div>
+    }
+    @if(roots.length){
+      <ul class="setup-sources">@for(root of roots;track root){<li><span class="folder-path">{{root}}</span><button type="button" class="quiet" [disabled]="!!busy" (click)="removeSource($index)" [attr.aria-label]="'Remove '+root">Remove</button></li>}</ul>
+    } @else {<p class="muted">Add any folder of ROMs: your whole ROMs folder, one system's folder, or a folder of loose files. Each ROM's system is detected from the file itself.</p>}
+    <div class="actions">
+      <button type="button" [disabled]="!!busy" (click)="addSources()">Add source folders…</button>
+      <label class="setup-check"><input type="checkbox" [disabled]="!!busy" [checked]="art" (change)="setArt($any($event.target).checked)"> Include matching artwork <small class="muted">(images in <code>.previews</code> or <code>Imgs</code> beside the ROMs)</small></label>
+    </div>
+    <div class="step-footer">
+      <small class="muted">Scanning reads and identifies every file. Nothing is copied until you approve it.</small>
+      <div class="actions">
+        @if(plan){<button type="button" [disabled]="!!busy" (click)="stage='review'">Back to review</button>}
+        <button type="button" class="primary" [disabled]="!!busy || !roots.length" (click)="preview()">{{plan ? 'Scan again' : 'Scan and review'}}</button>
+      </div>
+    </div>
+  }
+  @case('review'){ @if(plan;as p){
+    <p>Found <strong>{{p.items.length}}</strong> ROMs in <strong>{{review.length}}</strong> {{review.length===1?'system':'systems'}}. Identified ROMs are selected. Tick systems to import, or choose <strong>Adjust</strong> to pick individual ROMs.</p>
+    @for(folder of p.unmapped;track $index){<p class="message">The folder <strong>{{folder}}</strong> isn't a known system. <label>Treat it as <select [disabled]="!!busy" (change)="mapping(folder,$any($event.target).value)"><option value="">Choose…</option><option value="ignore">Ignore this folder</option>@for(s of systems;track s[0]){<option [value]="s[0]">{{s[1]}}</option>}</select></label></p>}
+    <div class="table-scroll"><table class="review-summary review-systems">
+      <thead><tr><th scope="col"><input type="checkbox" aria-label="Select all systems" [disabled]="!!busy" [checked]="selectedTotal===p.items.length" [indeterminate]="selectedTotal>0&&selectedTotal<p.items.length" (change)="everything($any($event.target).checked)"></th><th scope="col">System</th><th scope="col">Selected</th><th scope="col">Identification</th><th scope="col">Duplicates</th><th scope="col"><span class="visually-hidden">Adjust</span></th></tr></thead>
+      <tbody>@for(g of review;track g.id){<tr [class.adjusting]="adjusting===g.id">
+        <td><input type="checkbox" [attr.aria-label]="'Import all '+g.name+' ROMs'" [disabled]="!!busy" [checked]="picked(g)===g.indices.length" [indeterminate]="picked(g)>0&&picked(g)<g.indices.length" (change)="group(g,$any($event.target).checked)"></td>
+        <th scope="row">{{g.name}}@if(!g.dat){<small class="system-note" title="The bundled reference data doesn't include this system, so its ROMs keep their current filenames.">No reference data</small>}</th>
+        <td>{{picked(g)}} / {{g.indices.length}}</td>
+        <td class="review-ident"><span class="review-tags">@for(st of statuses;track st.id){@if(count(g,st.id)){<span class="review-badge" [title]="st.help">{{count(g,st.id)}} {{st.label}}</span>}}</span></td>
+        <td>{{g.duplicates}}</td>
+        <td><button type="button" class="quiet" [attr.aria-expanded]="adjusting===g.id" [attr.aria-controls]="'adjust-'+g.id" [disabled]="!!busy" (click)="toggleAdjust(g.id)">{{adjusting===g.id ? 'Close' : 'Adjust'}}</button></td></tr>
+        @if(adjusting===g.id){<tr class="adjust-row" [id]="'adjust-'+g.id"><td colspan="6">
+            <div class="adjust-panel" role="region" [attr.aria-label]="'Adjust '+g.name+' ROMs'">
+              <div class="adjust-head">
+                <strong>{{g.name}} ROMs</strong>
+                <div class="actions">
+                  <input type="search" placeholder="Search" [id]="'adjust-search-'+g.id" [attr.aria-label]="'Search '+g.name+' ROMs'" [value]="adjustQuery" (input)="adjustQuery=$any($event.target).value">
+                  <select aria-label="Identification" [value]="adjustStatus" (change)="adjustStatus=$any($event.target).value"><option value="">All</option>@for(s of statuses;track s.id){<option [value]="s.id">{{s.label}}</option>}</select>
+                  <button type="button" class="quiet" [disabled]="!!busy" (click)="selectShown(true)">Select shown</button>
+                  <button type="button" class="quiet" [disabled]="!!busy" (click)="selectShown(false)">Clear shown</button>
+                  <button type="button" [disabled]="!!busy" (click)="toggleAdjust(g.id)">Done</button>
+                </div>
+              </div>
+              <ul class="adjust-list">@for(i of adjustItems(g);track i){<li>
+                <label [title]="p.items[i].source + ' · system from ' + p.items[i].detected"><input type="checkbox" [disabled]="!!busy" [checked]="selection.has(i)" (change)="select(i,$any($event.target).checked)"> <span class="file-name">{{p.items[i].path.slice(p.items[i].path.indexOf('/')+1)}}</span></label>
+                <span class="review-tags"><span class="review-badge" [title]="statusHelp(p.items[i].status)">{{statusLabel(p.items[i].status)}}</span>@if(p.items[i].duplicate){<span class="review-badge">Duplicate</span>}@if(p.items[i].artwork.length){<span class="review-badge">Artwork</span>}@if(p.items[i].parts.length>1){<span class="review-badge">{{p.items[i].parts.length}} files</span>}@if(p.items[i].detected==='folder name'){<span class="review-badge" title="The file itself didn't show its system, so the folder name was used.">System from folder</span>}</span>
+              </li>} @empty {<li class="muted">No ROMs match.</li>}</ul>
+            </div>
+        </td></tr>}
+      }</tbody>
+    </table></div>
+
+
+    <div class="review-links">
+      <details class="notes"><summary>What do these columns mean?</summary><dl class="review-legend">
+        @for(s of statuses;track s.id){<dt>{{s.label}}</dt><dd>{{s.help}}</dd>}
+        <dt>Duplicates</dt><dd>An exact copy is already in your library or earlier in this list. No extra copy is made; the extra source location is recorded.</dd>
+        <dt>Not covered</dt><dd>The bundled reference data (versions in Settings) doesn't include this system, so its ROMs keep their current filenames.</dd>
+      </dl></details>
+      @if(p.issues.length){<details class="notes"><summary>Skipped files ({{p.issues.length}})</summary>@for(note of p.issues;track $index){<p>{{note}}</p>}</details>}
+    </div>
+
+    <div class="step-footer">
+      <div><strong>{{selectedTotal}} of {{p.items.length}} selected</strong><small class="muted">Needs up to {{gigabytes(required)}} of new space · {{gigabytes(p.free)}} free @if(required>p.free){<span class="amber">· not enough space</span>}</small></div>
+      <div class="actions">
+        <button type="button" [disabled]="!!busy" (click)="stage='sources'">Back</button>
+        <button type="button" class="primary" [disabled]="!!busy || !selection.size || required>p.free" (click)="commit()">Import {{selection.size}} {{selection.size===1?'ROM':'ROMs'}}</button>
+      </div>
+    </div>
+  } }
+  @case('done'){ @if(results;as r){
+    <div class="stats setup-stats" aria-label="Import totals">
+      <div><b>{{r.imported}}</b><small>Copied</small></div>
+      <div><b>{{r.duplicates}}</b><small>Already in library</small></div>
+      <div><b [class.amber]="r.failed.length">{{r.failed.length}}</b><small>Failed</small></div>
+    </div>
+    <div class="table-scroll"><table class="review-summary">
+      <thead><tr><th scope="col">System</th><th scope="col">Selected</th><th scope="col">Copied</th><th scope="col">Already in library</th><th scope="col">Failed</th></tr></thead>
+      <tbody>@for(s of r.systems;track s.id){<tr><th scope="row">{{s.name}}</th><td>{{s.selected}}</td><td>{{s.copied}}</td><td>{{s.duplicates}}</td><td>{{s.failed}}</td></tr>}</tbody>
+    </table></div>
+    @if(r.failed.length){<details class="notes" open><summary>Failed ({{r.failed.length}})</summary>@for(x of r.failed;track $index){<p>{{x}}</p>}<p>Fix the cause and scan the sources again to retry. Files that were copied are kept.</p></details>}
+    @if(r.notes.length){<details class="notes"><summary>Notes ({{r.notes.length}})</summary>@for(x of r.notes;track $index){<p>{{x}}</p>}</details>}
+    <div class="step-footer">
+      <small class="muted">Your source folders were not changed.</small>
+      <div class="actions"><button type="button" [disabled]="!!busy" (click)="importMore()">Import more</button><button type="button" class="primary" [disabled]="!!busy" (click)="goToLibrary()">Go to Library</button></div>
+    </div>
+  } }
+  }
+</section>
+}
+
+@if(status?.recoverable){
+<section class="panel settings-section setup-card" aria-labelledby="setup-recovery-title">
+  <header class="settings-section-header">
+    <h2 id="setup-recovery-title">Index recovery</h2>
+    <p class="muted">Use this only if the library index is missing or damaged.</p>
+  </header>
+  @if(rebuildReview){
+    <div class="message setup-confirm"><p>Build a fresh index of playable files at {{status?.binding?.root}}. The old database is retained. The new index starts without saved lists, artwork associations or import history; ROMs are identified again from the bundled reference data.</p>
+    <div class="actions"><button type="button" class="primary" [disabled]="!!busy" (click)="rebuild()">Confirm fresh index</button><button type="button" [disabled]="!!busy" (click)="rebuildReview=false">Cancel</button></div></div>
+  } @else {<div class="actions setup-step-actions"><button type="button" [disabled]="!!busy" (click)="rebuildReview=true">Rebuild from files…</button></div>}
+</section>
+}

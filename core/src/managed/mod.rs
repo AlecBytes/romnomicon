@@ -12,9 +12,12 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use uuid::Uuid;
-mod dat;
+mod delete;
+mod detect;
+mod identify;
+pub use delete::DeletePreview;
 mod import;
-pub use import::{ImportPlan, ImportResult};
+pub use import::{ImportPlan, ImportResult, Progress};
 type Check<'a> = &'a dyn Fn() -> Outcome<()>;
 fn uid() -> String {
     Uuid::new_v4().to_string()
@@ -46,6 +49,8 @@ pub struct Library {
     pub binding: Binding,
     db: Connection,
     _guards: Vec<File>,
+    /// Bundled read-only ROM reference data used for identification.
+    reference: Option<crate::reference::Reference>,
 }
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct IndexedFile {
@@ -293,6 +298,7 @@ impl Library {
             binding,
             db,
             _guards: guards,
+            reference: None,
         })
     }
     pub fn roms(&self) -> PathBuf {
@@ -422,6 +428,28 @@ impl Library {
             )
             .map_err(describe)?;
         Ok(raw)
+    }
+    /// Per-track digests of a CD CHD, cached like whole-file digests under a
+    /// separate key so unchanged CHDs are decompressed only once.
+    fn chd_tracks(&self, path: &Path, check: Check) -> Outcome<Vec<RawHashes>> {
+        let _guards = native::lock_path(path.parent().ok_or("Missing parent")?)?;
+        let mut f = native::open_regular(path)?;
+        let m = f.metadata().map_err(describe)?;
+        let stamp = format!("chd-v1:{:?}:{}:{:?}", file_id(&f)?, m.len(), m.modified().map_err(describe)?);
+        let key = format!("chd-tracks:{}", path.to_str().ok_or("Unsupported path")?);
+        let cached: Option<String> = self
+            .db
+            .query_row("SELECT hashes FROM cache WHERE path=? AND stamp=?", params![key, stamp], |r| r.get(0))
+            .optional()
+            .map_err(describe)?;
+        if let Some(raw) = cached {
+            return serde_json::from_str(&raw).map_err(describe);
+        }
+        let tracks = crate::disc::chd_tracks(&mut f, &|| check())?;
+        self.db
+            .execute("INSERT OR REPLACE INTO cache VALUES(?,?,?)", params![key, stamp, json(&tracks)?])
+            .map_err(describe)?;
+        Ok(tracks)
     }
 }
 

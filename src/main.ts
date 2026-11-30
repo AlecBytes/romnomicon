@@ -8,6 +8,7 @@ import { copySelections, summarize, visibleRows, type CopyMode, type ResultFilte
 import { systemArtwork } from './system-artwork';
 import { ManagedLibrary } from './library';
 import { RomThumbnail } from './rom-thumbnail';
+import { LibraryBrowser } from './library-browser';
 import { ScraperAccountSettings, mediaOptions, providerOptions, regionOptions, scrapeStatusLabels, scraperDefaults,
   type ScrapeCandidate, type ScrapeItem, type ScrapeMedia, type ScrapeOptions, type ScrapeProgress, type ScrapeReport,
   type ScrapeResult, type ScrapeTarget, type ScraperPreferences } from './artwork-scraper';
@@ -48,6 +49,10 @@ interface RemovalReport { removed: number; issues: string[]; }
 interface FolderClassification { name: string; system: string | null; status: 'recognized' | 'custom' | 'non-rom' | 'unresolved' | 'ignored'; romLikeFiles: number; }
 type Systems = [string, string, string[]][];
 type Firmware = 'onion' | 'allium' | 'minui' | 'tortos' | 'adam' | 'generic';
+interface ReferenceStatus {
+  info: { provider: string; snapshot: string; homepage: string; terms: string; license: string; records: number; systems: string[]; sources: { provider: string; homepage: string; terms: string; snapshot: string }[] } | null;
+  error: string | null;
+}
 interface BiosInventory { files: { path: string; systems: string[] }[]; issues: string[]; }
 interface BiosScan { scanned_at_ms: number; inventory: BiosInventory; }
 interface BiosPreviewRow {
@@ -60,7 +65,7 @@ interface BiosPreviewRow {
 interface BiosPreview { id: string; folder: string; rows: BiosPreviewRow[]; issues: string[]; }
 interface ScrapeRun { target: ScrapeTarget; label: string; options: ScrapeOptions; followUp: boolean; }
 
-@Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings, ManagedLibrary], templateUrl: './app.html' })
+@Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings, ManagedLibrary, LibraryBrowser], templateUrl: './app.html' })
 class RomCurator implements OnInit {
   private readonly change = inject(ChangeDetectorRef);
   private readonly injector = inject(Injector);
@@ -94,7 +99,8 @@ class RomCurator implements OnInit {
   systems: Systems = [];
   importSource:string|null=null;
   importEntry:string|null=null;
-  page: 'library' | 'compare' | 'lists' | 'art' | 'bios' | 'settings' = 'library';
+  page: 'setup' | 'library' | 'compare' | 'lists' | 'art' | 'bios' | 'settings' = 'setup';
+  librarySystem: string | null = null;
   listArtwork: ListArt = 'boxArt';
   private savedListArtwork: ListArt = 'boxArt';
   artCatalogue: ListItem[] = [];
@@ -208,6 +214,7 @@ class RomCurator implements OnInit {
       [this.settings, this.systems, this.drives] = await Promise.all([invoke<Settings>('dashboard'), invoke<Systems>('system_options'), invoke<Drive[]>('list_drives')]);
       this.selectedId = this.settings.profiles[0]?.id ?? '';
       this.syncWindowSizeInputs();
+      this.page = this.settings.left ? 'library' : 'setup';
       this.loaded=true;
     });
   }
@@ -569,10 +576,15 @@ class RomCurator implements OnInit {
     });
   }
 
+  referenceStatus: ReferenceStatus | null = null;
+
   showSettings() {
     if (this.page === 'settings' || this.busy) return;
     this.confirmDiscard(() => {
       this.page = 'settings';
+      void invoke<ReferenceStatus>('reference_status')
+        .then(status => { this.referenceStatus = status; this.change.markForCheck(); })
+        .catch(error => { this.referenceStatus = { info: null, error: String(error) }; this.change.markForCheck(); });
       this.scraperDraft = { ...this.scraperPreferences };
       this.error = '';
       this.notice = '';
@@ -852,6 +864,10 @@ class RomCurator implements OnInit {
     afterNextRender(() => document.getElementById(id)?.focus(), { injector: this.injector });
   }
 
+  referenceSystems(ids: string[]) {
+    return ids.map(id => this.label(id)).join(', ');
+  }
+
   label(system: string) {
     if (system === 'unidentified') return 'Unidentified';
     if (system === 'pcecd') return 'PC Engine CD / TurboGrafx-CD';
@@ -868,7 +884,12 @@ class RomCurator implements OnInit {
   }
 
   pickLibrary(source:string|null=null,entry:string|null=null) {
-    this.confirmDiscard(()=>{this.importEntry=entry;this.importSource=source;this.page='library';});
+    this.confirmDiscard(()=>{this.importEntry=entry;this.importSource=source;this.page='setup';});
+  }
+
+  showLibrary(system: string | null = null) {
+    if (this.page === 'library' || this.busy || !this.settings.left) return;
+    this.confirmDiscard(() => { this.librarySystem = system; this.page = 'library'; });
   }
 
   async libraryChanged() {
@@ -878,6 +899,7 @@ class RomCurator implements OnInit {
     this.copyReport=null;
     this.clearScrapeResults();
     this.artSelection.clear();
+    if (this.page === 'library' && !this.settings.left) this.page = 'setup';
     this.change.markForCheck();
   }
 

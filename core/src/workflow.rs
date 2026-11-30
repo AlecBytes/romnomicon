@@ -153,10 +153,10 @@ impl Side {
                 .and_then(|name| name.to_str())
                 .ok_or("Unsupported system folder name.")?;
             systems::folder_name(name)?;
-            walk_with(parent, name, &mut inventory, 1, check)?;
+            walk_with(parent, name, &mut inventory, 1, false, check)?;
             parent.to_owned()
         } else {
-            walk_with(root, "", &mut inventory, 0, check)?;
+            walk_with(root, "", &mut inventory, 0, false, check)?;
             root.to_owned()
         };
         let mut names: BTreeMap<NameKey, Vec<String>> = BTreeMap::new();

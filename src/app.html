@@ -2,7 +2,8 @@
 <header class="bar"><div class="bar-inner">
   <strong class="brand"><span class="mark" aria-hidden="true">RN</span> ROMnomicon</strong>
   <nav aria-label="Workspace">
-    <button type="button" [attr.aria-current]="page === 'library' ? 'page' : null" (click)="pickLibrary()" [disabled]="!!busy">Library</button>
+    <button type="button" [attr.aria-current]="page === 'setup' ? 'page' : null" (click)="pickLibrary()" [disabled]="!!busy">Setup</button>
+    <button type="button" [attr.aria-current]="page === 'library' ? 'page' : null" (click)="showLibrary()" [disabled]="!!busy || !settings.left">Library</button>
     <button type="button" [attr.aria-current]="page === 'compare' ? 'page' : null" (click)="showCompare()" [disabled]="!!busy || !settings.left">Compare</button>
     <button type="button" [attr.aria-current]="page === 'lists' ? 'page' : null" (click)="showLists()" [disabled]="!!busy || !settings.left">ROM Lists</button>
     <button type="button" [attr.aria-current]="page === 'art' ? 'page' : null" (click)="showArtworkLibrary()" [disabled]="!!busy || !settings.left">Art</button>
@@ -47,8 +48,12 @@
       </ul></details>
     }
   </ng-template>
-  @if (page === 'library') {
-    @if(loaded){<managed-library [systems]="systems" [source]="importSource" [preferred]="importEntry" (changed)="libraryChanged()" (activity)="busy=$event"></managed-library>} @else {<p role="status">{{error || busy}}</p>}
+  @if ((page === 'setup' || page === 'library') && !loaded) {
+    <p role="status">{{error || busy}}</p>
+  } @else if (page === 'setup') {
+    <managed-library [systems]="systems" [source]="importSource" [preferred]="importEntry" (changed)="libraryChanged()" (activity)="busy=$event" (openLibrary)="showLibrary($event)"></managed-library>
+  } @else if (page === 'library') {
+    <library-browser [systems]="systems" [sidebarWidth]="settings.systems_sidebar_width" [romRoot]="settings.left ?? null" [initialSystem]="librarySystem" (importRequested)="pickLibrary()" (changed)="libraryChanged()" (activity)="busy=$event"></library-browser>
   } @else if (page === 'compare') {
     <header class="intro"><p class="muted" id="compare-heading" tabindex="-1">Check a ROM list against your library and SD card.</p></header>
     @if (busy && !resultsBusy) { <p class="message" role="status">{{busy}}</p> }
@@ -481,7 +486,7 @@
             </div>
           } @else { <div class="empty"><h3>No ROMs match your filters.</h3></div> }
         } @else if (!busy) {
-          <div class="empty"><h3>No ROMs to show</h3><p class="muted">Import ROMs in Library to begin a list.</p></div>
+          <div class="empty"><h3>No ROMs to show</h3><p class="muted">Import ROMs on the Setup page to begin a list.</p></div>
         }
         <footer class="footer">
           <div><strong>{{draft.size}} selected</strong>@if (hasUnsavedEdits) { <small>Unsaved changes</small> }</div>
@@ -761,6 +766,25 @@
           <div class="settings-path">
             <input type="text" aria-labelledby="rom-library-label" [value]="settings.left ?? 'No library selected'" readonly>
             <button type="button" (click)="pickLibrary()" [disabled]="!!busy">Manage library</button>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div>
+            <h3 id="rom-reference-label">ROM reference database</h3>
+            <p class="muted">Bundled offline data used to identify cartridge ROMs and PlayStation/Sega CD discs during import. It is updated with new app releases.</p>
+          </div>
+          <div class="settings-path">
+            @if (referenceStatus?.info; as ref) {
+              <input type="text" aria-labelledby="rom-reference-label" [value]="ref.provider" readonly>
+              <small class="muted">{{ ref.records.toLocaleString() }} records for {{ ref.systems.length }} systems ({{ referenceSystems(ref.systems) }}).</small>
+              @for (source of ref.sources; track source.provider) {
+                <small class="muted">{{ source.provider }}: {{ source.snapshot }}. Data from {{ source.homepage }}, used under its terms: {{ source.terms }}</small>
+              }
+            } @else if (referenceStatus?.error) {
+              <p role="alert" class="message error">Reference data unavailable: {{ referenceStatus?.error }}. ROMs will import as unidentified; your library is unaffected.</p>
+            } @else {
+              <small class="muted">Checking…</small>
+            }
           </div>
         </div>
       </section>

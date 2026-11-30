@@ -1,5 +1,6 @@
 #[cfg(windows)]
 pub mod art_library;
+pub mod disc;
 pub mod fingerprint;
 #[cfg(windows)]
 pub mod managed;
@@ -7,6 +8,7 @@ mod artwork;
 pub mod bios;
 pub mod cards;
 pub mod native;
+pub mod reference;
 mod systems;
 #[cfg(test)]
 mod tests;
@@ -309,7 +311,7 @@ fn scan_mapped_with(root:&Path,to_pc:impl Fn(&str)->Outcome<String>,selected:Opt
             let path = root.join(folder);
             match fs::symlink_metadata(&path) {
                 Ok(meta) if meta.is_dir() && !native::is_link(&meta) => {
-                    walk_with(root, folder, &mut inventory, 1,check)?
+                    walk_with(root, folder, &mut inventory, 1, false, check)?
                 }
                 Ok(_) => {
                     inventory.blocked.insert(folder.clone());
@@ -322,9 +324,38 @@ fn scan_mapped_with(root:&Path,to_pc:impl Fn(&str)->Outcome<String>,selected:Opt
             }
         }
     } else {
-        walk_with(root, "", &mut inventory, 0,check)?;
+        walk_with(root, "", &mut inventory, 0, false, check)?;
     }
+    group_entries(root, &mut inventory, &to_pc, &recognized, check)?;
+    Ok(inventory)
+}
+
+/// Walk every file under `root`, including files directly in it, and group launch
+/// entries by descriptor references. Accepts any extension a known system uses;
+/// the caller decides each entry's system. Paths stay relative to `root`.
+pub(crate) fn scan_tree_with(root: &Path, check: &dyn Fn() -> Outcome<()>) -> Outcome<Inventory> {
+    let _parents = native::lock_path(root)?;
+    let mut inventory = Inventory::default();
+    walk_with(root, "", &mut inventory, 0, true, check)?;
+    group_entries(
+        root,
+        &mut inventory,
+        &|p: &str| Ok(p.to_owned()),
+        &|p: &str| systems::known_extension(&extension(p)),
+        check,
+    )?;
+    Ok(inventory)
+}
+
+fn group_entries(
+    root: &Path,
+    inventory: &mut Inventory,
+    to_pc: &dyn Fn(&str) -> Outcome<String>,
+    accept: &dyn Fn(&str) -> bool,
+    check: &dyn Fn() -> Outcome<()>,
+) -> Outcome<()> {
     let mut components = BTreeSet::new();
+    let mut entries = BTreeMap::new();
     for (key, name) in &inventory.files {
         check()?;
         let logical = match to_pc(name) {
@@ -342,7 +373,7 @@ fn scan_mapped_with(root:&Path,to_pc:impl Fn(&str)->Outcome<String>,selected:Opt
             ));
             inventory.blocked.insert(name.clone());
         }
-        if !recognized(&logical) {
+        if !accept(&logical) {
             continue;
         }
         let mut files = Vec::new();
@@ -364,7 +395,7 @@ fn scan_mapped_with(root:&Path,to_pc:impl Fn(&str)->Outcome<String>,selected:Opt
                         .filter(|file| fold(file) != *key)
                         .map(|file| fold(file)),
                 );
-                inventory.entries.insert(
+                entries.insert(
                     key.clone(),
                     Entry {
                         path: name.clone(),
@@ -378,8 +409,9 @@ fn scan_mapped_with(root:&Path,to_pc:impl Fn(&str)->Outcome<String>,selected:Opt
             }
         }
     }
-    inventory.entries.retain(|key, _| !components.contains(key));
-    Ok(inventory)
+    entries.retain(|key, _| !components.contains(key));
+    inventory.entries.extend(entries);
+    Ok(())
 }
 
 fn walk_with(
@@ -387,6 +419,7 @@ fn walk_with(
     prefix: &str,
     inventory: &mut Inventory,
     depth: usize,
+    root_files: bool,
     check: &dyn Fn() -> Outcome<()>,
 ) -> Outcome<()> {
     check()?;
@@ -438,8 +471,8 @@ fn walk_with(
                 .push(format!("Skipped a link or reparse point: {rel}."));
             inventory.blocked.insert(rel);
         } else if meta.is_dir() {
-            walk_with(root, &rel, inventory, depth + 1, check)?;
-        } else if meta.is_file() && !prefix.is_empty() {
+            walk_with(root, &rel, inventory, depth + 1, root_files, check)?;
+        } else if meta.is_file() && (root_files || !prefix.is_empty()) {
             if let Some(first) = inventory.files.insert(fold(&rel), rel.clone()) {
                 return Err(format!("Ambiguous filenames: {first} and {rel}."));
             }
@@ -529,9 +562,8 @@ fn resolve(
             return Err("Descriptor is too large.".into());
         }
         let content = std::str::from_utf8(&bytes).map_err(|_| "Descriptor must use UTF-8.")?;
-        let (parent, _) = name
-            .rsplit_once('/')
-            .ok_or("Descriptor needs a system directory.")?;
+        // Descriptors directly in a source folder reference files beside them.
+        let parent = name.rsplit_once('/').map_or("", |(parent, _)| parent);
         for target in descriptor_refs(&ext, content)? {
             let kind = extension(&target);
             if (ext == "cue" && kind != "bin")
@@ -539,7 +571,7 @@ fn resolve(
             {
                 return Err(format!("Unsupported {ext} reference: {target}."));
             }
-            let requested = format!("{parent}/{target}");
+            let requested = if parent.is_empty() { target.clone() } else { format!("{parent}/{target}") };
             let actual = files
                 .get(&fold(&requested))
                 .ok_or_else(|| format!("Missing dependency {requested}."))?;

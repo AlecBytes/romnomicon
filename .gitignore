@@ -16,3 +16,12 @@ Thumbs.db
 # Excluded from distribution until redistribution rights are confirmed.
 /Imgs/systems/
 /Imgs/backgrounds/
+
+# Personal manual-test output (lists the owner's ROM filenames and hashes).
+/testing/UI/results/
+
+# Raw reference inputs stay outside Git; only generated reference/ outputs are committed.
+/reference/**/*.zip
+/reference/**/*.dat
+/reference/**/*.xml
+/reference/.*partial*

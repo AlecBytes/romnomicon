@@ -6,7 +6,7 @@ ROMnomicon is a local Windows desktop app for organizing ROM lists and maintaini
 
 ## Features
 
-- **Managed Library:** Import copies from several sources, identify raw cartridges with local DATs, review naming and duplicates, and verify the collection offline.
+- **Managed Library:** Import copies from several sources, identify cartridges and PlayStation/Sega CD discs offline with bundled No-Intro and Redump reference data, review naming and duplicates, and verify the collection offline.
 - **ROM lists:** Create reusable selections from a library or card, organize games by system, and choose artwork for each list.
 - **Compare and transfer:** Find missing listed ROMs, upload individual games or a whole list to an SD card, and include required disc dependencies.
 - **System folder recognition:** Match firmware folder aliases and remember your choices for unfamiliar folders.
@@ -22,7 +22,7 @@ See the [feature reference](docs/FEATURES.md) for detailed workflows, supported 
 
 Use the Windows x64 `ROMnomicon.exe` produced by the [developer guide](docs/DEVELOPMENT.md#build-a-windows-x64-release). The app requires the WebView2 Runtime. Have your local ROM library and a mounted handheld SD card ready.
 
-1. In **Library**, create a collection in an empty folder or open an existing managed library. Add source folders, choose whether to include artwork, then scan, review, and approve the copies. You can also begin with an empty collection.
+1. In **Setup**, create a collection in an empty folder or open an existing managed library. Add source folders, choose whether to include artwork, then scan, review, and approve the copies. You can also begin with an empty collection. Browse the result on **Library**.
 2. In **ROM Lists**, create a list and select managed games by system.
 3. In **Compare**, select the list and SD card. Use **Refresh** after inserting a card and resolve any unfamiliar system folders.
 4. Select **Compare**, inspect the results, and use **Upload ROMs** to add missing games to the card. Review destination choices when prompted.

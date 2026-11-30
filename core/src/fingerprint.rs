@@ -3,7 +3,10 @@ use md5::{Digest, Md5};
 use serde::{Deserialize, Serialize};
 use sha1::Sha1;
 use sha2::Sha256;
-use std::{fs::File, io::Read};
+use std::{
+    fs::File,
+    io::{Read, Seek, SeekFrom},
+};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct RawHashes {
@@ -15,7 +18,30 @@ pub struct RawHashes {
 }
 
 pub fn read(file: &mut File, check: &impl Fn() -> Outcome<()>) -> Outcome<RawHashes> {
+    read_from(file, 0, check)
+}
+
+/// Length of the iNES / NES 2.0 header that No-Intro's headerless NES sets omit.
+pub const INES_HEADER: u64 = 16;
+
+/// Hashes of an NES ROM's content after its iNES header, or `None` when the file
+/// does not start with the `NES\x1a` magic or holds nothing after the header.
+/// The file itself is only read.
+pub fn ines_body(file: &mut File, check: &impl Fn() -> Outcome<()>) -> Outcome<Option<RawHashes>> {
+    let mut magic = [0u8; 4];
+    file.seek(SeekFrom::Start(0)).map_err(describe)?;
+    if file.read_exact(&mut magic).is_err()
+        || &magic != b"NES\x1a"
+        || file.metadata().map_err(describe)?.len() <= INES_HEADER
+    {
+        return Ok(None);
+    }
+    read_from(file, INES_HEADER, check).map(Some)
+}
+
+fn read_from(file: &mut File, skip: u64, check: &impl Fn() -> Outcome<()>) -> Outcome<RawHashes> {
     let before = file.metadata().map_err(describe)?;
+    file.seek(SeekFrom::Start(skip)).map_err(describe)?;
     let (mut crc, mut md5, mut sha1, mut sha256) = (
         crc32fast::Hasher::new(),
         Md5::new(),
@@ -38,8 +64,8 @@ pub fn read(file: &mut File, check: &impl Fn() -> Outcome<()>) -> Outcome<RawHas
         size += count as u64;
     }
     let after = file.metadata().map_err(describe)?;
-    if size != before.len()
-        || size != after.len()
+    if size + skip != before.len()
+        || size + skip != after.len()
         || before.modified().map_err(describe)? != after.modified().map_err(describe)?
     {
         return Err("File changed while hashing.".into());
@@ -53,9 +79,9 @@ pub fn read(file: &mut File, check: &impl Fn() -> Outcome<()>) -> Outcome<RawHas
     })
 }
 
-pub fn lookup_format(system: &str, path: &std::path::Path) -> Option<&'static str> {
-    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-    let raw: &[&str] = match system {
+/// File extensions that hold raw cartridge bytes identifiable by a reference DAT.
+pub fn raw_extensions(system: &str) -> &'static [&'static str] {
+    match system {
         "megadrive" => &["md", "gen", "smd", "bin"],
         "sms" => &["sms", "bin"],
         "nes" => &["nes", "unf", "unif"],
@@ -73,10 +99,26 @@ pub fn lookup_format(system: &str, path: &std::path::Path) -> Option<&'static st
         "atari5200" => &["a52", "bin"],
         "atari7800" => &["a78", "bin"],
         "pce" => &["pce", "sgx"],
-        "psx" | "psp" | "saturn" | "segacd" if ext == "iso" => return Some("iso"),
-        _ => return None,
-    };
-    raw.contains(&ext.as_str()).then_some("rom")
+        _ => &[],
+    }
+}
+
+/// Systems identified per disc against Redump-style DATs (raw `.bin` tracks).
+pub fn disc_system(system: &str) -> bool {
+    matches!(system, "psx" | "segacd")
+}
+
+/// `"rom"` for raw cartridge files, `"disc"` for cue/bin sets, CHDs and their
+/// M3U playlists on disc systems, `"iso"` for standalone ISOs (not identified).
+pub fn lookup_format(system: &str, path: &std::path::Path) -> Option<&'static str> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    if disc_system(system) && matches!(ext.as_str(), "cue" | "chd" | "m3u") {
+        return Some("disc");
+    }
+    if matches!(system, "psx" | "psp" | "saturn" | "segacd") && ext == "iso" {
+        return Some("iso");
+    }
+    raw_extensions(system).contains(&ext.as_str()).then_some("rom")
 }
 
 use std::io::{self, Write};

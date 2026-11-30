@@ -26,6 +26,9 @@ pub struct Item {
     pub artwork: Vec<Art>,
     context: String,
     evidence: String,
+    /// How the system was decided: "file type", "file header", "reference match" or "folder name".
+    #[serde(default)]
+    pub detected: String,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ImportPlan {
@@ -36,6 +39,12 @@ pub struct ImportPlan {
     pub bytes: u64,
     pub largest: u64,
     pub free: u64,
+    /// Bundled reference dataset per canonical system, e.g. "No-Intro 20261127-011146".
+    #[serde(default)]
+    pub datasets: BTreeMap<String, String>,
+    /// Fingerprint of the reference data used for this preview.
+    #[serde(default)]
+    reference: String,
     binding: Binding,
     roots: Vec<(PathBuf, String)>,
     mapping_revision: String,
@@ -45,6 +54,17 @@ impl ImportPlan {
     pub fn sources(&self) -> impl Iterator<Item = &Path> {
         self.roots.iter().map(|(p, _)| p.as_path())
     }
+}
+/// Progress for long library jobs. Byte totals are zero while still unknown.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Progress {
+    /// "discover", "hash" or "import".
+    pub phase: &'static str,
+    pub current: String,
+    pub items_done: usize,
+    pub items_total: usize,
+    pub bytes_done: u64,
+    pub bytes_total: u64,
 }
 #[derive(Default, Serialize)]
 pub struct ImportResult {
@@ -95,7 +115,7 @@ impl Library {
         mut roots: Vec<PathBuf>,
         art: bool,
         check: Check,
-        progress: &dyn Fn(&str),
+        progress: &dyn Fn(&Progress),
     ) -> Outcome<ImportPlan> {
         let _writer = self.writer()?;
         if roots.is_empty() {
@@ -109,11 +129,18 @@ impl Library {
             bytes: 0,
             largest: 0,
             free: native::available_space(&self.binding.root).map_err(describe)?,
+            datasets: self.reference_datasets()?,
+            reference: self.reference_id(),
             binding: self.binding.clone(),
             roots: vec![],
             mapping_revision: json(&active_mappings())?,
             revision: self.revision()?,
         };
+        if self.reference.is_none() {
+            plan.issues.push(
+                "Bundled ROM reference data is unavailable, so ROMs cannot be identified. See Settings for details.".into(),
+            );
+        }
         let mut reserved = BTreeMap::<String, (String, String)>::new();
         let mut stmt=self.db.prepare("SELECT path,hashes FROM file").map_err(describe)?;
         let mut rows=stmt.query([]).map_err(describe)?;
@@ -137,69 +164,77 @@ impl Library {
                 return Err("Choose a ROM source outside protected folders.".into());
             }
             plan.roots.push((root.clone(), volume(&root)?));
-            let direct_name = root.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if catalogue_single_system(&root).is_none()
-                && !active_mappings()
-                    .aliases
-                    .contains_key(&normalize_folder(direct_name))
-            {
-                for entry in fs::read_dir(&root).map_err(describe)? {
-                    let entry = entry.map_err(describe)?;
-                    if entry.file_type().map_err(describe)?.is_file()
-                        && systems::known_extension(&extension(
-                            &entry.file_name().to_string_lossy(),
-                        ))
-                    {
-                        plan.unmapped.push(direct_name.to_string());
-                        break;
-                    }
+            progress(&Progress {
+                phase: "discover",
+                current: root.display().to_string(),
+                items_done: candidates.len(),
+                ..Progress::default()
+            });
+            // Systems are detected from each file, so a source can be a single
+            // system folder, a folder of system folders, or loose files.
+            let inv = crate::scan_tree_with(&root, check)?;
+            plan.issues.extend(inv.issues);
+            let root_name = root.file_name().and_then(|n| n.to_str()).unwrap_or("").to_owned();
+            let used: BTreeSet<_> = inv.entries.values().flat_map(|e| e.files.iter()).collect();
+            for path in inv.files.values() {
+                if !used.contains(path) && systems::known_extension(&extension(path)) {
+                    plan.issues.push(format!("Excluded: {path}"))
                 }
             }
-            let systems = if let Some(system) = catalogue_single_system(&root) {
-                vec![(root.clone(), system)]
-            } else {
-                let mut found = Vec::new();
-                for dir in classify_folders(&root, &active_mappings())? {
-                    if let Some(system) = dir.system {
-                        found.push((root.join(dir.name), system))
-                    } else if dir.status == "unresolved" {
-                        plan.unmapped.push(dir.name)
-                    }
-                }
-                found
-            };
-            for (folder, system) in systems {
+            let mut unknown = BTreeSet::new();
+            for entry in inv.entries.into_values() {
                 check()?;
-                progress(&folder.display().to_string());
-                let name = folder
-                    .file_name()
-                    .and_then(|v| v.to_str())
-                    .ok_or("Invalid system folder")?;
-                let selected = BTreeMap::from([(name.to_owned(), system.clone())]);
-                let inv = scan_mapped_with(
-                    folder.parent().ok_or("Missing parent")?,
-                    |path| Ok(format!("{system}/{}", tail(path)?)),
-                    Some(&selected),
-                    check,
-                )?;
-                let used: BTreeSet<_> = inv.entries.values().flat_map(|e| e.files.iter()).collect();
-                for path in inv.files.values() {
-                    if !used.contains(path) {
-                        plan.issues.push(format!("Excluded: {path}"))
+                match self.detect(&root, &root_name, &entry, check)? {
+                    detect::Detected::System(system, basis) => {
+                        let (base, tails) = detect::placement(&root, &root_name, &entry, &system)?;
+                        let files: Vec<String> = tails.iter().map(|t| format!("{system}/{t}")).collect();
+                        let path = files.last().cloned().ok_or("Empty launch group")?;
+                        if candidates.len() % 50 == 0 {
+                            progress(&Progress {
+                                phase: "discover",
+                                current: root.join(rom_path(&entry.path)?).display().to_string(),
+                                items_done: candidates.len(),
+                                ..Progress::default()
+                            });
+                        }
+                        candidates.push((base, system, Entry { path, files }, basis));
+                    }
+                    detect::Detected::Ignored => {}
+                    detect::Detected::Excluded => plan.issues.push(format!("Excluded: {}", entry.path)),
+                    detect::Detected::Unknown(folder) => {
+                        plan.issues.push(format!("Unknown system: {}", entry.path));
+                        unknown.insert(folder);
                     }
                 }
-                plan.issues.extend(inv.issues);
-                for entry in inv.entries.into_values() {
-                    candidates.push((folder.clone(), system.clone(), entry));
-                }
             }
+            plan.unmapped.extend(unknown);
         }
         candidates.sort_by(|a, b| (&a.0, &a.2.path).cmp(&(&b.0, &b.2.path)));
         let mut counted = BTreeSet::new();
-        for (folder, system, entry) in candidates {
+        // Sizes for the progress estimate only; hashing re-reads and verifies metadata.
+        let size_of = |folder: &Path, file: &str| -> u64 {
+            tail(file)
+                .and_then(rom_path)
+                .ok()
+                .and_then(|rel| fs::symlink_metadata(folder.join(rel)).ok())
+                .map_or(0, |m| m.len())
+        };
+        let mut status = Progress {
+            phase: "hash",
+            items_total: candidates.len(),
+            bytes_total: candidates
+                .iter()
+                .flat_map(|(folder, _, e, _)| e.files.iter().map(move |f| size_of(folder, f)))
+                .sum(),
+            ..Progress::default()
+        };
+        for (folder, system, entry, basis) in candidates {
             check()?;
             let original = folder.join(rom_path(tail(&entry.path)?)?);
-            progress(&original.display().to_string());
+            status.current = original.display().to_string();
+            progress(&status);
+            status.items_done += 1;
+            status.bytes_done += entry.files.iter().map(|f| size_of(&folder, f)).sum::<u64>();
             let mut parts = Vec::new();
             for file in entry.files {
                 let rel = tail(&file)?;
@@ -216,7 +251,7 @@ impl Library {
             let launch = parts.last().ok_or("Empty launch group")?;
             let ext = extension(&launch.path);
             let (status, canonical, evidence) =
-                self.identify(&system, &launch.path, &launch.hashes)?;
+                self.identify(&system, &parts.iter().map(|p| identify::IdPart { path: &p.path, source: p.source.clone(), hashes: &p.hashes }).collect::<Vec<_>>(), check)?;
             let mut name = canonical.unwrap_or_else(|| {
                 launch
                     .source
@@ -232,7 +267,7 @@ impl Library {
             }
             if !systems::system_recognizes_extension(&system, &extension(&name))
                 || (status == "identified"
-                    && fingerprint::lookup_format(&system, Path::new(&name)) != Some("rom"))
+                    && !matches!(fingerprint::lookup_format(&system, Path::new(&name)), Some("rom" | "disc")))
             {
                 plan.issues
                     .push(format!("Unsupported canonical filename: {name}"));
@@ -403,6 +438,7 @@ impl Library {
                 artwork,
                 context,
                 evidence,
+                detected: basis.to_owned(),
             });
         }
         let mut uses = BTreeMap::new();
@@ -509,14 +545,15 @@ impl Library {
         plan: &ImportPlan,
         indices: &[usize],
         check: Check,
-        progress: &dyn Fn(&str),
+        progress: &dyn Fn(&Progress),
     ) -> Outcome<ImportResult> {
         let _writer = self.writer()?;
         if self.binding != plan.binding
             || self.revision()? != plan.revision
+            || self.reference_id() != plan.reference
             || plan.mapping_revision != json(&active_mappings())?
         {
-            return Err("Library or DAT changed. Review again.".into());
+            return Err("Library or reference data changed. Review again.".into());
         }
         for (root, identity) in &plan.roots {
             if volume(root)? != *identity {
@@ -557,10 +594,19 @@ impl Library {
         let _stage = native::lock_dir(&staging)?;
         let mut result = ImportResult::default();
         let mut failed = 0;
+        let mut status = Progress {
+            phase: "import",
+            items_total: selected.len(),
+            bytes_total: selected.iter().flat_map(|i| &i.parts).map(|p| p.hashes.size).sum(),
+            ..Progress::default()
+        };
         for item in selected {
+            status.current = item.path.clone();
+            progress(&status);
+            status.items_done += 1;
+            status.bytes_done += item.parts.iter().map(|p| p.hashes.size).sum::<u64>();
             let outcome: Outcome<()> = (|| {
                 check()?;
-                progress(&item.path);
                 // Verify the entire source graph before publishing its first dependency.
                 let mut source_guards = Vec::new();
                 for p in &item.parts {

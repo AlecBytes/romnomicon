@@ -201,8 +201,11 @@ impl Library {
                 if known_system(system) != Some(system) {
                     continue;
                 }
-                let (status, _, evidence) =
-                    self.identify(system, &e.path, &parts.last().unwrap().1)?;
+                let ids = parts
+                    .iter()
+                    .map(|(name, hashes)| Ok(identify::IdPart { path: name, source: root.join(rom_path(name)?), hashes }))
+                    .collect::<Outcome<Vec<_>>>()?;
+                let (status, _, evidence) = self.identify(system, &ids, check)?;
                 additions.push((e.path.clone(), system.to_owned(), status, evidence, parts));
             }
         }
@@ -269,7 +272,12 @@ impl Library {
 }
 
 impl Library {
-    pub fn rebuild(binding: &Binding, check: Check, progress: &dyn Fn(&str)) -> Outcome<Self> {
+    pub fn rebuild(
+        binding: &Binding,
+        reference: Option<crate::reference::Reference>,
+        check: Check,
+        progress: &dyn Fn(&str),
+    ) -> Outcome<Self> {
         let root = &binding.root;
         let meta = metadata_dir(root);
         let mut guards = native::lock_path(&meta)?;
@@ -292,6 +300,7 @@ impl Library {
             binding: binding.clone(),
             db,
             _guards: guards,
+            reference,
         };
         lib.scan_locked(true, true, check, progress)?;
         check()?;

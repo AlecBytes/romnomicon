@@ -1,0 +1,10 @@
+{
+  "provider": "Redump",
+  "homepage": "http://redump.org",
+  "terms": "http://redump.org/downloads/",
+  "license": "Not verified: the Redump DAT headers state no terms of use, and redump.org could not be reached when this mapping was added (2026-11-30). Recheck before publishing a release.",
+  "systems": {
+    "Sony - PlayStation": "psx",
+    "Sega - Mega CD & Sega CD": "segacd"
+  }
+}

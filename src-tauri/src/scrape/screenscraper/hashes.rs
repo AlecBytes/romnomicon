@@ -59,7 +59,8 @@ fn hash_field<'a>(dump: &'a Value, field: &str) -> Option<&'a str> {
 }
 
 pub(super) fn lookup_format(rom: &Rom) -> Option<&'static str> {
-    rom_curator_core::fingerprint::lookup_format(&rom.system,&rom.path)
+    // Disc sets are identified per track locally; ScreenScraper needs one file hash.
+    rom_curator_core::fingerprint::lookup_format(&rom.system,&rom.path).filter(|f| *f != "disc")
 }
 
 pub(super) fn hashes(path: &Path, cancelled: &AtomicBool) -> ProviderResult<Fingerprints> {

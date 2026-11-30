@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Add a portable managed master library, reviewed copy-only imports, local cartridge DAT identification, optional source artwork, verified fingerprinting and recovery. Lists select managed ROMs. Import from SD replaces direct downloads. Existing development-era data is left in place.
+- Add a portable managed master library, reviewed copy-only imports, offline cartridge identification against bundled No-Intro reference data (Love Pack 2026-11-29, 17 systems) with a developer-side regeneration tool, optional source artwork, verified fingerprinting and recovery. Lists select managed ROMs. **Delete library…** permanently removes a library after a confirmed preview. Import from SD replaces direct downloads. Existing development-era data is left in place.
+- Identify PlayStation and Sega CD/Mega CD discs offline against bundled Redump data. Cue/bin sets, CHDs and multi-disc M3U sets match track by track; CHD tracks are decompressed and their hashes cached. A single identified CHD takes its Redump title. The reference builder accepts several provider sources.
+- Identify NES ROMs whose iNES header differs from No-Intro's by also matching the content after the header against the headerless reference data. Files are copied unchanged.
 
 ## 1.3.0
 

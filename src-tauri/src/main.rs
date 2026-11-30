@@ -1259,7 +1259,7 @@ async fn copy_roms(
     job_id: u32,
     progress: Channel<CopyProgress>,
 ) -> Outcome<CopyReport> {
-    if request.selections.iter().any(|s|s.direction==core::CopyDirection::ToLibrary){return Err("Use Import from SD in Library.".into())}
+    if request.selections.iter().any(|s|s.direction==core::CopyDirection::ToLibrary){return Err("Use Import from SD, which opens the reviewed import on the Setup page.".into())}
     #[cfg(not(windows))]
     return Err("ROM copying is available on Windows.".into());
     #[cfg(windows)]
@@ -1826,6 +1826,7 @@ fn main() {
         .setup(|app| {
             let directory = app.path().app_data_dir()?;
             fs::create_dir_all(&directory)?;
+            managed::init_reference(&directory);
             let mut writer = fs::OpenOptions::new();
             writer.write(true).create(true).truncate(false);
             #[cfg(windows)]
@@ -1876,7 +1877,8 @@ fn main() {
             save_window_size,
             apply_window_size,
             reset_window_size,
-            managed::activate_library,managed::library_status,managed::preview_library_import,managed::execute_library_import,managed::library_maintenance,managed::cancel_library_job,
+            managed::activate_library,managed::library_status,managed::preview_library_import,managed::execute_library_import,managed::library_maintenance,
+            managed::reference_status,managed::library_delete_preview,managed::delete_library,managed::cancel_library_job,
             scan_bios,
             list_drives,
             inspect_card,

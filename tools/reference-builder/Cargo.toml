@@ -1,0 +1,13 @@
+[package]
+name = "reference-builder"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "Developer utility: builds ROMnomicon's bundled ROM reference database from No-Intro and Redump DATs."
+
+[dependencies]
+rom-curator-core = { path = "../../core" }
+flate2 = "1.1"
+serde_json = "1"
+sha2 = "0.10"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }

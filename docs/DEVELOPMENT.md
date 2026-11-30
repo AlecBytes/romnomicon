@@ -9,6 +9,8 @@ For app behavior, read the [feature reference](FEATURES.md). See the [architectu
 - `src/`: Angular presentation, styles, and bundled theme assets.
 - `src-tauri/`: desktop integration, native dialogs, persistence, and artwork provider clients.
 - `core/`: Rust inventory, comparison, transfer guards, BIOS policy, and bundled reference catalogs.
+- `tools/reference-builder/`: developer utility that regenerates the bundled ROM reference database from No-Intro and Redump DATs ([reference data](REFERENCE_DATA.md)).
+- `reference/`: system mapping, generated reference database, build report and notice.
 - `scripts/build-release.cjs`: Windows x64 release build and executable verification.
 - `docs/`: current feature reference, architecture, testing, and supporting specifications.
 

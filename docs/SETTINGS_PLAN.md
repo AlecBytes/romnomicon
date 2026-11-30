@@ -12,7 +12,8 @@ Appearance changes save immediately to the app settings file.
 
 ## Libraries
 
-- **Master ROM library location:** Open Library to create or confirm another validated managed collection. Compare, ROM Lists and Art resolve the active managed ROM root.
+- **Master ROM library location:** Open Setup to create or confirm another validated managed collection. Compare, ROM Lists and Art resolve the active managed ROM root.
+- **ROM reference database:** Read-only. Shows the bundled No-Intro snapshot, record count, covered systems and terms, or why the data is unavailable. It changes only with app releases ([reference data](REFERENCE_DATA.md)).
 - **Master BIOS library location:** Choose or change the local BIOS library. Selecting a folder scans it and refreshes the saved BIOS inventory.
 
 The ROM and BIOS paths remain separate. Existing path validation, overlap protection, and BIOS scanning behavior continue to apply.

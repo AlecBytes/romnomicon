@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Managed Library Tests</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #66645e; --line: #dedbd2;
+  --accent: #5b3fd0; --accent-ink: #ffffff; --code: #f0eee8;
+  --pass: #1f7a3f; --pass-bg: #e3f3e8; --fail: #b3261e; --fail-bg: #fbe6e4;
+  --block: #9a5b00; --block-bg: #fdf0db; --skip: #5c5c5c; --skip-bg: #ececec;
+  --note: #f4f1ff; --note-line: #c9bdf5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a3a199; --line: #34332f;
+    --accent: #a694ff; --accent-ink: #151514; --code: #2a2a27;
+    --pass: #6fd08f; --pass-bg: #1d3325; --fail: #ff8a80; --fail-bg: #3a2120;
+    --block: #f0b45a; --block-bg: #3a2c16; --skip: #b5b5b5; --skip-bg: #2c2c2c;
+    --note: #25213a; --note-line: #4b3f88;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a3a199; --line: #34332f;
+  --accent: #a694ff; --accent-ink: #151514; --code: #2a2a27;
+  --pass: #6fd08f; --pass-bg: #1d3325; --fail: #ff8a80; --fail-bg: #3a2120;
+  --block: #f0b45a; --block-bg: #3a2c16; --skip: #b5b5b5; --skip-bg: #2c2c2c;
+  --note: #25213a; --note-line: #4b3f88;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 0 16px 80px; }
+header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+.top-inner { max-width: 980px; margin: 0 auto; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+h1 { font-size: 20px; margin: 0; flex: 1 1 auto; }
+h2 { font-size: 17px; margin: 0; }
+.bar { flex: 1 1 100%; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; display: flex; }
+.bar span { display: block; height: 100%; }
+.counts { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.chip { padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; }
+button, select { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.intro { margin: 20px 0; color: var(--muted); }
+.intro p { margin: 6px 0; }
+section.group { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin: 14px 0; }
+section.group > details > summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+section.group > details > summary::-webkit-details-marker { display: none; }
+section.group > details > summary::before { content: "\25B8"; color: var(--muted); transition: transform .15s; }
+section.group > details[open] > summary::before { transform: rotate(90deg); }
+.group-meta { color: var(--muted); font-size: 13px; margin-left: auto; }
+.group-body { padding: 0 16px 8px; }
+.group-desc { color: var(--muted); margin: 0 0 8px; }
+article.test { border-top: 1px solid var(--line); padding: 14px 0; }
+article.test.hidden { display: none; }
+.test-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.test-id { font-family: Consolas, monospace; font-size: 12px; color: var(--muted); }
+.test-title { font-weight: 600; flex: 1 1 260px; }
+.tag { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border: 1px dashed var(--line); border-radius: 4px; padding: 0 5px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; margin-top: 6px; }
+@media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
+.cols h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 6px 0 2px; }
+.cols ol, .cols ul { margin: 0; padding-left: 20px; }
+.cols li { margin: 2px 0; }
+.known { margin-top: 8px; background: var(--note); border-left: 3px solid var(--note-line); padding: 6px 10px; border-radius: 4px; font-size: 14px; }
+code, .cmd { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; background: var(--code); border-radius: 4px; padding: 1px 4px; overflow-wrap: anywhere; }
+.cmdrow { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0; }
+.cmdrow .cmd { flex: 1; padding: 6px 8px; display: block; white-space: pre-wrap; }
+.status { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+.status button[aria-pressed="true"][data-s="pass"] { background: var(--pass-bg); color: var(--pass); border-color: var(--pass); }
+.status button[aria-pressed="true"][data-s="fail"] { background: var(--fail-bg); color: var(--fail); border-color: var(--fail); }
+.status button[aria-pressed="true"][data-s="blocked"] { background: var(--block-bg); color: var(--block); border-color: var(--block); }
+.status button[aria-pressed="true"][data-s="skip"] { background: var(--skip-bg); color: var(--skip); border-color: var(--skip); }
+textarea { width: 100%; min-height: 38px; margin-top: 8px; font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; resize: vertical; }
+.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <h1>Managed Library manual tests</h1>
+    <div class="tools">
+      <select id="filter" aria-label="Show tests">
+        <option value="all">All tests</option>
+        <option value="todo">Not yet run</option>
+        <option value="fail">Failed or blocked</option>
+      </select>
+      <button id="expand">Expand all</button>
+      <button id="copy" class="primary">Copy results</button>
+      <button id="download">Download .md</button>
+      <button id="reset">Reset</button>
+      <button id="theme" aria-label="Toggle theme">Theme</button>
+    </div>
+    <div class="counts" id="counts" aria-live="polite"></div>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+  </div>
+</header>
+<main>
+  <div class="intro">
+    <p>Test the managed library with your own collection. Run the sections in order; later ones build on earlier ones. ROMnomicon only copies from <code>D:\RetroGames\ROMS</code>, and sections 0 and 7 prove it with a before/after hash check.</p>
+    <p>Results and notes save in this browser as you go. When you finish or get stuck, click <strong>Copy results</strong> and paste the Markdown into the chat.</p>
+  </div>
+  <div id="groups"></div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const ROMS = String.raw`D:\RetroGames\ROMS`;
+const LIB = String.raw`D:\RetroGames\ROMnomicon Library`;
+const SCRIPT = String.raw`D:\RetroGames\Tools\ROMnomicon\testing\UI\Test-SourceIntegrity.ps1`;
+const EXE = String.raw`D:\RetroGames\Tools\ROMnomicon\target\x86_64-pc-windows-msvc\release\ROMnomicon.exe`;
+const run = a => `powershell -NoProfile -ExecutionPolicy Bypass -File "${SCRIPT}" -Action ${a}`;
+const c = s => `<code>${s}</code>`;
+
+const GROUPS = [
+{ id: 's0', title: '0. Before you start', desc: 'Record a baseline of your originals so you can prove the app never touched them.', tests: [
+  { id: '0.1', title: 'Baseline snapshot of ROMS', cmds: [run('Snapshot')],
+    steps: ['Close anything that is writing into ROMS (RetroArch saves go elsewhere, but play nothing while testing).', 'Run the command above in PowerShell. It only reads, and takes a few minutes for about 31 GB.'],
+    expect: ['A progress bar while hashing, then "SNAPSHOT COMPLETE" with roughly 1,155 files and 31 GB.', `A manifest in ${c('testing\\UI\\results\\')} (kept out of Git).`] },
+  { id: '0.2', title: 'Launch the release build', cmds: [EXE],
+    steps: ['Start the executable above.', 'Task Manager → Details → right-click ROMnomicon.exe → Open file location.'],
+    expect: ['The folder that opens is the release folder above, not another copy of the app.'] },
+]},
+{ id: 's1', title: '1. Create and open the library', desc: `The managed library will live at ${c(LIB)}, outside ROMS and outside the app.`, tests: [
+  { id: '1.1', title: 'Refuse to create a library inside ROMS',
+    steps: ['Open the <b>Setup</b> page (the app opens there when no library exists; <b>Library</b> in the nav is disabled).', `Click <b>Create library</b>, pick ${c(ROMS)} itself, and click <b>Confirm location</b>.`],
+    expect: ['A red error appears and no library becomes active.', `Nothing new appears in ${c(ROMS)} (no ${c('.romnomicon')} or ${c('Roms')} folder).`] },
+  { id: '1.2', title: 'Create the managed library',
+    steps: [`Click <b>Create library</b>. In the picker, create the folder ${c(LIB)} and select it.`, 'Click <b>Confirm location</b>.'],
+    expect: ['Setup shows the path with "Online · 0 ROMs · Last scan Never" and the <b>Import ROMs</b> section appears.', '<b>Library</b> in the nav becomes enabled; it shows "No ROMs yet" with an Import ROMs button.', `On disk: ${c('Roms\\')} and ${c('.romnomicon\\')} with ${c('library.json')}, ${c('library.db')}, and ${c('staging\\')}.`] },
+  { id: '1.3', title: 'Library survives a restart',
+    steps: ['Close ROMnomicon completely and relaunch it.'],
+    expect: ['It opens on <b>Library</b> (a library exists), showing the same path as Online.', '<b>Compare</b>, <b>ROM Lists</b>, and <b>Art</b> are enabled.'] },
+  { id: '1.4', title: 'Settings shows the managed location',
+    steps: ['Open <b>Settings</b>.'],
+    expect: [`"Master ROM library location" points into ${c(LIB)}.`, 'The BIOS library location is unchanged.'] },
+]},
+{ id: 's2', title: '2. First import: a few small systems', desc: 'Start with Game Boy, Game Boy Color and Game Gear: small, quick, and they have artwork.', tests: [
+  { id: '2.1', title: 'Preview gb, gbc and GG',
+    steps: ['In <b>Import ROMs</b> (step 1, Choose sources), click <b>Add source folders…</b> and add ' + `${c(ROMS + '\\gb')}, ${c(ROMS + '\\gbc')}, and ${c(ROMS + '\\GG')}.`, 'Tick <b>Include matching artwork</b>, then click <b>Scan and review</b>.', 'If a folder is reported as not a known system, choose the right system in its dropdown; the app rescans by itself.'],
+    expect: ['The stepper shows 1 Choose sources → 2 Review → 3 Import, and the progress bar appears inside the Import card while scanning.',
+      'Step 2 shows "Found N ROMs in 3 systems" and one compact table row per system (roughly 35 Game Boy, 9 Game Boy Color, 23 Game Gear). The whole step fits without scrolling. Write the counts in the notes.',
+      'Game Boy and Game Boy Color are all Identified, Game Gear 22 of 23. Identified ROMs are selected (Selected column shows e.g. 35 / 35).',
+      'Click <b>Adjust</b> on a system: a short scrollable list of just that system opens directly under its row (with the cursor in its search box), with search, an identification filter and Select shown / Clear shown. ROMs with images show an <b>Artwork</b> badge.',
+      'Open "What do these columns mean?" and check that the explanations make sense to you. Any skipped files are listed under "Skipped files".'] },
+  { id: '2.2', title: 'Preview wrote nothing',
+    steps: [`Look in ${c(LIB + '\\Roms')}.`],
+    expect: ['It contains no files.'] },
+  { id: '2.3', title: 'Bundled reference data in Settings',
+    steps: ['Open <b>Settings</b> and find <b>ROM reference database</b>.'],
+    expect: ['It shows "No-Intro Love Pack (DAT) (Aftermarket) (2026-11-29)", 47,404 ROM records for 17 systems, and the No-Intro terms link.', 'Neither Setup nor Library has DAT import controls.'] },
+  { id: '2.4', title: 'Canonical names in the review',
+    steps: ['In the review, click <b>Adjust</b> on Game Boy Color and look at the filenames.'],
+    expect: ['Identified ROMs show the No-Intro name, e.g. Donkey Kong Country.gbc becomes "Donkey Kong Country (USA, Europe) (En,Fr,De,Es,It).gbc".', 'The one unidentified Game Gear ROM keeps its current name. Write its filename in the notes.', 'Your files in ROMS keep their names. Renaming only happens to the managed copies.'] },
+  { id: '2.5', title: 'Import the three systems',
+    steps: ['Tick the header checkbox (all systems) or each system\'s checkbox. This approves unidentified and possible-match ROMs under their current names. Use <b>Adjust</b> to untick one ROM and check the Selected count drops.', 'The footer right under the table shows "N of M selected" and the space needed. Click <b>Import N ROMs</b>.'],
+    expect: ['The stepper moves to 3 Import: progress inside the card, then totals (Copied / Already in library / Failed) and a per-system table. Record the numbers.',
+      `Files appear in ${c(LIB + '\\Roms\\gb')}, ${c('gbc')}, and ${c('gg')} (or the app's folder names for them).`,
+      `No images inside the Roms tree; they are in ${c('.romnomicon\\artwork\\')}. ${c('.romnomicon\\staging')} is empty.`] },
+  { id: '2.5a', title: 'Go to Library after import',
+    steps: ['On step 3, click <b>Go to Library</b>.'],
+    expect: ['The Library page opens on the first imported system (alphabetically, e.g. Game Boy).', 'The sidebar lists Game Boy, Game Boy Color and Game Gear with logos and the ROM counts from the results table.', 'Returning to Setup shows step 1 again. (Before leaving, <b>Import more</b> also returns to step 1 with your sources kept.)'] },
+  { id: '2.5b', title: 'Add artwork after an import without it',
+    steps: ['Only if you imported in 2.5 without <b>Include matching artwork</b>: keep the same sources, tick it, click <b>Scan and review</b>, select all, and import again.'],
+    expect: ['Every ROM shows <b>Duplicate</b> and no ROM bytes are copied.', 'Import complete shows 0 copied and every ROM as already in library; images are attached to the existing entries and appear as thumbnails on Library.'] },
+  { id: '2.6', title: 'Artwork followed the entries',
+    steps: ['Open the <b>Art</b> page.'],
+    expect: ['Games that had a .previews/Imgs image show it, including the ones given No-Intro names.'],
+    known: 'If two images match the same game (for example, duplicates with different images), one is used and the other is reported as "Existing artwork preserved" after import. The spec wants that flagged in the preview; it isn\'t yet.' },
+]},
+{ id: 's3', title: '3. Full collection', desc: 'Whole ROMS folder, including 21 GB of PlayStation discs, which gives you time to cancel and interrupt.', tests: [
+  { id: '3.1', title: 'Preview all of ROMS',
+    steps: [`Remove the three sources, add ${c(ROMS)} as a single source, and click <b>Scan and review</b>.`, 'For any folder it asks about, pick a system or <b>Ignore this folder</b>; it rescans automatically.'],
+    expect: ['Everything imported in section 2 is now marked <b>Duplicate</b> and adds 0 bytes, even though the source root differs.',
+      'Note which folders asked for a mapping (likely candidates: mame-libretro, arcade, atari800).',
+      'MAME games stored as loose chip files are excluded (listed under Skipped files), not imported as broken games or prompted for.',
+      'Systems come from the files: the Sega CD games in your <b>saturn</b> folder (Sonic CD, Snatcher, Shining Force CD…) land under Sega CD. ROMs only placed by folder show a <b>System from folder</b> badge in Adjust (e.g. CHD discs).',
+      'AGENTS.MD and wishlist.md are not offered (text files with a Mega Drive extension).',
+      'Multi-disc PlayStation games are one entry each. <b>Adjust</b> PlayStation and find Metal Gear Solid: one entry with a "N files" badge (the .m3u, both .cue and all .bin files).',
+      'CHD, ZIP, CUE and M3U entries show "Not identifiable".',
+      'snes, megadrive, n64 and gba ROMs are nearly all Identified with No-Intro names.'],
+    known: 'Your 27 NES ROMs will show Unidentified. Their 16-byte iNES headers differ from the No-Intro ones; 25 of them match once the header is ignored. Header normalization is planned follow-up work.' },
+  { id: '3.1b', title: 'Loose ROMs without system folders', tag: 'optional',
+    steps: ['Make a scratch folder and copy in a few ROMs loose (no system subfolders): e.g. a .gba, a .sfc, a Mega Drive .bin and a disc set folder with its .cue and .bin.', 'Import it as a source and scan.'],
+    expect: ['Each ROM is listed under its correct system with no folder prompt.', 'The disc set keeps its folder (Adjust shows one entry with N files); single files go straight under their system.'] },
+  { id: '3.2', title: 'Space disclosure for the full set',
+    steps: ['Tick every system you want in the summary table.'],
+    expect: ['Required space is roughly 31 GB minus what was already imported. Available space and the largest staged file are shown.'] },
+  { id: '3.3', title: 'Cancel during a large copy',
+    steps: ['Click Import. When the progress line shows a psx .bin, click <b>Cancel</b>.'],
+    expect: ['Entries finished before the cancel appear on Library.', 'The in-progress file is not in Roms and staging is empty.', 'ROMS is untouched (confirmed in section 7).'] },
+  { id: '3.4', title: 'Kill the app mid-copy, then recover',
+    steps: ['Back on step 1, click <b>Scan again</b> (finished entries show Duplicate), select everything, and click Import.', 'While a large psx .bin is copying, end ROMnomicon.exe in Task Manager.', 'Relaunch and open <b>Setup</b>. If <b>Review interrupted import</b> appears, click it, accept, and import.'],
+    expect: ['After the relaunch, either "Interrupted import. Review remaining source files to retry." or Online (if the kill landed after the file was published, it is indexed automatically).', 'No partial files in Roms and nothing left in staging.', 'After the retry, each game appears exactly once.'] },
+  { id: '3.5', title: 'Finish and confirm idempotence',
+    steps: ['Let the import finish. Then click <b>Import more</b> and scan ROMS one more time.'],
+    expect: ['Every entry is Duplicate; importing again would copy no ROM bytes.', 'Record the final count from the Library footer ("N ROMs in M systems").'],
+    known: 'The required-space line may still show a few KB. That is matched artwork being offered again; it is reported as "Existing artwork preserved" and never overwritten.' },
+]},
+{ id: 's4', title: '4. Browse on the Library page', desc: 'Systems sidebar, ROM table, details panel and filters.', tests: [
+  { id: '4.1', title: 'Systems sidebar and table',
+    steps: ['Open <b>Library</b>. Click through several systems in the sidebar.'],
+    expect: ['Each system shows its logo, name and ROM count; counts add up to the footer total ("N ROMs in M systems · X GB").', 'The table shows the selected system\'s ROMs alphabetically with thumbnails (where artwork exists), an identification badge and size.'] },
+  { id: '4.2', title: 'Search and filters',
+    steps: ['Search for a title you know, then use the identification filter, then tick <b>Missing only</b>.'],
+    expect: ['Each narrows the table and they combine. With no matches the table says "No ROMs match your filters."', '<b>Missing only</b> shows nothing while every file is present.'] },
+  { id: '4.3', title: 'ROM details panel',
+    steps: ['Click a cartridge game, then a multi-disc PlayStation game. Click <b>Copy</b> next to SHA-1 and paste it somewhere.'],
+    expect: ['The right-hand panel shows larger artwork, the filename, identification with its explanation and the reference dataset, location, size and CRC32/MD5/SHA-1/SHA-256.', 'The button briefly says Copied and the pasted value matches.', 'The disc game lists every launch file with its size, and "Imported from" shows the original path in ROMS.', 'Clicking the selected row again clears the panel.'] },
+]},
+{ id: 's5', title: '5. Lists and index maintenance', desc: `Only touch files inside ${c(LIB)} here, never inside ROMS.`, tests: [
+  { id: '5.1', title: 'Create a managed list',
+    steps: ['On <b>ROM Lists</b>, create a list with a few cartridge games and one disc game, then <b>Save list</b>.', 'Restart the app and reopen the list.'],
+    expect: ['The list still holds the same games.'] },
+  { id: '5.2', title: 'Rename keeps identity and list membership',
+    steps: [`Rename one listed cartridge inside ${c(LIB + '\\Roms\\')} in Explorer.`, 'On <b>Library</b>, click <b>Scan for changes</b> (watch the progress bar and result line), then reopen the list.'],
+    expect: ['Library shows the new name and it is not marked Missing.', 'The list still contains it under the new name.'] },
+  { id: '5.3', title: 'Missing file shows unavailable, not deleted',
+    steps: [`Move a managed file out of ${c(LIB + '\\Roms')} (to the Desktop, for example) and click <b>Scan for changes</b>.`, 'Move it back and scan again.'],
+    expect: ['First scan: "Unavailable or changed: …"; the ROM is struck through with a Missing badge, and the sidebar count shows "· 1 missing". <b>Missing only</b> now shows it.', 'After moving it back and scanning: available again.'] },
+  { id: '5.4', title: 'Verify files rereads everything',
+    steps: ['Click <b>Verify files</b> and compare its time with Scan for changes.'],
+    expect: ['Verify takes noticeably longer (it rereads all 31 GB) and reports no problems. Scan for changes is quick because it uses cached hashes.'] },
+  { id: '5.5', title: 'Back up the index',
+    steps: ['Click <b>Back up index</b>.'],
+    expect: [`"Snapshot saved to …\\.romnomicon\\snapshot-&lt;id&gt;.db" and the file exists.`] },
+]},
+{ id: 's6', title: '6. Index loss and rebuild', desc: 'Optional. Do it after 5.5 so you can undo it.', tests: [
+  { id: '6.1', title: 'Rebuild from files', tag: 'optional',
+    steps: ['Close ROMnomicon.', `Rename ${c(LIB + '\\.romnomicon\\library.db')} to ${c('library.db.old')}.`, 'Relaunch. Look at <b>Library</b>, then open <b>Setup</b>, click <b>Rebuild from files</b>, then <b>Confirm fresh index</b>.'],
+    expect: ['Before the rebuild: Library shows the cached collection as Offline with maintenance disabled; Setup shows an error status, Index recovery, and no Import section.', '"Index rebuilt from managed ROM files. The previous database is preserved."', 'The games are listed again. Lists, artwork links and import history are gone, as the warning said. Identification is redone from the bundled reference data.'] },
+  { id: '6.2', title: 'Undo the rebuild', tag: 'optional',
+    steps: [`Close the app. In ${c('.romnomicon')}, delete the new ${c('library.db')} (and any ${c('library.db-wal')}/${c('-shm')}), then rename ${c('library.db.old')} back to ${c('library.db')}.`, 'Relaunch.'],
+    expect: ['Your lists, artwork, and history are back. If the library won\'t open, copy the error into the notes.'] },
+]},
+{ id: 's7', title: '7. Prove your originals are untouched', desc: 'Repeat this at the end of every test session.', tests: [
+  { id: '7.1', title: 'Verify ROMS against the baseline', cmds: [run('Verify')],
+    steps: ['Close ROMnomicon and run the command above.'],
+    expect: ['"RESULT: PASS - … byte-for-byte unchanged". Anything listed as NEW or CHANGED that you didn\'t make yourself is a serious bug: paste the report.'] },
+]},
+{ id: 's8', title: '8. SD card workflows', desc: 'Use a spare card, not the RG280V\'s storage or any card holding your only saves.', tests: [
+  { id: '8.1', title: 'Compare with a managed list', tag: 'spare card',
+    steps: ['On the main page, select the spare card and your list, then click Compare.'],
+    expect: ['Listed games missing from the card are shown by managed filename. Comparison is by exact filename.'] },
+  { id: '8.2', title: 'Upload adds only listed games and dependencies', tag: 'spare card',
+    steps: ['Click <b>Upload ROMs</b>.'],
+    expect: ['Only listed games are copied, with every .cue/.bin a disc game needs. Existing card files are untouched.'] },
+  { id: '8.3', title: 'Import from SD goes through review', tag: 'spare card',
+    steps: ['With a game on the card that has no same-named file in the library, run Compare.', 'Click that row\'s <b>Import from SD</b>, then try the bulk <b>Import from SD</b>.'],
+    expect: ['Both open <b>Setup</b> with the card folder as a source; the row button pre-selects its game.', 'Nothing is copied until you review. If the bytes already exist in the library, the entry is marked Duplicate.'] },
+  { id: '8.4', title: 'Removal still needs its own confirmation', tag: 'spare card',
+    steps: ['Click <b>Remove Unlisted ROMs…</b>, review the preview, then cancel.'],
+    expect: ['A separate preview with an explicit confirmation is shown. Cancelling leaves the card unchanged.'] },
+  { id: '8.5', title: 'Eject and BIOS unchanged', tag: 'spare card',
+    steps: ['Open BIOS and Rescan. Return and click <b>Eject SD card</b>.'],
+    expect: ['BIOS behaves as before. Eject succeeds or explains why not.'] },
+]},
+{ id: 's9', title: '9. Odds and ends', desc: '', tests: [
+  { id: '9.1', title: 'Second instance cannot write at the same time', tag: 'optional',
+    steps: ['Start a long Verify files in one window, launch a second copy of the exe, and click Scan for changes in it.'],
+    expect: ['The second window refuses with a lock or busy message. Both stay usable and nothing is damaged.'] },
+  { id: '9.2', title: 'Library survives replacing the executable',
+    steps: ['Close the app, copy ROMnomicon.exe to another folder, and run that copy.'],
+    expect: ['The same library opens Online with everything in it.'] },
+  { id: '9.3', title: 'Delete library to start over',
+    steps: ['On <b>Setup</b>, click <b>Delete library…</b>. Read the preview, then click <b>Cancel</b>.', 'Click it again, tick the acknowledgement, and click <b>Delete permanently</b>.', `Run the section 7 Verify command.`],
+    expect: ['The preview shows the library path, the ROM file count, the .romnomicon file count and the total size. <b>Delete permanently</b> stays disabled until the box is ticked. Cancel deletes nothing.',
+      `After confirming: ${c(LIB)} is gone, Setup offers Create/Open library, and Library, Compare, ROM Lists and Art are disabled until you create a new one.`,
+      'Verify reports PASS: ROMS is untouched. RetroArch playlists still point at ROMS.'] },
+]},
+];
+
+const KEY = 'romnomicon-managed-library-real-collection-v1';
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { state = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable */ } };
+const all = GROUPS.flatMap(g => g.tests);
+const LABELS = { pass: 'Pass', fail: 'Fail', blocked: 'Blocked', skip: 'Skip' };
+const COLORS = { pass: 'var(--pass)', fail: 'var(--fail)', blocked: 'var(--block)', skip: 'var(--skip)' };
+
+function render() {
+  const host = document.getElementById('groups');
+  host.innerHTML = GROUPS.map(g => `
+    <section class="group" id="${g.id}"><details open><summary><h2>${g.title}</h2><span class="group-meta" data-gm="${g.id}"></span></summary>
+    <div class="group-body"><p class="group-desc">${g.desc}</p>
+    ${g.tests.map(t => `
+      <article class="test" data-id="${t.id}">
+        <div class="test-head"><span class="test-id">${t.id}</span><span class="test-title">${t.title}</span>${t.tag ? `<span class="tag">${t.tag}</span>` : ''}</div>
+        ${(t.cmds || []).map(x => `<div class="cmdrow"><span class="cmd">${esc(x)}</span><button data-copy="${esc(x)}">Copy</button></div>`).join('')}
+        <div class="cols">
+          <div><h3>Steps</h3><ol>${t.steps.map(s => `<li>${s}</li>`).join('')}</ol></div>
+          <div><h3>Expected</h3><ul>${t.expect.map(s => `<li>${s}</li>`).join('')}</ul></div>
+        </div>
+        ${t.known ? `<div class="known"><b>Known behavior:</b> ${t.known}</div>` : ''}
+        <div class="status" role="group" aria-label="Result for ${t.id}">
+          ${Object.keys(LABELS).map(s => `<button data-s="${s}" data-t="${t.id}" aria-pressed="${state[t.id]?.s === s}">${LABELS[s]}</button>`).join('')}
+        </div>
+        <textarea data-n="${t.id}" placeholder="Notes: what you saw, error text, screenshots taken…" aria-label="Notes for ${t.id}">${esc(state[t.id]?.n || '')}</textarea>
+      </article>`).join('')}
+    </div></details></section>`).join('');
+  update();
+}
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function update() {
+  const tally = { pass: 0, fail: 0, blocked: 0, skip: 0 };
+  all.forEach(t => { const s = state[t.id]?.s; if (s) tally[s]++; });
+  const done = Object.values(tally).reduce((a, b) => a + b, 0);
+  document.getElementById('counts').innerHTML =
+    `<span class="chip">${done}/${all.length} run</span>` + Object.keys(LABELS).map(s => `<span class="chip" style="color:${COLORS[s]}">${LABELS[s]} ${tally[s]}</span>`).join('');
+  document.getElementById('bar').innerHTML = Object.keys(LABELS).map(s => `<span style="width:${tally[s] * 100 / all.length}%;background:${COLORS[s]}"></span>`).join('');
+  GROUPS.forEach(g => {
+    const n = g.tests.filter(t => state[t.id]?.s).length;
+    const bad = g.tests.filter(t => ['fail', 'blocked'].includes(state[t.id]?.s)).length;
+    document.querySelector(`[data-gm="${g.id}"]`).textContent = `${n}/${g.tests.length} run${bad ? ` · ${bad} need attention` : ''}`;
+  });
+  const f = document.getElementById('filter').value;
+  document.querySelectorAll('article.test').forEach(a => {
+    const s = state[a.dataset.id]?.s;
+    a.classList.toggle('hidden', (f === 'todo' && !!s) || (f === 'fail' && !['fail', 'blocked'].includes(s)));
+  });
+}
+function markdown() {
+  const strip = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
+  let md = `# ROMnomicon managed library manual test results\n\nRun on ${new Date().toLocaleString()}\n\n`;
+  GROUPS.forEach(g => {
+    md += `## ${g.title}\n\n`;
+    g.tests.forEach(t => {
+      const r = state[t.id] || {};
+      md += `- **${t.id} ${t.title}**: ${r.s ? LABELS[r.s].toUpperCase() : 'not run'}`;
+      if (r.n && r.n.trim()) md += `\n  - Notes: ${r.n.trim().replace(/\n/g, '\n    ')}`;
+      if (['fail', 'blocked'].includes(r.s)) md += `\n  - Expected: ${t.expect.map(strip).join(' / ')}`;
+      md += '\n';
+    });
+    md += '\n';
+  });
+  return md;
+}
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800); }
+async function copyText(text, msg) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast(msg);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.s) {
+    const id = b.dataset.t; state[id] = state[id] || {};
+    state[id].s = state[id].s === b.dataset.s ? undefined : b.dataset.s;
+    b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(state[id].s === x.dataset.s)));
+    save(); update();
+  } else if (b.dataset.copy !== undefined) copyText(b.dataset.copy, 'Command copied');
+});
+document.addEventListener('input', e => {
+  const id = e.target.dataset?.n; if (!id) return;
+  state[id] = state[id] || {}; state[id].n = e.target.value; save();
+});
+document.getElementById('filter').addEventListener('change', update);
+document.getElementById('copy').addEventListener('click', () => copyText(markdown(), 'Results copied as Markdown'));
+document.getElementById('download').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([markdown()], { type: 'text/markdown' }));
+  a.download = `romnomicon-manual-test-results-${new Date().toISOString().slice(0, 10)}.md`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+document.getElementById('reset').addEventListener('click', () => {
+  if (!confirm('Clear all results and notes on this page?')) return;
+  state = {}; save(); render();
+});
+document.getElementById('expand').addEventListener('click', e => {
+  const ds = [...document.querySelectorAll('section.group > details')];
+  const open = !ds.every(d => d.open);
+  ds.forEach(d => d.open = open);
+  e.target.textContent = open ? 'Collapse all' : 'Expand all';
+});
+document.getElementById('theme').addEventListener('click', () => {
+  const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  r.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem(KEY + '-theme', r.dataset.theme); } catch {}
+});
+try { const t = localStorage.getItem(KEY + '-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+render();
+document.getElementById('expand').textContent = 'Collapse all';
+</script>
+</body>
+</html>
