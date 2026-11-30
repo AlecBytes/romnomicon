@@ -1,0 +1,210 @@
+@font-face {
+  font-family: Silkscreen;
+  src: url("./theme-assets/Silkscreen-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Silkscreen;
+  src: url("./theme-assets/Silkscreen-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  --filename-font: "Segoe UI", system-ui, sans-serif;
+  --retro-font: Silkscreen, var(--filename-font);
+}
+
+.file-name {
+  font-family: var(--filename-font);
+}
+
+/* Sweetie 16 by GrafxKid. https://lospec.com/palette-list/sweetie-16 */
+:root {
+  --sweetie-coal: #1a1c2c;
+  --sweetie-plum: #5d275d;
+  --sweetie-berry: #b13e53;
+  --sweetie-coral: #ef7d57;
+  --sweetie-gold: #ffcd75;
+  --sweetie-lime: #a7f070;
+  --sweetie-green: #38b764;
+  --sweetie-teal: #257179;
+  --sweetie-navy: #29366f;
+  --sweetie-blue: #3b5dc9;
+  --sweetie-sky: #41a6f6;
+  --sweetie-aqua: #73eff7;
+  --sweetie-snow: #f4f4f4;
+  --sweetie-mist: #94b0c2;
+  --sweetie-steel: #566c86;
+  --sweetie-slate: #333c57;
+}
+
+/* The same role mappings drive the document, CDK overlays, and Settings previews. */
+:where(:root, .theme-choice) {
+  color-scheme: light;
+  --bg: color-mix(in srgb, var(--sweetie-mist) 32%, var(--sweetie-snow));
+  --surface: var(--sweetie-snow);
+  --subtle: color-mix(in srgb, var(--sweetie-mist) 18%, var(--sweetie-snow));
+  --ink: var(--sweetie-coal);
+  --muted: color-mix(in srgb, var(--sweetie-steel) 75%, var(--sweetie-slate));
+  --line: color-mix(in srgb, var(--sweetie-mist) 80%, var(--sweetie-snow));
+  --strong-line: var(--sweetie-slate);
+  --accent: var(--sweetie-blue);
+  --accent-dark: var(--sweetie-navy);
+  --on-accent: var(--sweetie-snow);
+  --blue: var(--sweetie-navy);
+  --success: color-mix(in srgb, var(--sweetie-teal) 78%, var(--sweetie-coal));
+  --amber: color-mix(in srgb, var(--sweetie-coal) 72%, var(--sweetie-gold));
+  --danger: color-mix(in srgb, var(--sweetie-berry) 85%, var(--sweetie-coal));
+  --focus: var(--sweetie-navy);
+  --shadow: color-mix(in srgb, var(--sweetie-slate) 25%, transparent);
+  --backdrop: color-mix(in srgb, var(--sweetie-coal) 50%, transparent);
+  --retro-control-border: url("./theme-assets/nes-control-vibes.svg");
+  --retro-panel-border: url("./theme-assets/nes-panel-vibes.svg");
+}
+
+:where(:root:has(.app-shell[data-theme]:not([data-theme="retro-vibes"])),
+       .theme-choice:not(.theme-retro-vibes)) {
+  color-scheme: dark;
+  --bg: var(--sweetie-coal);
+  --surface: color-mix(in srgb, var(--sweetie-slate) 36%, var(--sweetie-coal));
+  --subtle: color-mix(in srgb, var(--sweetie-slate) 65%, var(--sweetie-coal));
+  --ink: var(--sweetie-snow);
+  --muted: color-mix(in srgb, var(--sweetie-mist) 75%, var(--sweetie-snow));
+  --line: var(--sweetie-steel);
+  --strong-line: var(--sweetie-mist);
+  --accent: var(--sweetie-sky);
+  --accent-dark: color-mix(in srgb, var(--accent) 55%, var(--sweetie-snow));
+  --on-accent: var(--sweetie-coal);
+  --blue: color-mix(in srgb, var(--sweetie-sky) 80%, var(--sweetie-snow));
+  --success: var(--sweetie-lime);
+  --amber: var(--sweetie-gold);
+  --danger: color-mix(in srgb, var(--sweetie-coral) 70%, var(--sweetie-snow));
+  --focus: var(--sweetie-gold);
+  --shadow: color-mix(in srgb, var(--sweetie-coal) 75%, transparent);
+  --backdrop: color-mix(in srgb, var(--sweetie-coal) 80%, transparent);
+  --retro-control-border: url("./theme-assets/nes-control-emo.svg");
+  --retro-panel-border: url("./theme-assets/nes-panel-emo.svg");
+}
+
+:where(:root:has(.app-shell[data-theme="retro-emo"]), .theme-choice.theme-retro-emo) {
+  --bg: color-mix(in srgb, var(--sweetie-plum) 10%, var(--sweetie-coal));
+  --surface: color-mix(in srgb, var(--sweetie-plum) 22%, var(--sweetie-coal));
+  --subtle: color-mix(in srgb, var(--sweetie-plum) 36%, var(--sweetie-coal));
+  --accent: var(--sweetie-aqua);
+}
+
+:where(:root:has(.app-shell[data-theme="nintendo-purple"]), .theme-choice.theme-nintendo-purple) {
+  --surface: color-mix(in srgb, var(--sweetie-plum) 36%, var(--sweetie-coal));
+  --subtle: color-mix(in srgb, var(--sweetie-plum) 56%, var(--sweetie-coal));
+  --accent: color-mix(in srgb, var(--sweetie-plum) 38%, var(--sweetie-snow));
+}
+
+:where(:root:has(.app-shell[data-theme="matrix"]), .theme-choice.theme-matrix) {
+  --surface: color-mix(in srgb, var(--sweetie-green) 9%, var(--sweetie-coal));
+  --subtle: color-mix(in srgb, var(--sweetie-green) 18%, var(--sweetie-coal));
+  --accent: var(--sweetie-lime);
+}
+
+:where(:root, .theme-choice) {
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  --blue-soft: color-mix(in srgb, var(--sweetie-sky) 15%, var(--surface));
+  --success-soft: color-mix(in srgb, var(--sweetie-green) 15%, var(--surface));
+  --amber-soft: color-mix(in srgb, var(--sweetie-gold) 22%, var(--surface));
+  --danger-soft: color-mix(in srgb, var(--sweetie-berry) 15%, var(--surface));
+}
+
+.theme-choice {
+  color: var(--ink);
+  background: var(--surface);
+  border-color: var(--strong-line);
+
+  &.selected {
+    color: var(--ink);
+    background: var(--surface);
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+
+  & .theme-swatch {
+    border-color: var(--line);
+    background: linear-gradient(90deg, var(--bg) 0 28%, var(--subtle) 28% 55%, var(--accent) 55% 82%, var(--strong-line) 82%);
+  }
+}
+
+:root:has(.app-shell) {
+  :is(h1, h2, .brand, .mark) {
+    letter-spacing: 0;
+  }
+
+  :is(button, .menu > summary, .field label, .field-label, .bios-toggle, .settings-choice) {
+    font-size: 13px;
+    font-weight: 400;
+  }
+
+  h1 { font-size: clamp(26px, 4vw, 34px); }
+  h2 { font-size: 20px; }
+  h3 { font-size: 15px; }
+
+  .bar { border-bottom-color: var(--strong-line); }
+
+  .mark {
+    border-radius: 0;
+    box-shadow: inset -3px -3px var(--shadow);
+  }
+
+  /* Pixel borders and the inset button edge adapted from NES.css 2.3.0
+     (.nes-btn, .nes-input, .nes-select, .nes-progress and rounded dialogs/containers).
+     Local images preserve Tauri's same-origin CSP. */
+  :is(button:not(.quiet, .system-toggle, .systems button, nav button, .filters button, .menu-panel button),
+      .menu > summary, select, input:not([type="checkbox"], [type="radio"]), progress) {
+    border: 2px solid var(--strong-line);
+    border-radius: 0;
+    border-image: var(--retro-control-border) 2 / 2 / 1 stretch;
+  }
+
+  :is(button, .theme-swatch, .settings-choice, .systems, .editor) { border-radius: 0; }
+
+  :is(button:not(.quiet, .system-toggle, .systems button, nav button, .filters button, .menu-panel button),
+      .menu > summary) {
+    box-shadow: inset -3px -3px var(--shadow);
+  }
+
+  :is(button:not(.quiet, .system-toggle, .systems button, nav button, .filters button, .menu-panel button):active:not(:disabled),
+      .menu > summary:active) {
+    box-shadow: inset 3px 3px var(--shadow);
+  }
+
+  nav [aria-current="page"] {
+    border-bottom: 2px solid var(--accent);
+    font-weight: 700;
+  }
+
+  button.primary { font-weight: 700; }
+
+  :is(.panel, .menu-panel, dialog) {
+    border: 3px solid var(--strong-line);
+    border-radius: 0;
+    border-image: var(--retro-panel-border) 3 / 3 / 1 stretch;
+    box-shadow: 3px 4px 0 var(--shadow);
+  }
+
+  progress {
+    height: 15px;
+    appearance: none;
+    background: var(--subtle);
+
+    &::-webkit-progress-bar { background: var(--subtle); }
+    &::-webkit-progress-value { background: var(--accent); }
+    &::-moz-progress-bar { background: var(--accent); }
+
+    &:indeterminate {
+      background: repeating-linear-gradient(90deg, var(--accent) 0 8px, var(--subtle) 8px 16px);
+    }
+
+    &:indeterminate::-webkit-progress-bar { background: transparent; }
+    &:indeterminate::-moz-progress-bar { background: transparent; }
+  }
+}

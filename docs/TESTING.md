@@ -1,0 +1,67 @@
+# Testing plan
+
+Run `cargo test --workspace --locked` using synthetic fixtures. Verify exact filename matching across system aliases and subfolders, case differences, matches with different contents, and comparison progress events. Test SD device classification, folder-to-list previews, copies in both directions, and dependency validation. Simulate a disconnect or cancellation before publishing and confirm completed copies are preserved and the copy can be retried. Verify that an archive or settings write failure keeps the active list.
+
+For portable card metadata, validate the complete `roms-curator.txt` schema, UUID canonicalization, every slot/role value, Unicode text, length/control-character limits, safe relative ROM roots, duplicate JSON fields, unknown fields, malformed JSON, and unsupported schema versions. Confirm the backend generates device IDs, a known device can be reused by multiple cards, arbitrary frontend IDs are rejected, and older settings without a device registry still load. Confirm a stale revision, changed volume, duplicate ID, unexpected destination, or verification failure prevents publication and preserves the old record. If the marker is verified but the post-publish volume check or local settings write fails, confirm the frontend closes the editor, reports the saved marker, and displays the follow-up warning. On disposable FAT32 and exFAT media, create and edit a record, reinsert under another drive letter, interrupt an update, clone the ID to a second card, resolve both conflict paths, and confirm ROM/BIOS/removal/eject behavior still observes the existing card locks. Never use the owner's only copy for write-path validation.
+
+Check Settings persistence across restart for all three menu positions, all five themes, and window dimensions. Confirm appearance updates save immediately and the selected theme applies across pages, dialogs, and the copy menu. Settings with missing appearance fields use Top and Retro Vibes at 1050 × 760. The former Default theme loads as Retro Vibes. Verify left/right navigation becomes a sidebar and returns to the top on narrow windows. Resize the app, wait 10 seconds after the last resize, and confirm the exact logical-pixel dimensions are saved and restored on restart. In Settings, apply a custom width and height, verify the window changes and persists, then use **Reset to default** and verify 1050 × 760. Check minimum/maximum validation and that invalid dimensions are not saved. Choose ROM and BIOS library folders from Settings; confirm Compare/ROM Lists use the ROM path and the BIOS page shows the new path and completed inventory scan. Confirm folder-picker cancellation leaves the saved path unchanged and overlap/scan errors are shown without replacing valid settings.
+
+In ROM Lists, drag the Systems divider across its allowed range and confirm it stops before the editor becomes unusable. At the narrowest sidebar width, verify long system names show an ellipsis and never overlap the game counts; hovering a shortened name shows its full label. Verify Arrow Left/Right resize by one step, Home/End reach the limits, changes persist after restart, and stale out-of-range values are clamped.
+
+Validate the bundled system-folder catalogue for duplicate canonical IDs, aliases, and terminal tags. Exercise full names, abbreviations, owner-renamed tagged folders, mixed case, Unicode, and whitespace variants. Unknown directories with ROM-like files must block Compare until mapped or ignored; support and artwork folders must not be inferred as systems. Verify mappings persist atomically and cannot override bundled aliases.
+
+For copying, verify a unique long-name destination is reused, a missing destination requires approval before creation, multiple matching directories require selection, and a stale choice is rejected. In destination review, verify **Create suggested folder** selects the proposed name and **Browse for existing folder** opens at the destination root and accepts a matching direct child only. Cancel the picker, choose a folder outside the root, choose a nested folder, and choose an unrecognized or wrong-system folder; cancellation must leave the choice unchanged and invalid selections must keep approval disabled. The MinUI fixture must reuse `Game Boy Advance (MGBA)` without creating `gba` or `GBA`.
+
+Run `npm.cmd run build` and the Windows Tauri build. With a test card, verify the dropdown excludes internal disks and unrelated USB storage. Check root `Roms` detection, the on-card folder fallback and drive refresh after swapping cards. On scratch FAT32 and exFAT media, verify both copy directions, a conflicting dependency, an interrupted copy and refreshed match counts.
+
+In Compare, verify a new comparison starts with both sections collapsed, with accurate ROM differences and BIOS counts or status. Toggle each section with Enter and Space. Check every ROM filter, search, the empty and all-matching states, review path expansion, and keyboard focus. After filtering, copy one row and confirm that only that ROM and its dependencies are added. Confirm that both bulk ROM actions use the full selected list and that open sections, filters, and search survive an automatic refresh after copying or removing ROMs.
+
+For visual checks, open the Windows executable with sample data. Check Retro Vibes and Retro Emo at the default 1050 × 760 and minimum 760 × 560 layouts. Confirm the two action groups wrap and the results tables scroll inside their panels. Confirm Silkscreen and the pixel borders load offline, long filenames remain readable, and compare and copy show progress with or without a known total. The bundled `index.html` should load `styles.css` directly under Tauri’s Content Security Policy.
+
+For a release, use the build command in the README. Check that the Windows executable reports the release version and that the bundle contains the system logos and their license notice.
+
+Test **Remove unlisted ROMs…** using synthetic folders. Check that cancellation leaves the card untouched, the confirmation shows the exact files and their sizes, and a stale preview triggers a new review. Include an unlisted disc set that shares a track with a listed game and confirm the shared track stays in place.
+
+Check **Eject SD card** with synthetic UI responses and a scratch SD card. The button is disabled without a selection and during scans, copies, and removal. A refusal keeps the selected card and comparison. To exercise a refusal on hardware, hold an open file on the test card and check that the app never says it is safe to remove if Windows refuses. Close the file and retry. Check that success clears the card and results, preserves the list, and lets the card appear after reinsertion and **Refresh**. Swap cards at the same drive letter and verify the stale selection cannot eject the replacement.
+
+On readers that eject multiple slots together, check that **Cancel** leaves the reader and results in place. Confirming should ask Windows to eject the whole reader. Use scratch media for the second slot and verify that a Windows refusal still keeps the reader connected.
+
+## Artwork
+
+Automated coverage (synthetic fixtures and mocked HTTP; no network):
+
+- Store: per-type slots, same-stem ROMs with different extensions, confirmed replacement of a single type, and import that leaves the source image unchanged (`core/src/art_library.rs`).
+- Card layout: reuse of an existing `.previews` folder, falling back to `Imgs`, conflicts with a differing image under another extension, MinUI `.res` placement for files and disc folders, 200 × 200 fitting, and outdated-review or cancellation cleanup.
+- Import preview: `.res` candidates for files and MinUI disc folders. An image shared by two ROMs is flagged and not offered (`src-tauri/src/scrape.rs`).
+- Transfers:
+  - a combined ROM and artwork upload into a MinUI layout
+  - a ROM with no stored image that still copies and reports "missing locally"
+  - an artwork-only upload for ROMs already on the card
+  - a differing card image that is reported and preserved
+  - cancellation before artwork publishing, which writes nothing
+- Scraping: exact and normalized Libretro matches, ambiguous variants, invalid images, unsupported systems, artwork that appears during a job, cancellation scope, candidate binding, ScreenScraper credentials, quotas, redirects and redaction, and Automatic routing and fallback.
+- Saved lists: lists without an artwork type default to 2D box art, and **No artwork** round-trips.
+
+The optional Libretro network test downloads public PNGs into memory:
+
+```powershell
+cargo test -p rom-curator --locked live_libretro_representative_box_art -- --ignored --nocapture
+```
+
+Live ScreenScraper tests need approved developer credentials and stay opt-in.
+
+Manual checks with the Windows executable:
+
+- Open **Art** in Retro Vibes and Retro Emo at 1050 × 760 and 760 × 560. The system list, search, missing-only filter, type selector, and action buttons must stay usable, and the job panel and results list must scroll inside their panels.
+- Scrape one ROM, the checked ROMs, and a system. Cancel mid-job and confirm completed images stay. Use **Retry failed** and resolve an ambiguous match from the results.
+- Run **Import existing artwork** against a copy of a library with `Imgs`, `.previews`, and `.res` images. Check the preview, the shared-image warning, and that the source files are unchanged.
+- In **ROM Lists**, change a list's **Artwork type**, including **No artwork**, and confirm it persists after restart. In Compare, check the artwork status column, then use **Upload artwork** and a combined upload on scratch media with and without the MinUI firmware selected.
+
+## BIOS
+
+- Reopen the BIOS page and restart the app to verify that the previous inventory and timestamp appear without a scan. Check that a successful **Rescan** replaces the snapshot and a failed scan keeps the previous results.
+
+- Use synthetic files and synthetic reference hashes to exercise both SHA-1 and MD5. Verify a renamed BIOS in a nested folder, duplicate contents, an unrecognized file that has a familiar name, and an unreadable entry. Check that BIOS library paths are persisted without changing ROM lists.
+- Compare with **Include BIOS** off, with incomplete setup, with a failed BIOS scan, and with each firmware profile. Check that existing games outside the list contribute to the proposal and that it updates after uploading a ROM for a new system. Check that a PC Engine cartridge alone does not trigger the CD rule, and a disc does. Confirm that bulk and single-ROM copies leave BIOS files alone. Cancel the **Upload BIOS** review and verify there were no writes, then approve it and check only the reviewed BIOS additions are copied. Verify the **Download BIOS** button is disabled.
+- Test an exact present match, mismatched contents, case conflicts, a link or reparse point, path overlap, and a card swap after preview. During copy, induce a disconnect before publishing and cancel after one completed BIOS file. Confirm completed files survive, the worker cleans its own partial file when possible, and retry performs only remaining additions.
+- On scratch FAT32 and exFAT cards, verify destination spelling, the missing-directory case, preservation of existing BIOS files, app progress, the final BIOS count, and refreshed statuses. Verify **Remove unlisted ROMs** leaves the BIOS folder and files in place.

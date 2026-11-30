@@ -1,0 +1,1518 @@
+import { afterNextRender, ChangeDetectorRef, Component, Injector, OnInit, inject } from '@angular/core';
+import { bootstrapApplication } from '@angular/platform-browser';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { Channel, invoke } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { open } from '@tauri-apps/plugin-dialog';
+import { copySelections, summarize, visibleRows, type CopyMode, type ResultFilter, type Row } from './comparison';
+import { systemArtwork } from './system-artwork';
+import { RomThumbnail } from './rom-thumbnail';
+import { ScraperAccountSettings, mediaOptions, providerOptions, regionOptions, scrapeStatusLabels, scraperDefaults,
+  type ScrapeCandidate, type ScrapeItem, type ScrapeMedia, type ScrapeOptions, type ScrapeProgress, type ScrapeReport,
+  type ScrapeResult, type ScrapeTarget, type ScraperPreferences } from './artwork-scraper';
+
+interface ListItem extends ScrapeItem { artwork?: string; artworkTypes?: ScrapeMedia[]; }
+type ListArt = ScrapeMedia | 'none';
+interface ArtImportRow { item: ScrapeItem; kind: ScrapeMedia; candidates: string[]; issue: string | null; }
+interface ArtApproval { index: number; kind: ScrapeMedia; destination: string; digest: number[]; }
+interface ArtUploadRow { index: number; rom: string; status: string; destination: string | null; message?: string; approval: ArtApproval | null; }
+interface TransferOptions {
+  selections: ReturnType<typeof copySelections>; destinations: Record<string, string>;
+  existingDestinations?: string[];
+  bios: { firmware: Firmware | ''; genericFolder: string | null } | null;
+  biosPlanId: string | null; artworkOnly?: boolean; artApproval?: ArtApproval[];
+}
+interface Profile { artworkType?: ListArt; id: string; name: string; entries?: string[]; items?: ListItem[]; }
+type MenuPosition = 'top' | 'left' | 'right';
+type Theme = 'retro-vibes' | 'retro-emo' | 'dark-mode' | 'nintendo-purple' | 'matrix';
+interface DeviceProfile { name: string; variant: string; }
+interface Settings { left: string | null; menu_position: MenuPosition; theme: Theme; systems_sidebar_width: number; window_width: number; window_height: number; bios_folder: string | null; bios_scan: BiosScan | null; profiles: Profile[]; devices: Record<string, DeviceProfile>; scraper?: ScraperPreferences; }
+type CardSlot = 'int' | 'ext' | 'sd1' | 'sd2' | 'single' | 'unknown';
+type CardRole = 'system' | 'games' | 'system-and-games' | 'saves' | 'backup' | 'test' | 'unknown';
+interface CardRecord {
+  format: 'roms-curator-card'; schemaVersion: 1; cardId: string; cardName: string;
+  deviceId: string; deviceName: string; deviceVariant: string; slot: CardSlot;
+  role: CardRole; firmware: string; romRoot: string; notes: string;
+}
+interface CardFile { status: 'missing' | 'valid' | 'invalid' | 'unsupported'; record: CardRecord | null; revision: string | null; error: string | null; }
+interface CardSaveResult { file: CardFile; warning: string | null; }
+interface Drive { root: string; label: string; identity: string; metadata: CardFile; duplicateId: boolean; identityChanged: boolean; }
+interface Comparison { rows: Row[]; issues: string[]; }
+type ComparisonProgress = { phase: 'scan-library' | 'scan-card' } | { phase: 'match-names'; checked: number; total: number };
+interface CopyReport { copied: number; bios_copied: number; artwork_copied: number; artwork_issues: string[]; issues: string[]; cancelled: boolean; }
+interface CopyProgress { checked: number; total: number; current: string; }
+interface CopyFolderPlan { key: string; direction: 'to-card' | 'to-library'; system: string; label: string; candidates: string[]; proposed: string | null; createOptions: string[]; }
+interface RemovalPreview { files: { path: string; bytes: number }[]; totalBytes: number; }
+interface RemovalReport { removed: number; issues: string[]; }
+interface FolderPreview { items: ListItem[]; needsSystem: boolean; issues: string[]; }
+interface FolderClassification { name: string; system: string | null; status: 'recognized' | 'custom' | 'non-rom' | 'unresolved' | 'ignored'; romLikeFiles: number; }
+type Systems = [string, string, string[]][];
+type Firmware = 'onion' | 'allium' | 'minui' | 'tortos' | 'adam' | 'generic';
+interface BiosInventory { files: { path: string; systems: string[] }[]; issues: string[]; }
+interface BiosScan { scanned_at_ms: number; inventory: BiosInventory; }
+interface BiosPreviewRow {
+  system: string;
+  destination: string | null;
+  source: string | null;
+  status: 'ready' | 'present' | 'missing' | 'conflict' | 'no-mapping';
+  detail: string | null;
+}
+interface BiosPreview { id: string; folder: string; rows: BiosPreviewRow[]; issues: string[]; }
+interface ScrapeRun { target: ScrapeTarget; label: string; options: ScrapeOptions; followUp: boolean; }
+
+@Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings], templateUrl: './app.html' })
+class RomCurator implements OnInit {
+  private readonly change = inject(ChangeDetectorRef);
+  private readonly injector = inject(Injector);
+  settings: Settings = { left: null, menu_position: 'top', theme: 'retro-vibes', systems_sidebar_width: 380, window_width: 1050, window_height: 760, bios_folder: null, bios_scan: null, profiles: [], devices: {} };
+  readonly themeOptions: readonly { id: Theme; label: string }[] = [
+    { id: 'retro-vibes', label: 'Retro Vibes' },
+    { id: 'retro-emo', label: 'Retro Emo' },
+    { id: 'dark-mode', label: 'Dark Mode' },
+    { id: 'nintendo-purple', label: 'Nintendo Purple' },
+    { id: 'matrix', label: 'Matrix' },
+  ];
+  windowWidthInput = '1050';
+  windowHeightInput = '760';
+  readonly minWindowWidth = 760;
+  readonly minWindowHeight = 560;
+  readonly maxWindowWidth = 7680;
+  readonly maxWindowHeight = 4320;
+  private windowResizeTimer: ReturnType<typeof setTimeout> | null = null;
+  private windowSizeDraftDirty = false;
+  drives: Drive[] = [];
+  selectedDrive: Drive | null = null;
+  cardDraft: CardRecord | null = null;
+  cardDeviceChoice = '';
+  cardRevision: string | null = null;
+  cardDialogError = '';
+  sdFolder: string | null = null;
+  needsSdFolder = false;
+  sdFallback: string | null = null;
+  folderLayout: FolderClassification[] = [];
+  folderChoices = new Map<string, string>();
+  systems: Systems = [];
+  page: 'compare' | 'lists' | 'art' | 'bios' | 'settings' = 'compare';
+  listArtwork: ListArt = 'boxArt';
+  private savedListArtwork: ListArt = 'boxArt';
+  artCatalogue: ListItem[] = [];
+  artSystem = '';
+  artQuery = '';
+  artSelection = new Set<string>();
+  artImport: ArtImportRow[] | null = null;
+  artImportChoices = new Map<number, string>();
+  artReview: { rows: ArtUploadRow[]; submit: () => Promise<void>; canSubmit: boolean } | null = null;
+  readonly cardArtLabels: Record<string, string> = {
+    ready: 'Ready to upload', present: 'Already on card', 'missing-local': 'Missing locally',
+    conflict: 'Artwork conflict', available: 'Available for ROM upload', 'review-rom': 'Review ROM match',
+  };
+  readonly systemsSidebarMinWidth = 260;
+  readonly systemsSidebarMaxWidth = 560;
+  sidebarDragWidth: number | null = null;
+  private readonly listEditorMinWidth = 280;
+  private readonly sidebarResizeHandleWidth = 10;
+  private sidebarResizePointer: number | null = null;
+  private sidebarResizeStartX: number | null = null;
+  selectedId = '';
+  busy = '';
+  error = '';
+  notice = '';
+  comparison: Comparison | null = null;
+  compareProgress: ComparisonProgress | null = null;
+  resultsBusy = false;
+  copyReport: CopyReport | null = null;
+  copyProgress: CopyProgress | null = null;
+  removalPreview: RemovalPreview | null = null;
+  activeCopyId: number | null = null;
+  copyCancelPending = false;
+  private nextCopyId = 0;
+  query = '';
+  resultFilter: ResultFilter = 'differences';
+  romResultsOpen = false;
+  biosResultsOpen = false;
+  expandedReview = new Set<number>();
+  collapsedSystems = new Set<string>();
+  readonly systemArtwork = systemArtwork;
+  readonly failedArtwork = new Set<string>();
+  listId: string | null = null;
+  name = '';
+  listQuery = '';
+  activeSystem = '';
+  catalogue: ListItem[] = [];
+  private catalogueSource: string | null = null;
+  draft = new Map<string, ListItem>();
+  folderSource: string | null = null;
+  preview: FolderPreview | null = null;
+  private previewSystem: string | null = null;
+  readonly mediaOptions = mediaOptions;
+  readonly providerOptions = providerOptions;
+  readonly regionOptions = regionOptions;
+  readonly scrapeStatusLabels = scrapeStatusLabels;
+  scraperDraft: ScraperPreferences = { ...scraperDefaults };
+  scrapeMediaOverride: ScrapeMedia | null = null;
+  scrapeMissingOnly = false;
+  scrapeReplace = false;
+  scrapeProgress: ScrapeProgress | null = null;
+  scrapeReport: ScrapeReport | null = null;
+  scrapeResults: ScrapeResult[] = [];
+  scrapeDetailsOpen = false;
+  scrapeShowAllResults = false;
+  private scrapeRunOptions: ScrapeOptions | null = null;
+  pendingScrape: ScrapeRun | null = null;
+  activeScrapeId: string | null = null;
+  scrapeCancelPending = false;
+  private savedName = '';
+  private savedKeys = new Set<string>();
+  private discardAction: (() => void) | null = null;
+  includeBios = false;
+  firmware: Firmware | '' = '';
+  genericBiosFolder: string | null = null;
+  biosPreview: BiosPreview | null = null;
+  biosReview: BiosPreview | null = null;
+  biosPreviewError = '';
+  biosChecking = false;
+  folderReview: { mode: CopyMode; rowIndex?: number; plans: CopyFolderPlan[]; destinations: Map<string, string>; existingDestinations: Set<string> } | null = null;
+  folderReviewErrors = new Map<string, string>();
+  readonly firmwareOptions: readonly { id: Firmware; label: string; folder: string }[] = [
+    { id: 'onion', label: 'OnionOS', folder: 'BIOS' },
+    { id: 'allium', label: 'Allium', folder: 'BIOS' },
+    { id: 'minui', label: 'MinUI', folder: 'Bios' },
+    { id: 'tortos', label: 'TortOS', folder: 'Bios' },
+    { id: 'adam', label: 'Adam Image (external content card)', folder: 'bios' },
+    { id: 'generic', label: 'Generic RetroArch', folder: '' },
+  ];
+  readonly cardSlots: readonly { id: CardSlot; label: string }[] = [
+    { id: 'unknown', label: 'Unknown' }, { id: 'int', label: 'INT' }, { id: 'ext', label: 'EXT' },
+    { id: 'sd1', label: 'SD1' }, { id: 'sd2', label: 'SD2' }, { id: 'single', label: 'Single slot' },
+  ];
+  readonly cardRoles: readonly { id: CardRole; label: string }[] = [
+    { id: 'unknown', label: 'Unknown' }, { id: 'system', label: 'System' }, { id: 'games', label: 'Games' },
+    { id: 'system-and-games', label: 'System and games' }, { id: 'saves', label: 'Saves' },
+    { id: 'backup', label: 'Backup' }, { id: 'test', label: 'Test' },
+  ];
+  readonly biosStatus: Record<BiosPreviewRow['status'], string> = {
+    ready: 'Ready to copy', present: 'Already present', missing: 'Missing locally',
+    conflict: 'Conflict', 'no-mapping': 'No mapping',
+  };
+
+  readonly resultFilters: readonly { id: ResultFilter; label: string }[] = [
+    { id: 'differences', label: 'Differences' },
+    { id: 'only-a', label: 'Only in library' },
+    { id: 'only-b', label: 'Only on SD' },
+    { id: 'needs-review', label: 'Needs review' },
+    { id: 'all', label: 'All' }
+  ];
+
+  ngOnInit() {
+    void this.perform('Loading lists…', async () => {
+      await getCurrentWindow().onResized(() => this.scheduleWindowSizeSave());
+      [this.settings, this.systems, this.drives] = await Promise.all([invoke<Settings>('dashboard'), invoke<Systems>('system_options'), invoke<Drive[]>('list_drives')]);
+      this.selectedId = this.settings.profiles[0]?.id ?? '';
+      this.syncWindowSizeInputs();
+    });
+  }
+
+  async perform(label: string, work: () => Promise<void>, resultsActivity = false) {
+    if (this.busy) return;
+    this.busy = label;
+    this.resultsBusy = resultsActivity;
+    this.error = '';
+    this.notice = '';
+    this.change.markForCheck();
+    try { await work(); }
+    catch (error) { this.error = String(error); }
+    finally { this.busy = ''; this.resultsBusy = false; this.change.markForCheck(); }
+  }
+
+  get profile() { return this.settings.profiles.find(item => item.id === this.selectedId); }
+  get compareBlocker() {
+    if (!this.settings.left) return 'Choose the Local ROM Library.';
+    if (!this.selectedDrive) return 'Select an SD card.';
+    if (!this.sdFolder) return this.needsSdFolder ? 'Choose the ROM folder on the SD card.' : 'Select or refresh the SD card.';
+    if (this.unresolvedFolders.length) return `Map or ignore ${this.unresolvedFolders.length} unrecognized ROM ${this.unresolvedFolders.length === 1 ? 'folder' : 'folders'}.`;
+    if (!this.profile) return 'Choose or create a ROM list.';
+    return '';
+  }
+  get unresolvedFolders() { return this.folderLayout.filter(folder => folder.status === 'unresolved'); }
+  get totals() { return summarize(this.comparison?.rows ?? []); }
+  get biosInventory() { return this.settings.bios_scan?.inventory; }
+  get biosGroups() {
+    const files = (this.biosInventory?.files ?? []).flatMap(file => (file.systems.length ? file.systems : ['unidentified'])
+      .map(system => ({ system, path: file.path, filename: file.path.split('/').at(-1) ?? file.path })));
+    return this.groups(files, file => file.filename)
+      .sort((a, b) => Number(a.id === 'unidentified') - Number(b.id === 'unidentified'));
+  }
+  get biosReady() { return this.biosPreview?.rows.filter(row => row.status === 'ready').length ?? 0; }
+  get biosAttention() { return this.biosPreview?.rows.filter(row => row.status !== 'ready' && row.status !== 'present').length ?? 0; }
+  biosStatusLabel(status: BiosPreviewRow['status']) { return this.biosStatus[status]; }
+  get firmwareFolder() { return this.firmwareOptions.find(option => option.id === this.firmware)?.folder ?? ''; }
+  get biosSetupIssue() {
+    if (!this.settings.bios_folder) return 'Choose a local folder on the BIOS page.';
+    if (!this.firmware) return 'Choose the SD card firmware.';
+    if (this.firmware === 'generic' && !this.genericBiosFolder) return 'Choose an existing BIOS folder on the selected card.';
+    return '';
+  }
+
+  private groups<T extends {system: string; path: string}>(items: T[], sortBy: (item: T) => string = item => item.path) {
+    const groups = new Map<string, T[]>();
+    for (const item of items) {
+      const group = groups.get(item.system) ?? [];
+      group.push(item);
+      groups.set(item.system, group);
+    }
+    return Array.from(groups, ([id, entries]) => ({id, label: this.label(id), entries: entries.sort((a, b) => sortBy(a).localeCompare(sortBy(b)) || a.path.localeCompare(b.path))}))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }
+
+  get resultGroups() {
+    return this.groups(visibleRows(this.comparison?.rows ?? [], this.resultFilter, this.query, id => this.label(id)), row => row.filename);
+  }
+
+  toggleReview(index: number) {
+    if (this.expandedReview.has(index)) this.expandedReview.delete(index);
+    else this.expandedReview.add(index);
+  }
+
+  toggleSystem(id: string) {
+    if (this.collapsedSystems.has(id)) this.collapsedSystems.delete(id);
+    else this.collapsedSystems.add(id);
+  }
+
+  get allSystemsCollapsed() {
+    const rows = this.comparison?.rows ?? [];
+    return rows.length > 0 && rows.every(row => this.collapsedSystems.has(row.system));
+  }
+
+  toggleAllSystems() {
+    const expand = this.allSystemsCollapsed;
+    for (const { system } of this.comparison?.rows ?? []) {
+      if (expand) this.collapsedSystems.delete(system);
+      else this.collapsedSystems.add(system);
+    }
+  }
+
+  get listGroups() {
+    const items = new Map(this.catalogue.map(item => [this.key(item), item]));
+    const byPath = new Map(this.catalogue.map(item => [`${item.system}/${item.path}`, item]));
+    for (const [key, item] of this.draft) items.set(key, {
+      ...item,
+      artwork: items.get(key)?.artwork ?? byPath.get(`${item.system}/${item.path}`)?.artwork,
+      artworkTypes: items.get(key)?.artworkTypes,
+    });
+    return this.groups([...items.values()], item => this.filename(item.path)).map(group => ({
+      ...group,
+      selected: group.entries.filter(item => this.draft.has(this.key(item))).length
+    }));
+  }
+
+  currentListGroup(groups: RomCurator['listGroups']) {
+    return groups.find(group => group.id === this.activeSystem) ?? groups.at(0);
+  }
+
+  filterSystem(items: ListItem[]) {
+    const term = this.listQuery.trim().toLowerCase();
+    if (!term) return items;
+    return items.filter(item => [item.path, item.pcHint ?? ''].some(path => path.toLowerCase().includes(term)));
+  }
+
+  get scraperPreferences() { return this.settings.scraper ?? scraperDefaults; }
+  get scrapeMedia() { return this.scrapeMediaOverride ?? this.scraperPreferences.media; }
+  get hasScrapeCatalogue() { return this.page === 'art' && !!this.settings.left; }
+  get scrapeSelected() { return this.artCatalogue.filter(item => this.artSelection.has(this.key(item))); }
+  get artSystems() { return this.groups(this.artCatalogue, item => this.filename(item.path)); }
+  get artRows() {
+    const query = this.artQuery.trim().toLowerCase();
+    return (this.artSystems.find(group => group.id === this.artSystem)?.entries ?? []).filter(item =>
+      (!this.scrapeMissingOnly || !item.artworkTypes?.includes(this.scrapeMedia)) &&
+      (!query || [item.path, item.pcHint ?? ''].some(name => name.toLowerCase().includes(query))));
+  }
+  get artworkReady() { return this.comparison?.rows.filter(row => row.cardArt?.status === 'ready').length ?? 0; }
+  get artImportReady() { return [...this.artImportChoices.values()].some(Boolean); }
+  selectVisibleArt() { for (const item of this.artRows) this.toggleArt(item, true); }
+  mediaLabel(kind: ListArt) { return this.mediaOptions.find(media => media.id === kind)?.label ?? 'No artwork'; }
+  toggleArt(item: ListItem, checked: boolean) {
+    if (checked) this.artSelection.add(this.key(item));
+    else this.artSelection.delete(this.key(item));
+  }
+  private async loadArt() {
+    this.artCatalogue = this.settings.left ? await invoke<ListItem[]>('art_catalogue', { media: this.scrapeMedia }) : [];
+    if (!this.artSystems.some(group => group.id === this.artSystem)) this.artSystem = this.artSystems[0]?.id ?? '';
+  }
+  selectArtMedia(media: ScrapeMedia) {
+    this.scrapeMediaOverride = media;
+    return this.perform('Loading artwork?', () => this.loadArt());
+  }
+  reviewImport(dialog: HTMLDialogElement) {
+    const library = this.settings.left;
+    if (!library) return;
+    return this.perform('Finding local artwork?', async () => {
+      const rows = await invoke<ArtImportRow[]>('preview_art_import', { library });
+      this.artImport = rows;
+      this.artImportChoices = new Map(rows.flatMap((row, index) => row.candidates.length === 1 ? [[index, row.candidates[0]] as const] : []));
+      dialog.returnValue = '';
+      dialog.showModal();
+    });
+  }
+  closeImport(dialog: HTMLDialogElement) {
+    const rows = this.artImport;
+    this.artImport = null;
+    const library = this.settings.left;
+    if (!rows || !library || dialog.returnValue !== 'import') return;
+    const choices = [...this.artImportChoices].filter(([, path]) => !!path).map(([index, path]) => ({
+      item: rows[index].item, kind: rows[index].kind, path,
+    }));
+    return this.perform('Importing artwork?', async () => {
+      const report = await invoke<{ imported: number; issues: string[] }>('import_artwork', { library, choices });
+      this.notice = 'Imported ' + report.imported + ' images.';
+      if (report.imported) this.comparison = null;
+      if (report.issues.length) this.error = report.issues.join(' ');
+      await this.loadArt();
+    });
+  }
+  get scrapeFailed() { return this.scrapeResults.filter(result => result.status === 'failed'); }
+  get scrapeReviewCount() { return this.scrapeResults.filter(result => result.status === 'review').length; }
+  get visibleScrapeResults() {
+    return this.scrapeShowAllResults ? this.scrapeResults : this.scrapeResults.filter(result =>
+      result.status !== 'downloaded' && result.status !== 'skipped');
+  }
+
+
+  saveScraperSettings(event: Event) {
+    event.preventDefault();
+    return this.perform('Saving artwork preferences…', async () => {
+      const previousMedia = this.scraperPreferences.media;
+      this.settings = await invoke<Settings>('update_scraper_settings', { scraper: { ...this.scraperDraft } });
+      this.scraperDraft = { ...this.scraperPreferences };
+      if (previousMedia !== this.scraperPreferences.media) this.scrapeMediaOverride = null;
+      this.clearScrapeResults();
+      this.notice = 'Artwork preferences saved.';
+    });
+  }
+
+  scrapeItems(items: ListItem[], label: string) {
+    if (items.length) this.requestScrape({ scope: 'items', items: items.map(({ system, path, pcHint }) => ({ system, path, pcHint })) }, label);
+  }
+
+  requestScrape(target: ScrapeTarget, label: string, options?: ScrapeOptions) {
+    if (this.busy || !this.hasScrapeCatalogue) return;
+    const run = { target, label, options: options ?? { media: this.scrapeMedia, replace: this.scrapeReplace }, followUp: !!options };
+    if (run.options.replace) {
+      this.pendingScrape = run;
+      this.scrapeReplace = false;
+      const dialog = document.getElementById('scrape-replace') as HTMLDialogElement;
+      dialog.returnValue = '';
+      dialog.showModal();
+    } else {
+      void this.runScrape(run);
+    }
+  }
+
+  approveScrapeReplace(event: Event) {
+    const run = this.pendingScrape;
+    this.pendingScrape = null;
+    if (run && (event.target as HTMLDialogElement).returnValue === 'replace') return this.runScrape(run);
+    return undefined;
+  }
+
+  retryScrapeFailures() {
+    const items = this.scrapeFailed.map(result => result.item);
+    if (items.length && this.scrapeRunOptions) {
+      this.requestScrape({ scope: 'items', items }, `${items.length} failed ROM${items.length === 1 ? '' : 's'}`, this.scrapeRunOptions);
+    }
+  }
+
+  chooseScrapeCandidate(candidate: ScrapeCandidate, item: ScrapeItem) {
+    if (this.scrapeRunOptions) {
+      this.requestScrape({ scope: 'manual', choiceId: candidate.id }, item.pcHint ?? item.path, this.scrapeRunOptions);
+    }
+  }
+
+  private clearScrapeResults() {
+    this.scrapeReport = null;
+    this.scrapeResults = [];
+    this.scrapeRunOptions = null;
+    this.scrapeDetailsOpen = false;
+    this.scrapeShowAllResults = false;
+  }
+
+  private runScrape(run: ScrapeRun) {
+    const library = this.settings.left;
+    if (!library || !this.hasScrapeCatalogue) return;
+    return this.perform('Scraping artwork…', async () => {
+      if (!run.followUp) this.clearScrapeResults();
+      this.scrapeRunOptions = run.options;
+      const jobId = crypto.randomUUID();
+      const progress = new Channel<ScrapeProgress>();
+      this.activeScrapeId = jobId;
+      progress.onmessage = update => {
+        if (update.jobId !== this.activeScrapeId) return;
+        this.scrapeProgress = update;
+        this.change.markForCheck();
+      };
+      let report: ScrapeReport;
+      try {
+        report = await invoke<ScrapeReport>('scrape_artwork', {
+          request: { jobId, library, ...run.target, ...run.options }, progress,
+        });
+      } finally {
+        progress.onmessage = () => {};
+        this.activeScrapeId = null;
+        this.scrapeProgress = null;
+        this.scrapeCancelPending = false;
+      }
+      const results = new Map(this.scrapeResults.map(result => [this.key(result.item), result]));
+      for (const result of report.results) results.set(this.key(result.item), result);
+      this.scrapeResults = [...results.values()];
+      this.scrapeReport = report;
+      if (report.downloaded) {
+        this.comparison = null;
+        this.busy = 'Refreshing library artwork…';
+        this.change.markForCheck();
+        try {
+          await this.loadArt();
+        } catch (error) {
+          throw `Artwork was downloaded, but the library view could not refresh. ${String(error)}`;
+        }
+      }
+    });
+  }
+
+  async cancelScrape() {
+    const jobId = this.activeScrapeId;
+    if (!jobId || this.scrapeCancelPending) return;
+    this.scrapeCancelPending = true;
+    this.error = '';
+    try {
+      const accepted = await invoke<boolean | void>('cancel_scrape_artwork', { jobId });
+      if (accepted === false && this.activeScrapeId === jobId) {
+        this.error = 'Cancel is unavailable for this job right now.';
+        this.scrapeCancelPending = false;
+      }
+    } catch (error) {
+      if (this.activeScrapeId === jobId) {
+        this.error = String(error);
+        this.scrapeCancelPending = false;
+      }
+    } finally {
+      this.change.markForCheck();
+    }
+  }
+
+  filename(path: string) { return path.slice(path.lastIndexOf('/') + 1); }
+
+  selectListSystem(system: string) {
+    this.activeSystem = system;
+    this.listQuery = '';
+  }
+
+  get hasUnsavedEdits() {
+    return (!this.listId && !!this.folderSource) || this.name !== this.savedName || this.listArtwork !== this.savedListArtwork ||
+      this.draft.size !== this.savedKeys.size || [...this.draft.keys()].some(key => !this.savedKeys.has(key));
+  }
+
+  private recordSavedDraft() {
+    this.savedName = this.name;
+    this.savedListArtwork = this.listArtwork;
+    this.savedKeys = new Set(this.draft.keys());
+  }
+
+  private confirmDiscard(action: () => void) {
+    if (this.page !== 'lists' || !this.hasUnsavedEdits) {
+      action();
+      return;
+    }
+    this.discardAction = action;
+    const dialog = document.getElementById('discard-dialog') as HTMLDialogElement;
+    dialog.returnValue = '';
+    dialog.showModal();
+  }
+
+  onDiscardDialogClose(event: Event) {
+    const action = this.discardAction;
+    this.discardAction = null;
+    if ((event.target as HTMLDialogElement).returnValue === 'discard') action?.();
+  }
+
+  showCompare() {
+    if (this.page === 'compare' || this.busy) return;
+    this.confirmDiscard(() => {
+      this.page = 'compare';
+      this.error = '';
+      this.notice = '';
+      this.focusAfterRender('compare-heading');
+    });
+  }
+
+  showLists() {
+    if (this.page !== 'lists') this.openList(this.selectedId);
+  }
+
+  showArtworkLibrary() {
+    if (this.page === 'art' || this.busy) return;
+    this.confirmDiscard(() => {
+      void this.perform('Reading library artwork?', async () => {
+        this.page = 'art';
+        this.artSelection.clear();
+        await this.loadArt();
+        this.focusAfterRender('artwork-controls-title');
+      });
+    });
+  }
+
+  showBios() {
+    if (this.page === 'bios' || this.busy) return;
+    this.confirmDiscard(() => {
+      this.page = 'bios';
+      this.error = '';
+      this.notice = '';
+      this.focusAfterRender('bios-heading');
+    });
+  }
+
+  showSettings() {
+    if (this.page === 'settings' || this.busy) return;
+    this.confirmDiscard(() => {
+      this.page = 'settings';
+      this.scraperDraft = { ...this.scraperPreferences };
+      this.error = '';
+      this.notice = '';
+      this.focusAfterRender('settings-heading');
+    });
+  }
+
+  saveAppearance(menuPosition?: MenuPosition, theme?: Theme) {
+    const nextMenuPosition = menuPosition ?? this.settings.menu_position;
+    const nextTheme = theme ?? this.settings.theme;
+    if (nextMenuPosition === this.settings.menu_position && nextTheme === this.settings.theme) return;
+    return this.perform('Saving appearance settings…', async () => {
+      this.settings = await invoke<Settings>('update_appearance', {
+        menuPosition: nextMenuPosition,
+        theme: nextTheme,
+      });
+    });
+  }
+
+  get windowSizeInputValid() {
+    const width = Number(this.windowWidthInput);
+    const height = Number(this.windowHeightInput);
+    return Number.isInteger(width) && width >= this.minWindowWidth && width <= this.maxWindowWidth &&
+      Number.isInteger(height) && height >= this.minWindowHeight && height <= this.maxWindowHeight;
+  }
+
+  updateWindowWidthInput(value: string) {
+    this.windowWidthInput = value;
+    this.windowSizeDraftDirty = true;
+  }
+
+  updateWindowHeightInput(value: string) {
+    this.windowHeightInput = value;
+    this.windowSizeDraftDirty = true;
+  }
+
+  applyWindowSize() {
+    if (!this.windowSizeInputValid) return;
+    const width = Number(this.windowWidthInput);
+    const height = Number(this.windowHeightInput);
+    return this.perform('Applying window size…', async () => {
+      const saved = await invoke<Settings>('apply_window_size', { width, height });
+      this.mergeWindowSize(saved);
+      this.syncWindowSizeInputs();
+      this.windowSizeDraftDirty = false;
+      this.notice = 'Window size saved.';
+    });
+  }
+
+  saveCurrentWindowSize() {
+    if (this.windowResizeTimer !== null) {
+      clearTimeout(this.windowResizeTimer);
+      this.windowResizeTimer = null;
+    }
+    return this.perform('Saving current window size…', async () => {
+      const { width, height } = await this.currentWindowSize();
+      const saved = await invoke<Settings>('save_window_size', { width, height });
+      this.mergeWindowSize(saved);
+      this.syncWindowSizeInputs();
+      this.windowSizeDraftDirty = false;
+      this.notice = 'Current window size saved.';
+    });
+  }
+
+  resetWindowSize() {
+    return this.perform('Restoring default window size…', async () => {
+      const saved = await invoke<Settings>('reset_window_size');
+      this.mergeWindowSize(saved);
+      this.syncWindowSizeInputs();
+      this.windowSizeDraftDirty = false;
+      this.notice = 'Window size reset to default.';
+    });
+  }
+
+  private scheduleWindowSizeSave() {
+    if (this.windowResizeTimer !== null) clearTimeout(this.windowResizeTimer);
+    this.windowResizeTimer = setTimeout(() => {
+      this.windowResizeTimer = null;
+      void this.persistCurrentWindowSize();
+    }, 10_000);
+  }
+
+  private async persistCurrentWindowSize() {
+    try {
+      const { width, height } = await this.currentWindowSize();
+      if (width === this.settings.window_width && height === this.settings.window_height) return;
+      const saved = await invoke<Settings>('save_window_size', { width, height });
+      this.mergeWindowSize(saved);
+      if (!this.windowSizeDraftDirty) this.syncWindowSizeInputs();
+      this.change.markForCheck();
+    } catch (error) {
+      this.error = `Unable to save window size: ${String(error)}`;
+      this.change.markForCheck();
+    }
+  }
+
+  private async currentWindowSize() {
+    const window = getCurrentWindow();
+    const [physicalSize, scaleFactor] = await Promise.all([window.innerSize(), window.scaleFactor()]);
+    const width = Math.round(physicalSize.width / scaleFactor);
+    const height = Math.round(physicalSize.height / scaleFactor);
+    if (!this.windowDimensionsValid(width, height)) {
+      throw new Error('The current window size is outside the allowed range.');
+    }
+    return { width, height };
+  }
+
+  private windowDimensionsValid(width: number, height: number) {
+    return Number.isInteger(width) && width >= this.minWindowWidth && width <= this.maxWindowWidth &&
+      Number.isInteger(height) && height >= this.minWindowHeight && height <= this.maxWindowHeight;
+  }
+
+  private mergeWindowSize(settings: Settings) {
+    this.settings = {
+      ...this.settings,
+      window_width: settings.window_width,
+      window_height: settings.window_height,
+    };
+  }
+
+  private syncWindowSizeInputs() {
+    this.windowWidthInput = String(this.settings.window_width);
+    this.windowHeightInput = String(this.settings.window_height);
+  }
+
+  systemsSidebarMax(workspace: HTMLElement) {
+    const available = workspace.clientWidth - this.listEditorMinWidth - this.sidebarResizeHandleWidth;
+    return Math.max(this.systemsSidebarMinWidth, Math.min(this.systemsSidebarMaxWidth, available));
+  }
+
+  systemsSidebarWidth(workspace: HTMLElement) {
+    const preferred = this.sidebarDragWidth ?? this.settings.systems_sidebar_width;
+    return Math.round(Math.max(
+      this.systemsSidebarMinWidth,
+      Math.min(this.systemsSidebarMax(workspace), preferred)
+    ));
+  }
+
+  startSystemsSidebarResize(event: PointerEvent, workspace: HTMLElement) {
+    if (this.busy || event.button !== 0) return;
+    event.preventDefault();
+    this.sidebarResizePointer = event.pointerId;
+    this.sidebarResizeStartX = event.clientX;
+    this.sidebarDragWidth = this.systemsSidebarWidth(workspace);
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  }
+
+  moveSystemsSidebarResize(event: PointerEvent, workspace: HTMLElement) {
+    if (event.pointerId !== this.sidebarResizePointer) return;
+    const bounds = workspace.getBoundingClientRect();
+    const requestedWidth = event.clientX - bounds.left - workspace.clientLeft;
+    this.sidebarDragWidth = Math.round(Math.max(
+      this.systemsSidebarMinWidth,
+      Math.min(this.systemsSidebarMax(workspace), requestedWidth)
+    ));
+  }
+
+  finishSystemsSidebarResize(event: PointerEvent, workspace: HTMLElement) {
+    if (event.pointerId !== this.sidebarResizePointer) return;
+    this.sidebarResizePointer = null;
+    const moved = this.sidebarResizeStartX !== null && event.clientX !== this.sidebarResizeStartX;
+    this.sidebarResizeStartX = null;
+    if (moved && this.sidebarDragWidth !== null) {
+      this.saveSystemsSidebarWidth(this.sidebarDragWidth, workspace);
+    } else {
+      this.sidebarDragWidth = null;
+    }
+  }
+
+  cancelSystemsSidebarResize(event: PointerEvent) {
+    if (event.pointerId !== this.sidebarResizePointer) return;
+    this.sidebarResizePointer = null;
+    this.sidebarResizeStartX = null;
+    this.sidebarDragWidth = null;
+  }
+
+  resizeSystemsSidebarByKeyboard(event: KeyboardEvent, workspace: HTMLElement) {
+    if (this.busy) return;
+    let width: number;
+    const currentWidth = this.systemsSidebarWidth(workspace);
+    switch (event.key) {
+      case 'ArrowLeft':
+        width = currentWidth - 16;
+        break;
+      case 'ArrowRight':
+        width = currentWidth + 16;
+        break;
+      case 'Home':
+        width = this.systemsSidebarMinWidth;
+        break;
+      case 'End':
+        width = this.systemsSidebarMax(workspace);
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    this.saveSystemsSidebarWidth(width, workspace);
+  }
+
+  private saveSystemsSidebarWidth(width: number, workspace: HTMLElement) {
+    const nextWidth = Math.round(Math.max(
+      this.systemsSidebarMinWidth,
+      Math.min(this.systemsSidebarMax(workspace), width)
+    ));
+    this.sidebarDragWidth = nextWidth;
+    if (nextWidth === this.systemsSidebarWidth(workspace) &&
+      nextWidth === this.settings.systems_sidebar_width) {
+      this.sidebarDragWidth = null;
+      return;
+    }
+    void this.perform('Saving Systems panel width…', async () => {
+      this.settings = await invoke<Settings>('update_systems_sidebar_width', { width: nextWidth });
+    }).then(() => {
+      this.sidebarDragWidth = null;
+    });
+  }
+
+  scanBios(chooseFolder = false) {
+    return this.perform(chooseFolder ? 'Choosing the BIOS folder…' : 'Scanning the local BIOS folder…', async () => {
+      const folder = chooseFolder ? await open({ directory: true, multiple: false, title: 'Choose the local BIOS folder' }) : null;
+      if (chooseFolder && typeof folder !== 'string') return;
+      this.busy = 'Scanning the local BIOS folder…';
+      this.change.markForCheck();
+      const bios_scan = await invoke<BiosScan>('scan_bios', { folder });
+      this.settings = { ...this.settings, bios_folder: folder ?? this.settings.bios_folder, bios_scan };
+      this.invalidateBios();
+    });
+  }
+
+  toggleBios(enabled: boolean) {
+    this.includeBios = enabled;
+    this.invalidateBios();
+  }
+
+  selectFirmware(firmware: Firmware | '') {
+    this.firmware = firmware;
+    this.genericBiosFolder = null;
+    this.comparison = null;
+    this.invalidateBios();
+  }
+
+  pickGenericBiosFolder() {
+    return this.perform('Choosing the SD card BIOS folder…', async () => {
+      const folder = await open({ directory: true, multiple: false, title: 'Choose the SD card BIOS folder', defaultPath: this.selectedDrive?.root });
+      if (typeof folder === 'string') {
+        this.genericBiosFolder = folder;
+        this.invalidateBios();
+      }
+    });
+  }
+
+  private invalidateBios() {
+    this.biosPreview = null;
+    this.biosPreviewError = '';
+    if (this.includeBios || this.page === 'compare') this.comparison = null;
+  }
+
+  closeMenu(menu: HTMLDetailsElement) {
+    menu.open = false;
+    menu.querySelector('summary')?.focus();
+  }
+
+  changeList(picker: HTMLSelectElement) {
+    const id = picker.value;
+    picker.value = this.listId ?? '';
+    this.openList(id);
+  }
+
+  useInCompare() {
+    if (!this.listId || this.hasUnsavedEdits || this.busy) return;
+    if (this.selectedId !== this.listId) this.select(this.listId);
+    this.showCompare();
+  }
+
+  private focusAfterRender(id: string) {
+    afterNextRender(() => document.getElementById(id)?.focus(), { injector: this.injector });
+  }
+
+  label(system: string) {
+    if (system === 'unidentified') return 'Unidentified';
+    if (system === 'pcecd') return 'PC Engine CD / TurboGrafx-CD';
+    if (system === 'ps2') return 'PlayStation 2';
+    return this.systems.find(([id]) => id === system)?.[1] ?? system;
+  }
+  key(item: ListItem) { return (item.pcHint ?? item.system + '/' + item.path).toLowerCase(); }
+
+  private legacy(path: string): ListItem {
+    const separator = path.indexOf('/');
+    const name = path.slice(0, separator).toLowerCase();
+    const system = this.systems.find(([id, , aliases]) => id === name || aliases.includes(name))?.[0] ?? name;
+    return { system, path: path.slice(separator + 1), pcHint: path };
+  }
+
+  pickLibrary() {
+    return this.perform('Choosing folder…', async () => {
+      const folder = await open({ directory: true, multiple: false, title: 'Choose the Local ROM Library' });
+      if (typeof folder !== 'string') return;
+      const previous = this.settings.left;
+      await invoke('set_library', { folder });
+      this.settings = await invoke<Settings>('dashboard');
+      if (this.settings.left !== previous) {
+        this.clearScrapeResults();
+        this.artSelection.clear();
+        if (this.page === 'art') await this.loadArt();
+      }
+      this.comparison = null;
+      this.copyReport = null;
+    });
+  }
+
+  refreshDrives() {
+    return this.perform('Refreshing mounted drives…', async () => {
+      this.drives = await invoke<Drive[]>('list_drives');
+      const previous = this.selectedDrive;
+      const mounted = this.drives.find(drive => drive.root === previous?.root && drive.identity === previous?.identity);
+      const fallback = this.sdFallback;
+      this.resetSdFolder(mounted ?? null);
+      if (mounted) {
+        await this.resolveSdFolder(mounted);
+        if (this.needsSdFolder && fallback) await this.resolveSdFolder(mounted, fallback);
+      }
+    });
+  }
+
+  driveDisplay(drive: Drive) {
+    const letter = drive.root.replace(/[\\/]$/, '');
+    const card = drive.metadata.record;
+    if (!card) return drive.label ? `${drive.label} · ${letter}` : letter;
+    return `${card.cardName}${card.deviceName ? ` — ${card.deviceName}` : ''} (${letter})`;
+  }
+
+  get cardDeviceOptions() {
+    const options = Object.entries(this.settings.devices).map(([id, profile]) => ({ id, ...profile }));
+    const card = this.cardDraft;
+    if (card?.deviceId && !options.some(option => option.id === card.deviceId)) {
+      options.push({ id: card.deviceId, name: card.deviceName || 'Imported device', variant: card.deviceVariant });
+    }
+    return options.sort((left, right) => `${left.name} ${left.variant}`.localeCompare(`${right.name} ${right.variant}`));
+  }
+
+  chooseCardDevice(choice: string) {
+    const card = this.cardDraft;
+    if (!card) return;
+    this.cardDeviceChoice = choice;
+    if (choice === '__new__' || !choice) {
+      card.deviceId = '';
+      card.deviceName = '';
+      card.deviceVariant = '';
+      return;
+    }
+    const profile = this.settings.devices[choice]
+      ?? (card.deviceId === choice ? { name: card.deviceName, variant: card.deviceVariant } : null);
+    if (!profile) return;
+    card.deviceId = choice;
+    card.deviceName = profile.name;
+    card.deviceVariant = profile.variant;
+  }
+
+  openCardDetails(dialog: HTMLDialogElement) {
+    return this.perform('Reading card details…', async () => {
+      const drive = this.selectedDrive;
+      if (!drive) return;
+      const file = await invoke<CardFile>('inspect_card', { root: drive.root, identity: drive.identity });
+      this.cardRevision = file.revision;
+      this.cardDialogError = file.error ?? '';
+      if (file.status === 'valid' && file.record) {
+        this.cardDraft = { ...file.record };
+        this.cardDeviceChoice = file.record.deviceId;
+      } else if (file.status === 'missing') {
+        const relative = this.sdFolder?.toLowerCase().startsWith(drive.root.toLowerCase())
+          ? this.sdFolder.slice(drive.root.length).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '') : '';
+        this.cardDraft = {
+          format: 'roms-curator-card', schemaVersion: 1, cardId: '',
+          cardName: drive.label.trim(), deviceId: '', deviceName: '', deviceVariant: '',
+          slot: 'unknown', role: 'unknown', firmware: '', romRoot: relative, notes: '',
+        };
+        this.cardDeviceChoice = '';
+      } else {
+        this.cardDraft = null;
+        this.cardDeviceChoice = '';
+      }
+      dialog.showModal();
+    });
+  }
+
+  saveCardDetails(dialog: HTMLDialogElement) {
+    return this.perform('Saving card details…', async () => {
+      const drive = this.selectedDrive;
+      if (!drive || !this.cardDraft) return;
+      const result = await invoke<CardSaveResult>('save_card_metadata', {
+        root: drive.root, identity: drive.identity, record: this.cardDraft,
+        expectedRevision: this.cardRevision,
+      });
+      await this.finishCardSave(dialog, drive.root, drive.identity, result, 'Card details saved and verified.');
+    });
+  }
+
+  private async finishCardSave(
+    dialog: HTMLDialogElement | undefined,
+    root: string,
+    identity: string,
+    result: CardSaveResult,
+    successMessage: string,
+  ) {
+    dialog?.close();
+    const warnings = result.warning ? [result.warning] : [];
+    try {
+      this.settings = await invoke<Settings>('dashboard');
+      await this.reloadSelectedDrive(root, identity);
+    } catch (error) {
+      warnings.push(`The card details were saved and verified, but the card view could not be refreshed: ${String(error)} Use Refresh to reload it.`);
+    }
+    this.notice = warnings.length ? `${successMessage} Warning: ${warnings.join(' ')}` : successMessage;
+  }
+
+  acceptCardIdentity() {
+    return this.perform('Confirming card identity…', async () => {
+      const drive = this.selectedDrive;
+      if (!drive) return;
+      await invoke('accept_card_identity', { root: drive.root, identity: drive.identity });
+      await this.reloadSelectedDrive(drive.root, drive.identity);
+      this.notice = 'This Windows volume identity is now associated with the card.';
+    });
+  }
+
+  assignNewCardId(dialog?: HTMLDialogElement) {
+    return this.perform('Assigning a new card ID…', async () => {
+      const drive = this.selectedDrive;
+      if (!drive) return;
+      const result = await invoke<CardSaveResult>('assign_new_card_id', { root: drive.root, identity: drive.identity });
+      await this.finishCardSave(dialog, drive.root, drive.identity, result, 'A new unique card ID was saved and verified.');
+    });
+  }
+
+  private async reloadSelectedDrive(root: string, identity: string) {
+    this.drives = await invoke<Drive[]>('list_drives');
+    const drive = this.drives.find(item => item.root === root && item.identity === identity) ?? null;
+    this.selectedDrive = drive;
+    if (drive) await this.resolveSdFolder(drive, this.sdFallback);
+  }
+
+  ejectSdCard(dialog: HTMLDialogElement, allowReader = false) {
+    return this.perform('Ejecting SD card…', async () => {
+      const drive = this.selectedDrive;
+      if (!drive) return;
+      const result = await invoke<'ejected' | 'confirmReader'>('eject_sd_card', {
+        root: drive.root, identity: drive.identity, allowReader,
+      });
+      if (result === 'confirmReader') {
+        if (allowReader) throw new Error('The card reader changed. Refresh drives and try again.');
+        dialog.returnValue = '';
+        dialog.showModal();
+        return;
+      }
+      if (result !== 'ejected') throw new Error('Windows did not confirm that the SD card was ejected.');
+      this.drives = this.drives.filter(item => item.root !== drive.root);
+      this.resetSdFolder(null);
+      const letter = drive.root.replace(/[\\/]$/, '');
+      this.notice = `${drive.label ? drive.label + ' (' + letter + ')' : letter} is safe to remove.`;
+      if (allowReader) {
+        const mounted = await invoke<Drive[]>('list_drives').catch(() => this.drives);
+        this.drives = mounted.filter(item => item.root !== drive.root);
+      }
+    });
+  }
+
+  onEjectDialogClose(dialog: HTMLDialogElement) {
+    if (dialog.returnValue === 'eject') void this.ejectSdCard(dialog, true);
+  }
+
+  chooseDrive(root: string) {
+    return this.perform('Checking for a Roms folder…', async () => {
+      const drive = this.drives.find(item => item.root === root) ?? null;
+      this.resetSdFolder(drive);
+      if (drive) await this.resolveSdFolder(drive);
+    });
+  }
+
+  private resetSdFolder(drive: Drive | null) {
+    const changed = drive?.identity !== this.selectedDrive?.identity || drive?.root !== this.selectedDrive?.root;
+    if (changed) {
+      this.firmware = '';
+      this.genericBiosFolder = null;
+    }
+    this.selectedDrive = drive;
+    if (changed && drive?.metadata.record?.firmware) {
+      const saved = drive.metadata.record.firmware.toLowerCase();
+      this.firmware = this.firmwareOptions.find(option =>
+        option.id === saved || option.label.toLowerCase() === saved ||
+        (option.id === 'adam' && saved === 'adam image'))?.id ?? '';
+    }
+    this.sdFolder = null;
+    this.needsSdFolder = false;
+    this.sdFallback = null;
+    this.folderLayout = [];
+    this.folderChoices.clear();
+    this.comparison = null;
+    this.copyReport = null;
+    this.cardDraft = null;
+    this.cardRevision = null;
+    this.cardDialogError = '';
+  }
+
+  private async resolveSdFolder(drive: Drive, fallback: string | null = null) {
+    this.sdFolder = await invoke<string | null>('resolve_sd_folder', { root: drive.root, identity: drive.identity, fallback });
+    this.needsSdFolder = !this.sdFolder || this.sdFolder === fallback;
+    this.sdFallback = fallback;
+    if (this.sdFolder) await this.scanFolderLayout();
+  }
+
+  private async scanFolderLayout() {
+    const drive = this.selectedDrive;
+    if (!drive || !this.sdFolder) { this.folderLayout = []; return; }
+    this.folderLayout = await invoke<FolderClassification[]>('scan_folder_layout', {
+      root: drive.root, identity: drive.identity, fallback: this.sdFallback, sdFolder: this.sdFolder,
+    });
+    this.folderChoices.clear();
+  }
+
+  setFolderChoice(folder: string, system: string) {
+    if (system) this.folderChoices.set(folder, system);
+    else this.folderChoices.delete(folder);
+  }
+
+  saveFolderMappings() {
+    return this.perform('Saving folder mappings…', async () => {
+      for (const folder of this.unresolvedFolders) {
+        const choice = this.folderChoices.get(folder.name);
+        if (!choice) throw new Error(`Choose a system or Not a ROM folder for ${folder.name}.`);
+        await invoke('save_folder_mapping', { folder: folder.name, system: choice === '__non_rom__' ? null : choice });
+      }
+      await this.scanFolderLayout();
+      this.comparison = null;
+      this.copyReport = null;
+    });
+  }
+
+  pickSdFolder() {
+    return this.perform('Choosing the SD card ROM folder…', async () => {
+      const drive = this.selectedDrive;
+      if (!drive || !this.needsSdFolder) return;
+      const folder = await open({ directory: true, multiple: false, defaultPath: drive.root, title: 'Choose the ROM folder on the SD card' });
+      if (typeof folder !== 'string') return;
+      await this.resolveSdFolder(drive, folder);
+      this.comparison = null;
+      this.copyReport = null;
+    });
+  }
+
+  select(id: string) { this.selectedId = id; this.comparison = null; this.copyReport = null; }
+
+  private comparisonRequest() {
+    const drive = this.selectedDrive;
+    if (!drive || !this.sdFolder) throw new Error('Choose an SD card ROM folder.');
+    return { profileId: this.selectedId, root: drive.root, identity: drive.identity, fallback: this.sdFallback, sdFolder: this.sdFolder, artworkFirmware: this.firmware || null };
+  }
+
+  private async runComparison(request: ReturnType<RomCurator['comparisonRequest']>) {
+    this.expandedReview.clear();
+    this.biosPreview = null;
+    this.biosPreviewError = '';
+    this.compareProgress = { phase: 'scan-library' };
+    const progress = new Channel<ComparisonProgress>();
+    progress.onmessage = update => {
+      this.compareProgress = update;
+      this.change.markForCheck();
+    };
+    try {
+      this.comparison = await invoke<Comparison>('compare_folders', { ...request, progress });
+    } finally {
+      progress.onmessage = () => {};
+      this.compareProgress = null;
+    }
+    if (this.includeBios && !this.biosSetupIssue) {
+      this.biosChecking = true;
+      this.change.markForCheck();
+      try {
+        this.biosPreview = await invoke<BiosPreview>('preview_bios', { request: { ...request, selections: [], bios: this.biosOptions } });
+      } catch (error) {
+        this.biosPreviewError = String(error);
+      } finally {
+        this.biosChecking = false;
+      }
+    }
+  }
+
+  private get biosOptions() {
+    return this.includeBios && !this.biosSetupIssue
+      ? { firmware: this.firmware, genericFolder: this.genericBiosFolder }
+      : null;
+  }
+
+  reviewBiosUpload(dialog: HTMLDialogElement) {
+    if (this.busy || !this.comparison || !this.biosPreview || !this.biosReady) return;
+    this.biosReview = this.biosPreview;
+    dialog.returnValue = 'cancel';
+    dialog.showModal();
+  }
+
+  closeBiosReview(dialog: HTMLDialogElement) {
+    const plan = this.biosReview;
+    this.biosReview = null;
+    const bios = this.biosOptions;
+    if (dialog.returnValue !== 'upload' || !this.comparison || !plan || plan !== this.biosPreview || !bios) return;
+    return this.perform('Checking BIOS files for upload…', async () => {
+      await this.runTransfer(this.comparisonRequest(), { selections: [], destinations: {}, existingDestinations: [], bios, biosPlanId: plan.id });
+    }, true);
+  }
+
+  createSuggestedDestination(plan: CopyFolderPlan) {
+    if (!plan.proposed || !this.folderReview) return;
+    this.folderReview.destinations.set(plan.key, plan.proposed);
+    this.folderReview.existingDestinations.delete(plan.key);
+    this.folderReviewErrors.delete(plan.key);
+  }
+  browseDestination(plan: CopyFolderPlan) {
+    return this.perform('Choosing a destination folder…', async () => {
+      if (!this.folderReview) return;
+      const root = plan.direction === 'to-card' ? this.sdFolder : this.settings.left;
+      if (!root) throw new Error('The destination folder is unavailable. Refresh and compare again.');
+      const selected = await open({ directory: true, multiple: false, defaultPath: root, title: `Choose an existing ${plan.label} folder` });
+      if (typeof selected !== 'string') return;
+      this.folderReview.destinations.delete(plan.key);
+      this.folderReview.existingDestinations.delete(plan.key);
+      const rootPath = root.replace(/[\\/]+$/, '');
+      const selectedPath = selected.replace(/[\\/]+$/, '');
+      const relative = selectedPath.slice(rootPath.length).replace(/^[\\/]+/, '');
+      const isChild = selectedPath.length > rootPath.length
+        && selectedPath.slice(0, rootPath.length).toLocaleLowerCase() === rootPath.toLocaleLowerCase()
+        && /^[\\/]$/.test(selectedPath[rootPath.length])
+        && /^[^\\/]+$/.test(relative);
+      if (!isChild) {
+        this.folderReviewErrors.set(plan.key, 'Choose a folder directly inside the selected ROM folder.');
+        return;
+      }
+      const folder = relative;
+      if (!plan.candidates.some(candidate => candidate.toLocaleLowerCase() === folder.toLocaleLowerCase())) {
+        this.folderReviewErrors.set(plan.key, `Choose an existing folder recognized as ${plan.label}.`);
+        return;
+      }
+      this.folderReview.destinations.set(plan.key, folder);
+      this.folderReview.existingDestinations.add(plan.key);
+      this.folderReviewErrors.delete(plan.key);
+    });
+  }
+  get folderReviewReady() { return !!this.folderReview && this.folderReview.plans.every(plan => this.folderReview!.destinations.get(plan.key)); }
+  closeFolderReview(dialog: HTMLDialogElement) {
+    const review = this.folderReview;
+    this.folderReview = null;
+    this.folderReviewErrors.clear();
+    if (review && dialog.returnValue === 'copy' && review.plans.every(plan => review.destinations.get(plan.key))) {
+      void this.copy(review.mode, review.rowIndex, Object.fromEntries(review.destinations), [...review.existingDestinations]);
+    }
+  }
+
+  compare() {
+    return this.perform('Comparing listed ROMs…', async () => {
+      this.comparison = null;
+      this.copyReport = null;
+      this.query = '';
+      this.resultFilter = 'differences';
+      this.romResultsOpen = false;
+      this.biosResultsOpen = false;
+      await this.runComparison(this.comparisonRequest());
+      this.focusAfterRender('comparison-title');
+    }, true);
+  }
+
+  copy(mode: CopyMode, rowIndex?: number, approvedDestinations?: Record<string, string>, existingDestinations: string[] = []) {
+    return this.perform('Checking folders for copying…', async () => {
+      const request = this.comparisonRequest();
+      const selections = copySelections(this.comparison?.rows ?? [], mode, rowIndex);
+      if (!selections.length) return;
+      if (!approvedDestinations) {
+        const plans = await invoke<CopyFolderPlan[]>('preview_copy_folders', {
+          request: { ...request, selections, bios: null, biosPlanId: null, destinations: {} },
+        });
+        if (plans.length) {
+          const destinations = new Map<string, string>();
+          this.folderReviewErrors.clear();
+          this.folderReview = { mode, rowIndex, plans, destinations, existingDestinations: new Set() };
+          const dialog = document.getElementById('folder-review') as HTMLDialogElement;
+          dialog.returnValue = 'cancel';
+          dialog.showModal();
+          return;
+        }
+      }
+      const transfer = { selections, destinations: approvedDestinations ?? {}, existingDestinations, bios: null, biosPlanId: null };
+      if (mode === 'to-card') await this.prepareArtUpload(request, transfer);
+      else await this.runTransfer(request, transfer);
+    }, true);
+  }
+
+  uploadArtwork() {
+    return this.perform('Preparing artwork upload?', () => this.prepareArtUpload(this.comparisonRequest(), {
+      selections: [], destinations: {}, bios: null, biosPlanId: null, artworkOnly: true,
+    }), true);
+  }
+
+  private async prepareArtUpload(request: ReturnType<RomCurator['comparisonRequest']>, transfer: TransferOptions) {
+    const rows = await invoke<ArtUploadRow[]>('preview_art_upload', { request: { ...request, ...transfer } });
+    const artApproval = rows.flatMap(row => row.approval ? [row.approval] : []);
+    if (!rows.length && !transfer.artworkOnly) return this.runTransfer(request, transfer);
+    this.artReview = { rows, canSubmit: !transfer.artworkOnly || artApproval.length > 0,
+      submit: () => this.runTransfer(request, { ...transfer, artApproval }) };
+    const dialog = document.getElementById('art-transfer-review') as HTMLDialogElement;
+    dialog.returnValue = '';
+    dialog.showModal();
+  }
+
+  closeArtUpload(dialog: HTMLDialogElement) {
+    const review = this.artReview;
+    this.artReview = null;
+    if (review?.canSubmit && dialog.returnValue === 'copy') return this.perform('Uploading reviewed files?', review.submit, true);
+    return undefined;
+  }
+
+  private async runTransfer(request: ReturnType<RomCurator['comparisonRequest']>, transfer: TransferOptions) {
+    this.copyReport = null;
+    const jobId = ++this.nextCopyId;
+    this.activeCopyId = jobId;
+    const progress = new Channel<CopyProgress>();
+    progress.onmessage = update => {
+      this.copyProgress = update;
+      this.change.markForCheck();
+    };
+    try {
+      this.copyReport = await invoke<CopyReport>('copy_roms', { request: { ...request, ...transfer }, jobId, progress });
+    } catch (error) {
+      this.comparison = null;
+      this.focusAfterRender('comparison-title');
+      throw `Copy could not finish. ${String(error)} Check the SD card and compare again before retrying.`;
+    } finally {
+      progress.onmessage = () => {};
+      this.activeCopyId = null;
+      this.copyProgress = null;
+      this.copyCancelPending = false;
+    }
+
+    this.error = '';
+    if (this.copyReport.cancelled || this.copyReport.issues.length) {
+      this.comparison = null;
+      this.focusAfterRender('comparison-title');
+      return;
+    }
+    this.busy = 'Refreshing comparison…';
+    this.change.markForCheck();
+    try {
+      await this.runComparison(request);
+    } catch (error) {
+      this.comparison = null;
+      throw `Copy finished, but Compare could not refresh. ${String(error)} Refresh drives if needed, then compare again.`;
+    } finally {
+      this.focusAfterRender('comparison-title');
+    }
+  }
+
+  async cancelCopy() {
+    const jobId = this.activeCopyId;
+    if (jobId === null || this.copyCancelPending) return;
+    this.copyCancelPending = true;
+    this.error = '';
+    try {
+      const accepted = await invoke<boolean>('cancel_copy', { jobId });
+      if (this.activeCopyId === jobId && !accepted) {
+        this.copyCancelPending = false;
+        this.error = 'Cancel is unavailable for this copy right now. Try again if the transfer is still active.';
+      }
+    } catch (error) {
+      if (this.activeCopyId === jobId) {
+        this.copyCancelPending = false;
+        this.error = `Could not request cancellation. ${String(error)} Try Cancel again and keep the SD card connected.`;
+      }
+    } finally {
+      this.change.markForCheck();
+    }
+  }
+
+  previewRemoval(dialog: HTMLDialogElement) {
+    return this.perform('Checking the card for unlisted ROMs…', async () => {
+      this.removalPreview = await invoke<RemovalPreview>('preview_removal', { request: this.comparisonRequest() });
+      dialog.returnValue = '';
+      dialog.showModal();
+    }, true);
+  }
+
+  onRemovalDialogClose(event: Event) {
+    const approved = this.removalPreview;
+    this.removalPreview = null;
+    if ((event.target as HTMLDialogElement).returnValue !== 'remove' || !approved?.files.length) return;
+    return this.perform('Removing reviewed files from the SD card…', async () => {
+      const request = this.comparisonRequest();
+      this.comparison = null;
+      this.copyReport = null;
+      try {
+        const result = await invoke<RemovalReport>('remove_unlisted', { request, approved });
+        this.notice = `${result.removed} ${result.removed === 1 ? 'file' : 'files'} removed from the SD card.`;
+        if (result.issues.length) throw `Removal stopped. ${result.issues.join(' ')} Compare again before retrying.`;
+        this.busy = 'Refreshing comparison…';
+        await this.runComparison(request);
+      } finally {
+        this.focusAfterRender('comparison-title');
+      }
+    }, true);
+  }
+
+  formatBytes(bytes: number) {
+    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+    let unit = 0;
+    while (bytes >= 1024 && unit < units.length - 1) { bytes /= 1024; unit++; }
+    return `${bytes.toLocaleString(undefined, { maximumFractionDigits: unit ? 1 : 0 })} ${units[unit]}`;
+  }
+
+  openList(id?: string, focus = 'name') {
+    this.confirmDiscard(() => {
+      void this.perform('Reading the local library…', () => this.loadList(id, focus));
+    });
+  }
+
+  private async loadList(id?: string, focus = 'name') {
+    const list = this.settings.profiles.find(item => item.id === id);
+    this.page = 'lists';
+    this.listId = list?.id ?? null;
+    this.name = list?.name ?? '';
+    this.listArtwork = list?.artworkType ?? 'boxArt';
+    this.folderSource = null;
+    this.previewSystem = null;
+    this.preview = null;
+    this.listQuery = '';
+    this.catalogue = [];
+    this.catalogueSource = null;
+    const items = list?.items ?? (list?.entries ?? []).map(path => this.legacy(path));
+    this.draft = new Map(items.map(item => [this.key(item), item]));
+    this.activeSystem = this.listGroups[0]?.id ?? '';
+    this.recordSavedDraft();
+    try {
+      const folder = this.settings.left;
+      if (folder) {
+        this.catalogue = await invoke<ListItem[]>('catalogue', { folder });
+        this.catalogueSource = folder;
+      }
+    } finally {
+      this.focusAfterRender(this.hasScrapeCatalogue ? focus : 'name');
+    }
+  }
+
+  get savedListName() {
+    return this.settings.profiles.find(item => item.id === this.listId)?.name;
+  }
+
+  confirmDelete(dialog: HTMLDialogElement) {
+    if (this.busy || !this.listId) return;
+    dialog.returnValue = '';
+    dialog.showModal();
+  }
+
+  onDeleteDialogClose(event: Event) {
+    const id = this.listId;
+    if (!id || (event.target as HTMLDialogElement).returnValue !== 'delete') return;
+    return this.perform('Moving list to deleted_lists…', async () => {
+      await invoke('delete_profile', { id });
+      const profiles = this.settings.profiles.filter(list => list.id !== id);
+      this.settings = { ...this.settings, profiles };
+      if (this.selectedId === id) this.select(profiles[0]?.id ?? '');
+      this.notice = 'List moved to deleted_lists.';
+      await this.loadList(this.selectedId);
+    });
+  }
+
+  fromFolder(source?: string) {
+    this.confirmDiscard(() => {
+      void this.perform('Reading ROM folder…', async () => {
+        const folder = source ?? await open({ directory: true, multiple: false, title: 'Choose a ROM folder' });
+        if (typeof folder !== 'string') return;
+        const preview = await invoke<FolderPreview>('folder_preview', { folder, system: null });
+        this.page = 'lists';
+        this.listId = null;
+        this.listArtwork = 'boxArt';
+        this.name = folder.split(/[\\/]/).filter(Boolean).pop() ?? 'ROM list';
+        this.folderSource = folder;
+        this.catalogueSource = folder;
+        this.previewSystem = null;
+        this.listQuery = '';
+        this.applyPreview(preview);
+        this.focusAfterRender(preview.needsSystem ? 'system' : 'name');
+      });
+    });
+  }
+
+  chooseFolderSystem(system: string) {
+    if (system && this.folderSource) return this.perform('Reading ROM folder…', async () => {
+      const preview = await invoke<FolderPreview>('folder_preview', { folder: this.folderSource, system });
+      this.previewSystem = system;
+      this.applyPreview(preview);
+      this.focusAfterRender('name');
+    });
+    return undefined;
+  }
+
+  private applyPreview(preview: FolderPreview) {
+    this.preview = preview;
+    this.catalogue = preview.items;
+    this.draft = new Map(preview.items.map(item => [this.key(item), item]));
+    this.activeSystem = this.listGroups[0]?.id ?? '';
+    this.recordSavedDraft();
+  }
+
+  toggle(item: ListItem, checked: boolean) {
+    const key = this.key(item);
+    if (checked) this.draft.set(key, item);
+    else this.draft.delete(key);
+    this.notice = '';
+  }
+
+  setSystemSelection(items: ListItem[], checked: boolean) {
+    for (const item of items) this.toggle(item, checked);
+  }
+
+  save() {
+    if (!this.name.trim() || this.preview?.needsSystem) return;
+    return this.perform('Saving list…', async () => {
+      const name = this.name.trim();
+      const items = [...this.draft.values()].map(({ system, path, pcHint }) => ({ system, path, pcHint }));
+      const id = await invoke<string>('save_profile', { id: this.listId, name, items, artworkType: this.listArtwork });
+      const profile = { id, name, items, artworkType: this.listArtwork };
+      const profiles = this.settings.profiles;
+      this.settings = { ...this.settings, profiles: profiles.some(list => list.id === id)
+        ? profiles.map(list => list.id === id ? profile : list) : [...profiles, profile] };
+      this.listId = id;
+      this.name = name;
+      this.recordSavedDraft();
+      if (this.selectedId === id) this.select(id);
+      this.notice = 'List saved.';
+      this.focusAfterRender('use-in-compare');
+    });
+  }
+}
+
+bootstrapApplication(RomCurator).catch(error => {
+  const root = document.querySelector('rom-curator');
+  if (root) root.textContent = String(error);
+});

@@ -1,0 +1,33 @@
+<details class="scraper-account">
+  <summary>ScreenScraper credentials</summary>
+  <p class="muted">Use app credentials approved for ROMnomicon. A personal login is optional. Windows stores saved credentials in Credential Manager.</p>
+  @if (account; as saved) {
+    <p>{{saved.configured ? (saved.username ? 'Personal login saved for ' + saved.username : 'Guest access configured') : 'App credentials required'}}</p>
+  }
+  <form (submit)="save($event, developerId, developerPassword, username, password)">
+    @if (account?.configured) { <small>Enter both fields for each set of credentials you want to update.</small> }
+    <div class="scraper-fields">
+      <label class="field" for="ss-developer-id">Developer ID
+        <input #developerId id="ss-developer-id" autocomplete="off" spellcheck="false" [disabled]="busy" [required]="!account?.configured">
+      </label>
+      <label class="field" for="ss-developer-password">Developer password
+        <input #developerPassword id="ss-developer-password" type="password" autocomplete="new-password" [disabled]="busy" [required]="!account?.configured">
+      </label>
+      <label class="field" for="ss-username">Personal username
+        <input #username id="ss-username" autocomplete="username" spellcheck="false" [disabled]="busy" [placeholder]="account?.username || ''">
+      </label>
+      <label class="field" for="ss-password">Personal password
+        <input #password id="ss-password" type="password" autocomplete="current-password" [disabled]="busy">
+      </label>
+    </div>
+    <div class="actions">
+      <button class="primary" type="submit" [disabled]="busy">Save credentials</button>
+      <button type="button" (click)="test()" [disabled]="busy || !account?.configured">Test connection</button>
+      @if (account?.username) { <button type="button" (click)="disconnect()" [disabled]="busy">Disconnect account</button> }
+      @if (account?.configured) { <button type="button" (click)="disconnect(true)" [disabled]="busy">Forget app credentials</button> }
+    </div>
+  </form>
+  @if (busy) { <p role="status">Working with ScreenScraper credentials…</p> }
+  @if (message) { <p role="status">{{message}}</p> }
+  @if (error) { <p class="error" role="alert">{{error}}</p> }
+</details>

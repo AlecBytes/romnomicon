@@ -1,0 +1,1062 @@
+<div class="app-shell" [class.menu-left]="settings.menu_position === 'left'" [class.menu-right]="settings.menu_position === 'right'" [attr.data-theme]="settings.theme">
+<header class="bar"><div class="bar-inner">
+  <strong class="brand"><span class="mark" aria-hidden="true">RN</span> ROMnomicon</strong>
+  <nav aria-label="Workspace">
+    <button type="button" [attr.aria-current]="page === 'compare' ? 'page' : null" (click)="showCompare()" [disabled]="!!busy">Compare</button>
+    <button type="button" [attr.aria-current]="page === 'lists' ? 'page' : null" (click)="showLists()" [disabled]="!!busy">ROM Lists</button>
+    <button type="button" [attr.aria-current]="page === 'art' ? 'page' : null" (click)="showArtworkLibrary()" [disabled]="!!busy">Art</button>
+    <button type="button" [attr.aria-current]="page === 'bios' ? 'page' : null" (click)="showBios()" [disabled]="!!busy">BIOS</button>
+    <button type="button" [attr.aria-current]="page === 'settings' ? 'page' : null" (click)="showSettings()" [disabled]="!!busy">Settings</button>
+  </nav>
+</div></header>
+<main>
+  <ng-template #systemLogo let-system>
+    @let logo = systemArtwork(system);
+    <span class="system-logo" aria-hidden="true">
+      @if (logo && !failedArtwork.has(logo)) {
+        <img [src]="logo" alt="" width="60" height="24" (error)="failedArtwork.add(logo)">
+      }
+    </span>
+  </ng-template>
+  <ng-template #biosPlanRows let-plan>
+    @if (plan.rows.length) {
+      <div class="bios-table-wrap" tabindex="0" aria-label="BIOS proposal">
+        <table class="bios-table">
+          <thead><tr><th scope="col">System</th><th scope="col">File</th><th scope="col">Status</th></tr></thead>
+          <tbody>
+            @for (row of plan.rows; track $index) {
+              <tr>
+                <td>{{label(row.system)}}</td>
+                <td>
+                  @if (row.destination) { <span class="file-name">{{row.destination}}</span> } @else { — }
+                  @if (row.source) { <small>From <span class="file-name">{{row.source}}</span></small> }
+                </td>
+                <td><strong [class.green]="row.status === 'ready' || row.status === 'present'" [class.amber]="row.status === 'conflict'">{{biosStatusLabel(row.status)}}</strong>
+                  @if (row.detail) { <small>{{row.detail}}</small> }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else { <p class="muted">No systems found for this BIOS proposal.</p> }
+    @if (plan.issues.length) {
+      <details class="notes"><summary>{{plan.issues.length}} BIOS scan notes</summary><ul>
+        @for (issue of plan.issues; track $index) { <li>{{issue}}</li> }
+      </ul></details>
+    }
+  </ng-template>
+  @if (page === 'compare') {
+    <header class="intro"><p class="muted" id="compare-heading" tabindex="-1">Check a ROM list against your library and SD card.</p></header>
+    @if (busy && !resultsBusy) { <p class="message" role="status">{{busy}}</p> }
+    <section class="panel setup" aria-label="Comparison setup">
+        <div class="field"><span class="field-label">Local ROM Library</span>
+          <div class="field-row library-actions">
+            <button type="button" (click)="pickLibrary()" [disabled]="!!busy">{{settings.left ? 'Change folder' : 'Choose folder'}}</button>
+            @if (settings.left) { <button type="button" (click)="showArtworkLibrary()" [disabled]="!!busy">Browse artwork</button> }
+          </div>
+          <small>{{settings.left ?? 'No library selected'}}</small>
+        </div>
+        <div class="field"><label for="sd-drive">SD card</label>
+          <div class="field-row">
+            <select id="sd-drive" [value]="selectedDrive?.root ?? ''" (change)="chooseDrive($any($event.target).value)" [disabled]="!!busy">
+              <option value="">{{drives.length ? 'Select an SD card' : 'No SD cards detected'}}</option>
+              @for (drive of drives; track drive.root) {
+                <option [value]="drive.root" [selected]="drive.root === selectedDrive?.root">{{driveDisplay(drive)}}</option>
+              }
+            </select>
+            <button class="quiet" type="button" (click)="refreshDrives()" [disabled]="!!busy">Refresh</button>
+          </div>
+          @if (sdFolder) { <small>{{sdFolder}}</small> }
+          <div class="field-row sd-actions">
+            <button class="quiet" type="button" (click)="ejectSdCard(ejectDialog)" [disabled]="!!busy || !selectedDrive">Eject SD card</button>
+            <button class="quiet" type="button" (click)="openCardDetails(cardDetailsDialog)" [disabled]="!!busy || !selectedDrive">{{selectedDrive?.metadata?.status === 'missing' ? 'Set up this card' : 'Card details'}}</button>
+            @if (needsSdFolder) {
+              <button class="quiet" type="button" (click)="pickSdFolder()" [disabled]="!!busy">{{sdFolder ? 'Change ROM folder' : 'Choose ROM folder'}}</button>
+            }
+          </div>
+          @if (selectedDrive?.duplicateId) {
+            <p class="setup-note error">This card ID is mounted more than once. Card writes are blocked until one copy receives a new ID.</p>
+            <button type="button" (click)="newIdDialog.showModal()" [disabled]="!!busy">Assign this card a new ID…</button>
+          } @else if (selectedDrive?.identityChanged) {
+            <p class="setup-note error">This card ID was previously associated with a different Windows volume identity. Confirm whether this is the same card or a clone.</p>
+            <div class="actions">
+              <button type="button" (click)="acceptCardIdentity()" [disabled]="!!busy">This is the same card</button>
+              <button type="button" (click)="newIdDialog.showModal()" [disabled]="!!busy">Treat as a new card…</button>
+            </div>
+          } @else if (selectedDrive?.metadata?.status === 'invalid' || selectedDrive?.metadata?.status === 'unsupported') {
+            <p class="setup-note error">{{selectedDrive?.metadata?.error}} The existing file was preserved.</p>
+          }
+        </div>
+        <div class="field">
+          @if (settings.profiles.length) {
+            <label for="list">ROM list</label>
+            <select id="list" [value]="selectedId" (change)="select($any($event.target).value)" [disabled]="!!busy">
+              <option value="">Choose a list</option>
+              @for (list of settings.profiles; track list.id) {
+                <option [value]="list.id" [selected]="list.id === selectedId">{{list.name}} · {{list.items?.length ?? list.entries?.length ?? 0}} ROMs</option>
+              }
+            </select>
+          } @else {
+            <span class="field-label">ROM list</span>
+            <div class="field-row"><button class="primary" type="button" (click)="openList()" [disabled]="!!busy">Create ROM list</button></div>
+          }
+        </div>
+        <div class="setup-action"><button type="button" class="primary" (click)="compare()" [disabled]="!!busy || !!compareBlocker"
+          [attr.aria-describedby]="compareBlocker ? 'compare-reason' : null">Compare</button></div>
+      @if (unresolvedFolders.length) {
+        <section class="folder-resolution" aria-labelledby="folder-resolution-title">
+          <div>
+            <h2 id="folder-resolution-title">Identify ROM folders</h2>
+            <p class="muted">These folders contain ROM-like files but their names are not in ROMnomicon's catalogue. Map each folder or mark it as non-ROM before comparing or copying.</p>
+          </div>
+          @for (folder of unresolvedFolders; track folder.name) {
+            <div class="folder-resolution-row">
+              <div><strong>{{folder.name}}</strong><small>{{folder.romLikeFiles}}{{folder.romLikeFiles === 32 ? '+' : ''}} ROM-like files found</small></div>
+              <label [for]="'folder-map-' + $index">Folder type</label>
+              <select [id]="'folder-map-' + $index" [value]="folderChoices.get(folder.name) ?? ''"
+                (change)="setFolderChoice(folder.name, $any($event.target).value)" [disabled]="!!busy">
+                <option value="">Choose a system</option>
+                <option value="__non_rom__">Not a ROM folder</option>
+                @for (system of systems; track system[0]) { <option [value]="system[0]">{{system[1]}}</option> }
+              </select>
+            </div>
+          }
+          <div class="actions"><button type="button" class="primary" (click)="saveFolderMappings()" [disabled]="!!busy">Save mappings</button></div>
+        </section>
+      }
+      <div class="bios-setup">
+        <label class="bios-toggle"><input type="checkbox" [checked]="includeBios" (change)="toggleBios($any($event.target).checked)" [disabled]="!!busy"> Include BIOS</label>
+          <div class="field">
+            <label for="bios-firmware">SD card firmware</label>
+            <select id="bios-firmware" [value]="firmware" (change)="selectFirmware($any($event.target).value)" [disabled]="!!busy || !selectedDrive">
+              <option value="" [selected]="!firmware">Default artwork layout</option>
+              @for (option of firmwareOptions; track option.id) {
+                <option [value]="option.id" [selected]="firmware === option.id">{{option.label}}</option>
+              }
+            </select>
+          </div>
+        @if (includeBios) {
+          @if (firmware === 'generic') {
+            <div class="field">
+              <button type="button" (click)="pickGenericBiosFolder()" [disabled]="!!busy || !selectedDrive">{{genericBiosFolder ? 'Change BIOS folder on SD' : 'Choose BIOS folder on SD'}}</button>
+              @if (genericBiosFolder) { <small>{{genericBiosFolder}}</small> }
+            </div>
+          } @else if (firmwareFolder) { <small class="muted">On-card destination /{{firmwareFolder}}</small> }
+          @if (biosSetupIssue) { <p class="setup-note">{{biosSetupIssue}} Compare can run for ROMs only.</p> }
+        }
+      </div>
+      @if (compareBlocker) { <p class="setup-note" id="compare-reason">{{compareBlocker}}</p> }
+    </section>
+    <section class="panel comparison" aria-labelledby="comparison-title">
+      @let counts = totals;
+      @let toCard = counts['only-a'];
+      @let toLibrary = counts['only-b'];
+      <div class="result-head">
+        <div><h2 id="comparison-title" tabindex="-1">Results</h2>
+          @if (comparison; as result) {
+            <small>{{profile?.name}} · {{selectedDrive?.label || selectedDrive?.root}} · {{result.rows.length}} listed</small>
+          }
+        </div>
+      </div>
+      @if (comparison; as result) {
+        <div class="result-action-groups">
+          <section class="result-action-group" aria-labelledby="sd-card-actions">
+            <h3 id="sd-card-actions">SD Card</h3>
+            <div class="actions">
+              <button type="button" class="primary" (click)="copy('to-card')" [disabled]="!!busy || !toCard" aria-describedby="bulk-copy-scope">Upload ROMs ({{toCard}})</button>
+              <button type="button" (click)="uploadArtwork()" [disabled]="!!busy || !artworkReady">Upload artwork ({{artworkReady}})</button>
+              <button type="button" (click)="reviewBiosUpload(biosReviewDialog)" [disabled]="!!busy || !biosReady">Upload BIOS ({{biosReady}})</button>
+              <button type="button" class="delete-list" (click)="previewRemoval(removeDialog)" [disabled]="!!busy || !result.rows.length">Remove Unlisted ROMs…</button>
+            </div>
+          </section>
+          <section class="result-action-group" aria-labelledby="local-library-actions">
+            <h3 id="local-library-actions">Local Library</h3>
+            <div class="actions">
+              <button type="button" (click)="copy('to-library')" [disabled]="!!busy || !toLibrary" aria-describedby="bulk-copy-scope">Download ROMs ({{toLibrary}})</button>
+              <button type="button" disabled aria-describedby="bios-download-note">Download BIOS</button>
+            </div>
+            <small id="bios-download-note">BIOS download is currently unavailable.</small>
+          </section>
+          <small id="bulk-copy-scope">Bulk ROM copy uses the full selected list.</small>
+        </div>
+      }
+      @if (error) { <p class="result-status error" role="alert">{{error}}</p> }
+      @if (notice) { <p class="result-status" role="status">{{notice}}</p> }
+      @if (resultsBusy) {
+        @let progress = compareProgress;
+        @let transfer = copyProgress;
+        <div class="result-status">
+          <div class="actions">
+          <span id="comparison-progress-label" role="status">
+            @if (copyCancelPending) {
+              Cancelling… Waiting for the current disk operation and cleanup.
+            } @else if (transfer) {
+              Copying and verifying · Item {{transfer.checked + 1}} of {{transfer.total}} · <span class="file-name">{{transfer.current}}</span>
+            } @else if (biosChecking) {
+              Checking BIOS files…
+            } @else if (progress) {
+              @switch (progress.phase) {
+                @case ('scan-library') { Scanning the local library… }
+                @case ('scan-card') { Scanning the SD card… }
+                @case ('match-names') { Matching filenames · {{progress.checked}} of {{progress.total}} }
+              }
+            } @else { {{busy}} }
+          </span>
+          @if (activeCopyId !== null) {
+            <button type="button" (click)="cancelCopy()" [disabled]="copyCancelPending">{{copyCancelPending ? 'Cancelling…' : 'Cancel copy'}}</button>
+          }
+          </div>
+          <progress aria-labelledby="comparison-progress-label"
+            [attr.value]="copyCancelPending ? null : transfer ? transfer.checked : progress && progress.phase === 'match-names' ? (progress.total ? progress.checked : 1) : null"
+            [attr.max]="transfer ? transfer.total : progress && progress.phase === 'match-names' ? (progress.total || 1) : 1"></progress>
+        </div>
+      }
+      @if (copyReport; as report) {
+      <div class="result-status" [class.error]="report.issues.length" aria-label="Copy result" role="status">
+        <strong>{{report.cancelled ? 'Copy cancelled. ' : report.issues.length ? 'Copy finished with errors. ' : ''}}@if (report.bios_copied) {
+          {{report.bios_copied}} {{report.bios_copied === 1 ? 'BIOS file copied' : 'BIOS files copied'}}
+        } @else if (report.copied) {
+          {{report.copied}} {{report.copied === 1 ? 'ROM copied' : 'ROMs copied'}}
+        } @else if (!report.artwork_copied) { No files copied. }</strong>
+        @if (report.artwork_copied) { <p>{{report.artwork_copied}} artwork files copied.</p> }
+        @if (report.artwork_issues.length) {
+          <ul>@for (issue of report.artwork_issues; track $index) { <li>{{issue}}</li> }</ul>
+        }
+        @if (report.issues.length) {
+          <ul>@for (issue of report.issues; track $index) { <li>{{issue}}</li> }</ul>
+        }
+        @if (report.cancelled || report.issues.length) {
+          <p>Completed copies are kept. {{report.issues.length ? 'Check the issues above and reconnect the SD card if needed. ' : ''}}Compare again to see what remains.</p>
+        }
+      </div>
+      }
+      @if (comparison; as result) {
+        <section class="result-section" aria-labelledby="rom-results-heading">
+          <h3 id="rom-results-heading">
+            <button type="button" class="result-toggle quiet" [attr.aria-expanded]="romResultsOpen" aria-controls="rom-results" (click)="romResultsOpen = !romResultsOpen">
+              <span>ROMs</span>
+              <small>{{result.rows.length - counts.matching}} {{result.rows.length - counts.matching === 1 ? 'difference' : 'differences'}}</small>
+            </button>
+          </h3>
+          <div id="rom-results" [hidden]="!romResultsOpen">
+            @if (romResultsOpen) {
+              <div class="stats" aria-label="Comparison counts">
+                <div><b class="green">{{counts.matching}}</b><small>Matching ROMs</small></div>
+                <div><b class="blue">{{toCard}}</b><small>Only in library</small></div>
+                <div><b class="blue">{{toLibrary}}</b><small>Only on SD</small></div>
+                <div><b>{{counts.missing}}</b><small>Missing from both</small></div>
+                <div><b class="amber">{{counts['needs-review']}}</b><small>Needs review</small></div>
+              </div>
+              @let groups = resultGroups;
+              @if (result.rows.length) {
+                <div class="toolrow">
+                  <div class="filters" role="group" aria-label="Filter by status">
+                    @for (filter of resultFilters; track filter.id) {
+                      <button type="button" [attr.aria-pressed]="resultFilter === filter.id" (click)="resultFilter = filter.id" [disabled]="!!busy">{{filter.label}}</button>
+                    }
+                  </div>
+                  <div class="actions">
+                    @if (groups.length) { <button type="button" (click)="toggleAllSystems()" [disabled]="!!busy">{{allSystemsCollapsed ? 'Expand all' : 'Collapse all'}}</button> }
+                    <input type="search" aria-label="Search comparison results" placeholder="Search ROMs or paths" [value]="query" (input)="query = $any($event.target).value" [disabled]="!!busy">
+                  </div>
+                </div>
+              }
+              @if (groups.length) {
+                <div class="table-wrap" role="region" tabindex="0" aria-label="ROM comparison table">
+                  <table class="compare-table" aria-labelledby="comparison-title">
+                    <thead><tr><th scope="col">ROM</th><th scope="col">Local Library</th><th scope="col">SD Card</th><th scope="col">Action</th></tr></thead>
+                    @for (group of groups; track group.id) {
+                      <tbody>
+                        <tr class="system-row"><th scope="rowgroup" colspan="4">
+                          <button class="system-toggle" type="button" (click)="toggleSystem(group.id)"
+                            [attr.aria-expanded]="!collapsedSystems.has(group.id)">
+                            <span class="system-chevron" aria-hidden="true"></span>
+                            <ng-container *ngTemplateOutlet="systemLogo; context: { $implicit: group.id }"></ng-container>
+                            <span class="system-name">{{group.label}}</span> <small>{{group.entries.length}}</small>
+                          </button>
+                        </th></tr>
+                        @if (!collapsedSystems.has(group.id)) {
+                        @for (row of group.entries; track row.index) {
+                          <tr>
+                            <th scope="row"><div class="rom-title">
+                              <rom-thumbnail [artwork]="row.artwork"></rom-thumbnail>
+                              <span><span class="file-name">{{row.filename}}</span> @if (row.path !== row.filename) { <small class="result-path file-name">{{row.path}}</small> }</span>
+                            </div>  @if (row.cardArt; as art) {
+                            <small [attr.title]="art.destination">{{mediaLabel(profile?.artworkType ?? 'boxArt')}}: {{cardArtLabels[art.status]}} @if (art.message) { <span>{{art.message}}</span> }</small>
+                          }
+                          </th>
+                            <td>
+                              @if (row.leftAmbiguous || (row.status === 'needs-review' && row.leftBlocked.length)) {
+                                <span class="badge warn">{{row.leftAmbiguous ? 'Multiple paths' : 'Blocked path'}}</span>
+                              } @else if (row.left.length) {
+                                <span class="badge" [class.match]="row.status === 'matching'" [class.present]="row.status === 'only-a'"
+                                  [title]="row.left.join('\n')">{{row.status === 'matching' ? 'Match' : 'Present'}}</span>
+                              } @else { <span class="badge">Missing</span> }
+                            </td>
+                            <td>
+                              @if (row.rightAmbiguous || (row.status === 'needs-review' && row.rightBlocked.length)) {
+                                <span class="badge warn">{{row.rightAmbiguous ? 'Multiple paths' : 'Blocked path'}}</span>
+                              } @else if (row.right.length) {
+                                <span class="badge" [class.match]="row.status === 'matching'" [class.present]="row.status === 'only-b'"
+                                  [title]="row.right.join('\n')">{{row.status === 'matching' ? 'Match' : 'Present'}}</span>
+                              } @else { <span class="badge">Missing</span> }
+                              @if (row.right.length === 1 && filename(row.right[0]) !== row.filename) {
+                                <small class="result-path file-name">{{row.right[0]}}</small>
+                              }
+                            </td>
+                            <td>
+                              @switch (row.status) {
+                                @case ('only-a') { <button class="quiet table-link" type="button" [disabled]="!!busy" [attr.aria-label]="'Copy ' + row.path + ' to SD'" (click)="copy('to-card', row.index)">Copy to SD</button> }
+                                @case ('only-b') { <button class="quiet table-link" type="button" [disabled]="!!busy" [attr.aria-label]="'Copy ' + row.path + ' to library'" (click)="copy('to-library', row.index)">Copy to library</button> }
+                                @case ('needs-review') {
+                                  <button class="quiet table-link" type="button" [disabled]="!!busy" [attr.aria-expanded]="expandedReview.has(row.index)" [attr.aria-controls]="expandedReview.has(row.index) ? 'review-' + row.index : null" (click)="toggleReview(row.index)">
+                                    {{expandedReview.has(row.index) ? 'Hide paths' : 'Review paths'}}
+                                  </button>
+                                }
+                              }
+                            </td>
+                          </tr>
+                          @if (expandedReview.has(row.index)) {
+                            <tr class="review" [id]="'review-' + row.index"><td colspan="4">
+                              <div class="review-columns">
+                                <div><strong>Local Library</strong>
+                                  @for (path of row.left; track path) { <div class="result-path file-name">{{path}}</div> }
+                                  @for (path of row.leftBlocked; track path) { <div class="result-path">Blocked path · <span class="file-name">{{path}}</span></div> }
+                                  @if (!row.left.length && !row.leftBlocked.length) { <div class="subtle">Missing</div> }
+                                </div>
+                                <div><strong>SD Card</strong>
+                                  @for (path of row.right; track path) { <div class="result-path file-name">{{path}}</div> }
+                                  @for (path of row.rightBlocked; track path) { <div class="result-path">Blocked path · <span class="file-name">{{path}}</span></div> }
+                                  @if (!row.right.length && !row.rightBlocked.length) { <div class="subtle">Missing</div> }
+                                </div>
+                              </div>
+                            </td></tr>
+                          }
+                        }
+                        }
+                      </tbody>
+                    }
+                  </table>
+                </div>
+              } @else {
+                <div class="empty"><h3>{{!result.rows.length ? 'This ROM list is empty.' : resultFilter === 'differences' && counts.matching === result.rows.length && !query.trim() ? 'All listed filenames match.' : 'No ROMs match these filters.'}}</h3></div>
+              }
+              @if (result.issues.length) { <details class="notes"><summary>{{ result.issues.length }} scan notes</summary><ul>
+                @for (issue of result.issues; track $index) { <li>{{issue}}</li> }
+              </ul></details> }
+            }
+          </div>
+        </section>
+        <section class="result-section" aria-labelledby="bios-results-heading">
+          <h3 id="bios-results-heading">
+            <button type="button" class="result-toggle quiet" [attr.aria-expanded]="biosResultsOpen" aria-controls="bios-results" (click)="biosResultsOpen = !biosResultsOpen">
+              <span>BIOS</span>
+              <small>
+                @if (biosPreview) { {{biosReady}} ready to upload · {{biosAttention}} needing attention }
+                @else if (biosChecking) { Checking BIOS… }
+                @else if (biosPreviewError) { Comparison failed }
+                @else { Comparison skipped }
+              </small>
+            </button>
+          </h3>
+          <div id="bios-results" [hidden]="!biosResultsOpen">
+            @if (biosResultsOpen) {
+              <div class="bios-results">
+                @if (biosPreview; as plan) {
+                  <p class="muted">SD card destination · /{{plan.folder}}</p>
+                  <ng-container [ngTemplateOutlet]="biosPlanRows" [ngTemplateOutletContext]="{ $implicit: plan }"/>
+                } @else if (biosChecking) {
+                  <p class="muted">Checking BIOS files…</p>
+                } @else if (biosPreviewError) {
+                  <p class="error" role="status">BIOS comparison failed. {{biosPreviewError}}</p>
+                } @else {
+                  <p class="muted">{{includeBios ? biosSetupIssue : 'Turn on Include BIOS and compare again to check BIOS files.'}}</p>
+                }
+              </div>
+            }
+          </div>
+        </section>
+      } @else if (!resultsBusy && !error) {
+        <div class="empty"><h3>No comparison yet</h3>
+          @if (!compareBlocker) { <p class="muted">Select Compare to see what is on each side.</p> }
+        </div>
+      }
+    </section>
+  } @else if (page === 'lists') {
+    <header class="intro"><p class="muted">Organize the ROMs you want to compare or copy.</p></header>
+    @if (error) { <p class="message error" role="alert">{{error}}</p> }
+    @if (busy) { <p class="message" role="status">{{busy}}</p> }
+    <section class="panel list-top" aria-label="List controls">
+      <div class="field"><label for="edit-list">Saved list</label>
+        <select id="edit-list" [value]="listId ?? ''" (change)="changeList($any($event.target))" [disabled]="!!busy">
+          <option value="">New list</option>
+          @for (list of settings.profiles; track list.id) { <option [value]="list.id" [selected]="list.id === listId">{{list.name}}</option> }
+        </select>
+      </div>
+      <div class="actions">
+        <button type="button" (click)="openList()" [disabled]="!!busy">New list</button>
+        <details class="menu" #folderOptions (keydown.escape)="closeMenu(folderOptions)"><summary>Create from folder <span aria-hidden="true">⌄</span></summary>
+          <div class="menu-panel">
+            <button type="button" (click)="closeMenu(folderOptions); fromFolder(settings.left ?? undefined)" [disabled]="!!busy || !settings.left">Use local library</button>
+            <button type="button" (click)="closeMenu(folderOptions); fromFolder(sdFolder ?? undefined)" [disabled]="!!busy || !sdFolder">Use SD ROM folder</button>
+            <button type="button" (click)="closeMenu(folderOptions); fromFolder()" [disabled]="!!busy">Browse folders</button>
+          </div>
+        </details>
+        @if (listId) { <button type="button" class="delete-list" (click)="confirmDelete(deleteDialog)" [disabled]="!!busy">Delete list</button> }
+      </div>
+    </section>
+    @let groups = listGroups;
+    @let current = currentListGroup(groups);
+
+    <section class="panel workspace" aria-label="List editor" #listWorkspace
+      [style.--systems-sidebar-width]="systemsSidebarWidth(listWorkspace) + 'px'">
+      <aside class="sidebar" aria-label="Systems">
+        <h2>Systems</h2>
+        <div class="systems">
+          @for (group of groups; track group.id) {
+            <button type="button" (click)="selectListSystem(group.id)" [attr.aria-pressed]="current?.id === group.id" [disabled]="!!busy">
+              <span class="system-identity">
+                <ng-container *ngTemplateOutlet="systemLogo; context: { $implicit: group.id }"></ng-container>
+                <span class="system-name" [attr.title]="group.label">{{group.label}}</span>
+              </span>
+              <small [attr.aria-label]="group.selected + ' selected out of ' + group.entries.length">{{group.selected}} / {{group.entries.length}}</small>
+            </button>
+          } @empty { <p class="muted">No systems available</p> }
+        </div>
+      </aside>
+      <div class="systems-resizer" role="separator" aria-orientation="vertical" aria-label="Resize Systems panel"
+        [attr.aria-valuemin]="systemsSidebarMinWidth" [attr.aria-valuemax]="systemsSidebarMax(listWorkspace)"
+        [attr.aria-valuenow]="systemsSidebarWidth(listWorkspace)"
+        [attr.aria-valuetext]="systemsSidebarWidth(listWorkspace) + ' pixels'"
+        [attr.aria-disabled]="!!busy" tabindex="0"
+        (pointerdown)="startSystemsSidebarResize($event, listWorkspace)"
+        (pointermove)="moveSystemsSidebarResize($event, listWorkspace)"
+        (pointerup)="finishSystemsSidebarResize($event, listWorkspace)"
+        (pointercancel)="cancelSystemsSidebarResize($event)"
+        (keydown)="resizeSystemsSidebarByKeyboard($event, listWorkspace)">
+        <span aria-hidden="true"></span>
+      </div>
+      <div class="editing">
+        <div class="editor-head">
+          <div class="field"><label for="name">List name</label>
+            <input type="text" id="name" maxlength="160" placeholder="Name this list" [value]="name" (input)="name = $any($event.target).value; notice = ''" [disabled]="!!busy">
+          </div>
+          <label class="field">Artwork type
+            <select [value]="listArtwork" (change)="listArtwork = $any($event.target).value" [disabled]="!!busy">
+              <option value="none" [selected]="listArtwork === 'none'">No artwork</option>
+              @for (media of mediaOptions; track media.id) { <option [value]="media.id" [selected]="listArtwork === media.id">{{media.label}}</option> }
+            </select>
+          </label>
+          @if (folderSource) { <small class="folder-path">{{folderSource}}</small> }
+        </div>
+        @if (notice) { <p class="editor-message" role="status">{{notice}}</p> }
+        @if (preview?.needsSystem) {
+          <div class="toolrow"><div class="field"><label for="system">System for this folder</label>
+            <select id="system" (change)="chooseFolderSystem($any($event.target).value)" [disabled]="!!busy">
+              <option value="">Choose system</option>
+              @for (system of systems; track system[0]) { <option [value]="system[0]">{{system[1]}}</option> }
+            </select>
+          </div></div>
+        }
+        @if (preview?.issues?.length) {
+          <details class="notes"><summary>Folder notes</summary><ul>
+            @for (issue of preview?.issues ?? []; track $index) { <li>{{issue}}</li> }
+          </ul></details>
+        }
+        @if (current; as group) {
+          @let visible = filterSystem(group.entries);
+          <div class="toolrow system-toolbar">
+            <div><h2>{{group.label}}</h2><small>{{group.selected}} of {{group.entries.length}} selected</small></div>
+            <div class="actions">
+              <input type="search" aria-label="Search this system" placeholder="Search this system" [value]="listQuery" (input)="listQuery = $any($event.target).value" [disabled]="!!busy">
+              <div class="system-selection-actions">
+                <button type="button" (click)="setSystemSelection(group.entries, true)" [disabled]="!!busy || group.selected === group.entries.length"
+                  [attr.aria-label]="'Select all ' + group.entries.length + ' ROMs for ' + group.label">Select all ({{group.entries.length}})</button>
+                <button type="button" (click)="setSystemSelection(group.entries, false)" [disabled]="!!busy || !group.selected"
+                  [attr.aria-label]="'Deselect all ROMs for ' + group.label">Deselect all</button>
+              </div>
+            </div>
+          </div>
+          @if (visible.length) {
+            <div class="table-wrap" role="region" tabindex="0" aria-label="ROM selection table">
+              <table class="list-table">
+                <thead><tr><th scope="col" aria-label="Selected"></th><th scope="col">ROM</th><th scope="col">Path</th></tr></thead>
+                <tbody>
+                @for (item of visible; track key(item)) {
+                  <tr>
+                    <td><input type="checkbox" [id]="'pick-rom-' + $index" [checked]="draft.has(key(item))" (change)="toggle(item, $any($event.target).checked)" [disabled]="!!busy"></td>
+                    <th scope="row"><div class="rom-title">
+                      <rom-thumbnail [artwork]="item.artwork"></rom-thumbnail>
+                      <label class="file-name" [attr.for]="'pick-rom-' + $index">{{filename(item.path)}}</label>
+                    </div></th>
+                    <td class="file-name">
+                      {{item.pcHint ?? item.path}}
+                    </td>
+                  </tr>
+                }
+                </tbody>
+              </table>
+            </div>
+          } @else { <div class="empty"><h3>No ROMs match your filters.</h3></div> }
+        } @else if (!busy && !preview?.needsSystem) {
+          <div class="empty"><h3>No ROMs to show</h3><p class="muted">Use Create from folder to add ROMs.</p></div>
+        }
+        <footer class="footer">
+          <div><strong>{{draft.size}} selected</strong>@if (hasUnsavedEdits) { <small>Unsaved changes</small> }</div>
+          <div class="actions">
+            <button type="button" id="use-in-compare" (click)="useInCompare()" [disabled]="!!busy || !listId || hasUnsavedEdits">Use in Compare</button>
+            <button type="button" class="primary" (click)="save()" [disabled]="!!busy || !name.trim() || !!preview?.needsSystem || (!!listId && !hasUnsavedEdits)">Save list</button>
+          </div>
+        </footer>
+      </div>
+    </section>
+
+  } @else if (page === 'art') {
+    @if (error) { <p class="message error" role="alert">{{error}}</p> }
+    @if (notice) { <p class="message" role="status">{{notice}}</p> }
+    @if (busy) { <p class="message" role="status">{{busy}}</p> }
+    @if (!settings.left) {
+      <section class="panel">
+        <h2 id="artwork-controls-title" tabindex="-1">Art</h2>
+        <p>Choose your master ROM library to find artwork.</p>
+        <button type="button" (click)="pickLibrary()" [disabled]="!!busy">Choose library</button>
+      </section>
+    }
+    @if (hasScrapeCatalogue) {
+      @let selectedRoms = scrapeSelected;
+      <section class="panel scrape-panel" aria-labelledby="artwork-controls-title">
+        <div class="scrape-heading">
+          <h2 id="artwork-controls-title" tabindex="-1">Art</h2>
+          <small>Artwork is saved in ROMnomicon for offline transfers.</small>
+        </div>
+        <div class="scrape-toolbar">
+          <label class="field" for="scrape-media">Artwork type
+            <select id="scrape-media" [value]="scrapeMedia" [disabled]="!!busy" (change)="selectArtMedia($any($event.target).value)">
+              @for (media of mediaOptions; track media.id) { <option [value]="media.id" [selected]="scrapeMedia === media.id">{{media.label}}</option> }
+            </select>
+          </label>
+          <label class="scrape-check"><input type="checkbox" [checked]="scrapeMissingOnly" [disabled]="!!busy"
+            (change)="scrapeMissingOnly = $any($event.target).checked">Show missing only</label>
+          <label class="scrape-check"><input type="checkbox" [checked]="scrapeReplace" [disabled]="!!busy"
+            (change)="scrapeReplace = $any($event.target).checked">Replace existing artwork</label>
+          <div class="actions scrape-actions" aria-label="Scrape artwork in bulk">
+            <button type="button" [disabled]="!!busy || !selectedRoms.length" (click)="scrapeItems(selectedRoms, 'Selected ROMs')">Scrape selected ({{selectedRoms.length}})</button>
+            <button type="button" [disabled]="!!busy || !artSystem" [attr.aria-label]="artSystem ? 'Scrape ' + label(artSystem) : 'Scrape this system'"
+              (click)="artSystem && requestScrape({ scope: 'system', system: artSystem }, label(artSystem))">Scrape this system</button>
+            <button type="button" [disabled]="!!busy || !artCatalogue.length" (click)="requestScrape({ scope: 'library' }, 'Entire master ROM library')">Scrape entire library</button>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" (click)="reviewImport(artImportDialog)" [disabled]="!!busy || !artCatalogue.length">Import existing artwork</button>
+        </div>
+        @if (activeScrapeId) {
+          <div class="scrape-job" aria-label="Artwork download progress">
+            @if (scrapeProgress; as progress) {
+              <progress aria-label="ROMs processed" [value]="progress.processed" [max]="progress.queued || 1"></progress>
+              @if (progress.current) { <small class="file-name">{{progress.current}}</small> }
+              <ng-container *ngTemplateOutlet="scrapeCounts; context: { $implicit: progress }"></ng-container>
+            }
+            <div class="actions">
+              <button type="button" [disabled]="scrapeCancelPending" (click)="cancelScrape()">{{scrapeCancelPending ? 'Cancelling…' : 'Cancel scrape'}}</button>
+            </div>
+          </div>
+        } @else if (scrapeReport; as report) {
+          <div class="scrape-job" aria-label="Latest artwork run">
+            <p role="status">{{report.cancelled ? 'Artwork scrape cancelled.' : 'Artwork scrape finished.'}}</p>
+            <ng-container *ngTemplateOutlet="scrapeCounts; context: { $implicit: report }"></ng-container>
+            @if (scrapeFailed.length) {
+              <div class="actions"><button type="button" [disabled]="!!busy" (click)="retryScrapeFailures()">Retry failed ({{scrapeFailed.length}})</button></div>
+            }
+            @if (scrapeResults.length) {
+              <details class="notes scrape-results" #resultDetails [open]="scrapeDetailsOpen" (toggle)="scrapeDetailsOpen = resultDetails.open">
+                <summary>ROM results @if (scrapeReviewCount; as count) { · {{count}} to review }</summary>
+                @if (scrapeDetailsOpen) {
+                  <label class="scrape-check"><input type="checkbox" [checked]="scrapeShowAllResults"
+                    (change)="scrapeShowAllResults = $any($event.target).checked">Include downloaded and skipped ROMs</label>
+                  <ul class="scrape-result-list">
+                    @for (result of visibleScrapeResults; track key(result.item)) {
+                      <li>
+                        <div class="scrape-result-title">
+                          <strong class="file-name">{{result.item.pcHint ?? result.item.path}}</strong>
+                          <span>{{scrapeStatusLabels[result.status]}}</span>
+                        </div>
+                        <small>{{result.message}}
+                          @if (result.provider) { <span> · {{result.provider}}</span> }
+                          @if (result.region) { <span> · {{result.region}}</span> }
+                        </small>
+                        @if (result.candidates?.length) {
+                          <ul class="scrape-candidates" [attr.aria-label]="'Candidate matches for ' + result.item.path">
+                            @for (candidate of result.candidates; track candidate.id) {
+                              <li>
+                                <div><strong class="file-name">{{candidate.title}}</strong>
+                                  <small>{{candidate.provider}}@if (candidate.region) { · {{candidate.region}} }</small>
+                                </div>
+                                <button type="button" [disabled]="!!busy" [attr.aria-label]="'Use ' + candidate.title + ' for ' + result.item.path"
+                                  (click)="chooseScrapeCandidate(candidate, result.item)">Use match</button>
+                              </li>
+                            }
+                          </ul>
+                        }
+                      </li>
+                    } @empty { <li class="muted">No ROMs need attention.</li> }
+                  </ul>
+                }
+              </details>
+            }
+          </div>
+        }
+      </section>
+    }
+    @if (settings.left) {
+      <section class="panel">
+        <div class="toolrow">
+          <label class="field">System
+            <select [value]="artSystem" (change)="artSystem = $any($event.target).value; artQuery = ''" [disabled]="!!busy">
+              @for (group of artSystems; track group.id) { <option [value]="group.id" [selected]="group.id === artSystem">{{group.label}} ({{group.entries.length}})</option> }
+            </select>
+          </label>
+          <input type="search" aria-label="Search artwork ROMs" placeholder="Search this system" [value]="artQuery" (input)="artQuery = $any($event.target).value">
+          <button type="button" (click)="selectVisibleArt()" [disabled]="!!busy || !artRows.length">Select visible ROMs</button>
+          <button type="button" (click)="artSelection.clear()" [disabled]="!!busy || !artSelection.size">Clear selection</button>
+        </div>
+        <div class="table-wrap" role="region" tabindex="0" aria-label="Library artwork">
+          <table class="list-table">
+            <thead><tr><th scope="col">Select</th><th scope="col">ROM</th><th scope="col">{{mediaLabel(scrapeMedia)}}</th></tr></thead>
+            <tbody>
+              @for (item of artRows; track key(item)) {
+                <tr>
+                  <td><input type="checkbox" [attr.aria-label]="'Select ' + item.path" [checked]="artSelection.has(key(item))" (change)="toggleArt(item, $any($event.target).checked)" [disabled]="!!busy"></td>
+                  <th scope="row"><div class="rom-title">
+                    <rom-thumbnail [artwork]="item.artwork"></rom-thumbnail>
+                    <div class="file-name">{{filename(item.path)}}<small>{{item.pcHint ?? item.path}}</small></div>
+                  </div></th>
+                  <td><small>{{item.artworkTypes?.includes(scrapeMedia) ? 'Available' : 'Missing'}}</small>
+                    <button class="quiet table-link" type="button" (click)="scrapeItems([item], item.path)" [disabled]="!!busy" [attr.aria-label]="'Scrape artwork for ' + item.path">Scrape</button>
+                  </td>
+                </tr>
+              } @empty { <tr><td colspan="3">No ROMs match.</td></tr> }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+  } @else if (page === 'bios') {
+    <header class="intro"><p class="muted" id="bios-heading" tabindex="-1">Browse and verify BIOS files in your local library.</p></header>
+    @if (error) { <p class="message error" role="alert">{{error}}</p> }
+    @if (busy) { <p class="message" role="status">{{busy}}</p> }
+    <section class="panel bios-library" aria-label="Local BIOS library">
+      <div class="field">
+        <div class="actions">
+          <button class="primary" type="button" (click)="scanBios(true)" [disabled]="!!busy">{{settings.bios_folder ? 'Change BIOS folder' : 'Choose BIOS folder'}}</button>
+          @if (settings.bios_folder) { <button type="button" (click)="scanBios()" [disabled]="!!busy">Rescan</button> }
+        </div>
+        <small>{{settings.bios_folder ?? 'No BIOS folder selected'}}</small>
+        @if (settings.bios_scan; as scan) {
+          <small>Last scan {{scan.scanned_at_ms | date:'medium'}}</small>
+        } @else if (settings.bios_folder) {
+          <small>Last scan unavailable. Select Rescan to scan this folder.</small>
+        }
+      </div>
+      @if (biosInventory; as inventory) {
+        @for (group of biosGroups; track group.id) {
+          <details class="bios-group">
+            <summary>
+              <span class="system-identity">
+                @if (systemArtwork(group.id); as logo) {
+                  @if (!failedArtwork.has(logo)) {
+                    <ng-container *ngTemplateOutlet="systemLogo; context: { $implicit: group.id }"></ng-container>
+                  }
+                }
+                <strong class="system-name">{{group.label}}</strong>
+                <small>{{group.entries.length}}</small>
+              </span>
+            </summary>
+            <ul>
+              @for (file of group.entries; track file.path) {
+                <li>
+                  <div class="file-name"><strong>{{file.filename}}</strong><small>{{file.path}}</small></div>
+                  <span [class.green]="group.id !== 'unidentified'">{{group.id === 'unidentified' ? 'Unidentified' : 'Verified hash'}}</span>
+                </li>
+              }
+            </ul>
+          </details>
+        } @empty { <p class="muted">No readable files were found in this folder.</p> }
+        @if (inventory.issues.length) {
+          <details class="notes"><summary>{{inventory.issues.length}} scan notes</summary><ul>
+            @for (issue of inventory.issues; track $index) { <li>{{issue}}</li> }
+          </ul></details>
+        }
+      }
+    </section>
+  } @else {
+    <header class="intro">
+      <p id="settings-heading" class="muted" tabindex="-1">Choose how ROMnomicon looks and where your master libraries are stored.</p>
+    </header>
+    @if (error) { <p class="message error" role="alert">{{error}}</p> }
+    @if (busy) { <p class="message" role="status">{{busy}}</p> }
+    @if (notice) { <p class="message" role="status">{{notice}}</p> }
+    <div class="settings-page">
+      <section class="panel settings-section" aria-labelledby="settings-display-title">
+        <header class="settings-section-header">
+          <h2 id="settings-display-title">Display</h2>
+          <p class="muted">Choose where the main menu appears.</p>
+        </header>
+        <div class="settings-row">
+          <div>
+            <h3 id="menu-position-label">Menu position</h3>
+            <p class="muted">Choose the placement of the app menu.</p>
+          </div>
+          <div class="settings-options" role="radiogroup" aria-labelledby="menu-position-label">
+            <label class="settings-choice" [class.selected]="settings.menu_position === 'top'">
+              <input type="radio" name="menu-position" value="top" [checked]="settings.menu_position === 'top'" (change)="saveAppearance('top')" [disabled]="!!busy">
+              <span>Top</span>
+            </label>
+            <label class="settings-choice" [class.selected]="settings.menu_position === 'left'">
+              <input type="radio" name="menu-position" value="left" [checked]="settings.menu_position === 'left'" (change)="saveAppearance('left')" [disabled]="!!busy">
+              <span>Left</span>
+            </label>
+            <label class="settings-choice" [class.selected]="settings.menu_position === 'right'">
+              <input type="radio" name="menu-position" value="right" [checked]="settings.menu_position === 'right'" (change)="saveAppearance('right')" [disabled]="!!busy">
+              <span>Right</span>
+            </label>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div>
+            <h3 id="window-size-label">Window size</h3>
+            <p class="muted">Set the app window width and height.</p>
+          </div>
+          <div class="window-size-controls">
+            <div class="window-size-fields">
+              <label for="window-width">Width (logical pixels)
+                <input id="window-width" type="number" step="1" required
+                  [attr.min]="minWindowWidth" [attr.max]="maxWindowWidth" [value]="windowWidthInput"
+                  (input)="updateWindowWidthInput($any($event.target).value)" [disabled]="!!busy">
+              </label>
+              <label for="window-height">Height (logical pixels)
+                <input id="window-height" type="number" step="1" required
+                  [attr.min]="minWindowHeight" [attr.max]="maxWindowHeight" [value]="windowHeightInput"
+                  (input)="updateWindowHeightInput($any($event.target).value)" [disabled]="!!busy">
+              </label>
+            </div>
+            <small id="window-size-hint" class="muted">
+              Width: {{minWindowWidth}}–{{maxWindowWidth}}; height: {{minWindowHeight}}–{{maxWindowHeight}}.
+              Resizing is saved 10 seconds after it stops. Save Size records the current dimensions immediately.
+            </small>
+            <div class="actions">
+              <button type="button" class="primary" (click)="applyWindowSize()"
+                [disabled]="!!busy || !windowSizeInputValid">Apply size</button>
+              <button type="button" (click)="saveCurrentWindowSize()" [disabled]="!!busy">Save Size</button>
+              <button type="button" (click)="resetWindowSize()" [disabled]="!!busy">Reset to default</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="panel settings-section" aria-labelledby="settings-theme-title">
+        <header class="settings-section-header">
+          <h2 id="settings-theme-title">Theme</h2>
+        </header>
+        <div class="settings-options theme-options" role="radiogroup" aria-labelledby="settings-theme-title">
+          @for (theme of themeOptions; track theme.id) {
+            <label class="settings-choice theme-choice" [class]="'theme-' + theme.id" [class.selected]="settings.theme === theme.id">
+              <input type="radio" name="theme" [value]="theme.id" [checked]="settings.theme === theme.id" (change)="saveAppearance(undefined, theme.id)" [disabled]="!!busy">
+              <span class="theme-name">{{theme.label}}</span>
+              <span class="theme-swatch" aria-hidden="true"></span>
+            </label>
+          }
+        </div>
+      </section>
+      <section class="panel settings-section" aria-labelledby="settings-roms-title">
+        <header class="settings-section-header">
+          <h2 id="settings-roms-title">ROMs</h2>
+          <p class="muted">Set the master folder that contains your ROM library.</p>
+        </header>
+        <div class="settings-row">
+          <div>
+            <h3 id="rom-library-label">Master ROM library location</h3>
+            <p class="muted">This is the source library used by Compare and ROM Lists.</p>
+          </div>
+          <div class="settings-path">
+            <input type="text" aria-labelledby="rom-library-label" [value]="settings.left ?? 'No library selected'" readonly>
+            <button type="button" (click)="pickLibrary()" [disabled]="!!busy">{{settings.left ? 'Change folder' : 'Choose folder'}}</button>
+          </div>
+        </div>
+      </section>
+      <section class="panel settings-section" aria-labelledby="settings-scraper-title">
+        <header class="settings-section-header">
+          <h2 id="settings-scraper-title">Artwork Scraper</h2>
+          <p class="muted">Automatic starts with Libretro for standard artwork. 3D box art, cartridges, and logos require ScreenScraper.</p>
+        </header>
+        <form class="scraper-settings" (submit)="saveScraperSettings($event)">
+          <div class="scraper-fields">
+            <label class="field" for="scraper-provider">Preferred provider
+              <select id="scraper-provider" [value]="scraperDraft.provider" [disabled]="!!busy"
+                (change)="scraperDraft.provider = $any($event.target).value">
+                @for (provider of providerOptions; track provider.id) { <option [value]="provider.id" [selected]="scraperDraft.provider === provider.id">{{provider.label}}</option> }
+              </select>
+            </label>
+            <label class="field" for="scraper-media">Default artwork type
+              <select id="scraper-media" [value]="scraperDraft.media" [disabled]="!!busy"
+                (change)="scraperDraft.media = $any($event.target).value">
+                @for (media of mediaOptions; track media.id) { <option [value]="media.id" [selected]="scraperDraft.media === media.id">{{media.label}}</option> }
+              </select>
+            </label>
+            <label class="field" for="scraper-region">ScreenScraper region
+              <select id="scraper-region" [value]="scraperDraft.region" [disabled]="!!busy"
+                (change)="scraperDraft.region = $any($event.target).value">
+                @for (region of regionOptions; track region.id) { <option [value]="region.id" [selected]="scraperDraft.region === region.id">{{region.label}}</option> }
+              </select>
+            </label>
+          </div>
+          <div class="scrape-toolbar">
+            <label class="scrape-check"><input type="checkbox" [checked]="scraperDraft.fallback" [disabled]="!!busy"
+              (change)="scraperDraft.fallback = $any($event.target).checked">Try another provider when needed</label>
+            <label class="scrape-check"><input type="checkbox" [checked]="scraperDraft.regionFallback" [disabled]="!!busy"
+              (change)="scraperDraft.regionFallback = $any($event.target).checked">Allow other regions on ScreenScraper</label>
+          </div>
+          <div class="actions">
+            <button class="primary" type="submit" [disabled]="!!busy">Save artwork preferences</button>
+            @if (settings.left) { <button type="button" (click)="showArtworkLibrary()" [disabled]="!!busy">Browse library artwork</button> }
+          </div>
+        </form>
+        <scraper-account></scraper-account>
+      </section>
+      <section class="panel settings-section" aria-labelledby="settings-bios-title">
+        <header class="settings-section-header">
+          <h2 id="settings-bios-title">BIOS</h2>
+          <p class="muted">Set the master folder that contains your BIOS files.</p>
+        </header>
+        <div class="settings-row">
+          <div>
+            <h3 id="bios-library-label">Master BIOS library location</h3>
+            <p class="muted">This folder is used to identify and review BIOS files.</p>
+          </div>
+          <div class="settings-path">
+            <input type="text" aria-labelledby="bios-library-label" [value]="settings.bios_folder ?? 'No BIOS library selected'" readonly>
+            <button type="button" (click)="scanBios(true)" [disabled]="!!busy">{{settings.bios_folder ? 'Change folder' : 'Choose folder'}}</button>
+          </div>
+        </div>
+      </section>
+      <p class="settings-hint" role="note">Appearance changes are saved automatically. Window resizing saves after 10 seconds; use Save Size to save the current dimensions immediately or Apply size to apply and save entered dimensions. Choose a folder to update its master library location.</p>
+    </div>
+  }
+</main>
+<ng-template #scrapeCounts let-progress>
+  <dl class="scrape-counts">
+    <div><dt>Queued</dt><dd>{{progress.queued}}</dd></div>
+    <div><dt>Processed</dt><dd>{{progress.processed}}</dd></div>
+    <div><dt>Downloaded</dt><dd>{{progress.downloaded}}</dd></div>
+    <div><dt>Skipped</dt><dd>{{progress.skipped}}</dd></div>
+    <div><dt>Unmatched</dt><dd>{{progress.unmatched}}</dd></div>
+    <div><dt>Failed</dt><dd>{{progress.failed}}</dd></div>
+  </dl>
+</ng-template>
+<dialog id="scrape-replace" class="removal-dialog" aria-labelledby="scrape-replace-title" (close)="approveScrapeReplace($event)">
+  <form method="dialog">
+    <h2 id="scrape-replace-title">Replace existing artwork?</h2>
+    @if (pendingScrape; as run) {
+      <p>Scope <strong class="file-name">{{run.label}}</strong></p>
+      <p>Validated {{mediaLabel(run.options.media).toLowerCase()}} downloads can replace current artwork of the same type.</p>
+      @if (run.target.scope === 'system' || run.target.scope === 'library' || (run.target.scope === 'items' && run.target.items.length > 1)) {
+        <p>This scope includes ROMs hidden by search and filters.</p>
+      }
+    }
+    <div class="dialog-actions">
+      <button type="submit" value="cancel" autofocus>Cancel</button>
+      <button type="submit" class="primary" value="replace">Scrape and replace</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="folder-review" class="removal-dialog" aria-labelledby="folder-review-title" (close)="closeFolderReview($any($event.target))">
+  <form method="dialog">
+    <h2 id="folder-review-title">Review destination folders</h2>
+    <p>ROMnomicon will not create a system folder or choose between multiple matches without your approval.</p>
+    @if (folderReview; as review) {
+      <div class="destination-plans">
+        @for (plan of review.plans; track plan.key) {
+          <div class="destination-plan">
+            <div><strong>{{plan.label}}</strong><small>{{plan.direction === 'to-card' ? 'SD card destination' : 'Local library destination'}}</small></div>
+            <div class="destination-actions">
+              @if (plan.proposed) {
+                <button type="button" (click)="createSuggestedDestination(plan)" [disabled]="!!busy">Create suggested folder: {{plan.proposed}}</button>
+              }
+              <button type="button" (click)="browseDestination(plan)" [disabled]="!!busy">Browse for existing folder</button>
+              @if (review.destinations.get(plan.key); as destination) {
+                <small class="destination-selection">Selected: {{destination}}</small>
+              } @else {
+                <small class="destination-selection">Choose how to resolve this destination.</small>
+              }
+              @if (folderReviewErrors.get(plan.key); as issue) { <small class="error" role="alert">{{issue}}</small> }
+            </div>
+          </div>
+        }
+      </div>
+    }
+    <div class="dialog-actions">
+      <button type="submit" value="cancel" autofocus>Cancel</button>
+      <button type="submit" class="primary" value="copy" [disabled]="!folderReviewReady">Approve destinations</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog #artImportDialog class="removal-dialog" aria-labelledby="art-import-title" (close)="closeImport(artImportDialog)">
+  <form method="dialog">
+    <h2 id="art-import-title">Import existing artwork</h2>
+    <p>Unlabeled thumbnails are listed as 2D box art.</p>
+    @if (artImport; as rows) {
+      <ul class="scrape-result-list">
+        @for (row of rows; track $index) {
+          <li><strong>{{row.item.pcHint ?? row.item.path}}</strong> <small>{{mediaLabel(row.kind)}}</small>
+            @if (row.issue) { <p>{{row.issue}}</p> }
+            @if (row.candidates.length) {
+              <select [attr.aria-label]="'Artwork to import for ' + row.item.path"
+                [value]="artImportChoices.get($index) ?? ''" (change)="artImportChoices.set($index, $any($event.target).value)">
+                <option value="" [selected]="!artImportChoices.get($index)">Skip</option>
+                @for (path of row.candidates; track path) { <option [value]="path" [selected]="artImportChoices.get($index) === path">{{path}}</option> }
+              </select>
+            }
+          </li>
+        } @empty { <li>No artwork is ready to import.</li> }
+      </ul>
+      <div class="actions">
+        <button value="cancel" autofocus>Cancel</button>
+        <button value="import" class="primary" [disabled]="!artImportReady">Import selected images</button>
+      </div>
+    }
+  </form>
+</dialog>
+
+<dialog id="art-transfer-review" #artTransferDialog class="removal-dialog" aria-labelledby="art-transfer-title" (close)="closeArtUpload(artTransferDialog)">
+  <form method="dialog">
+    <h2 id="art-transfer-title">Review artwork upload</h2>
+    @if (artReview; as review) {
+      <ul class="scrape-result-list">
+        @for (row of review.rows; track row.index) {
+          <li><strong>{{row.rom}}</strong> <small>{{cardArtLabels[row.status]}}</small>
+            @if (row.destination) { <p class="file-name">{{row.destination}}</p> }
+            @if (row.message) { <p>{{row.message}}</p> }
+          </li>
+        } @empty { <li>No artwork is ready to copy.</li> }
+      </ul>
+      <div class="actions">
+        <button value="cancel" autofocus>Cancel</button>
+        <button value="copy" class="primary" [disabled]="!review.canSubmit">Confirm upload</button>
+      </div>
+    }
+  </form>
+</dialog>
+<dialog #biosReviewDialog class="removal-dialog" aria-labelledby="bios-review-title" (close)="closeBiosReview(biosReviewDialog)">
+  <form method="dialog">
+    <h2 id="bios-review-title">Review BIOS upload</h2>
+    @if (biosReview; as plan) {
+      <p>{{biosReady}} {{biosReady === 1 ? 'BIOS file' : 'BIOS files'}} will be added to /{{plan.folder}} on the SD card.</p>
+      <ng-container [ngTemplateOutlet]="biosPlanRows" [ngTemplateOutletContext]="{ $implicit: plan }"/>
+    }
+    <div class="dialog-actions">
+      <button type="submit" value="cancel" autofocus>Cancel</button>
+      <button type="submit" class="primary" value="upload" [disabled]="!!busy || !biosReady">Upload BIOS</button>
+    </div>
+  </form>
+</dialog>
+<dialog #ejectDialog aria-labelledby="eject-reader-title" (close)="onEjectDialogClose(ejectDialog)">
+  <form method="dialog">
+    <h2 id="eject-reader-title">Eject the whole card reader?</h2>
+    <p>Windows ejects all slots in this reader together. Any other cards in it will also be disconnected.</p>
+    <div class="dialog-actions">
+      <button type="submit" value="cancel" autofocus>Cancel</button>
+      <button type="submit" value="eject" class="primary">Eject reader</button>
+    </div>
+  </form>
+</dialog>
+<dialog #cardDetailsDialog class="card-details-dialog" aria-labelledby="card-details-title">
+  <form method="dialog">
+    <h2 id="card-details-title">{{cardRevision ? 'Edit card details' : 'Set up this card'}}</h2>
+    <p>These details are saved as <code>roms-curator.txt</code> at the root of the mounted volume. They do not change its Windows volume label.</p>
+    @if (cardDraft; as card) {
+      <div class="card-details-grid">
+        <label>Card name <input type="text" maxlength="120" required [value]="card.cardName" (input)="card.cardName = $any($event.target).value" [disabled]="!!busy"></label>
+        <label>Handheld <select [value]="cardDeviceChoice" (change)="chooseCardDevice($any($event.target).value)" [disabled]="!!busy">
+          <option value="">No device association</option>
+          @for (device of cardDeviceOptions; track device.id) {
+            <option [value]="device.id">{{device.name}}{{device.variant ? ' — ' + device.variant : ''}}</option>
+          }
+          <option value="__new__">Add new device…</option>
+        </select></label>
+        @if (cardDeviceChoice === '__new__') {
+          <label>Device name <input type="text" maxlength="120" required [value]="card.deviceName" (input)="card.deviceName = $any($event.target).value" [disabled]="!!busy"></label>
+          <label>Variant <input type="text" maxlength="80" placeholder="Color, owner, or serial suffix" [value]="card.deviceVariant" (input)="card.deviceVariant = $any($event.target).value" [disabled]="!!busy"></label>
+        }
+        <label>Slot <select [value]="card.slot" (change)="card.slot = $any($event.target).value" [disabled]="!!busy">
+          @for (option of cardSlots; track option.id) { <option [value]="option.id">{{option.label}}</option> }
+        </select></label>
+        <label>Role <select [value]="card.role" (change)="card.role = $any($event.target).value" [disabled]="!!busy">
+          @for (option of cardRoles; track option.id) { <option [value]="option.id">{{option.label}}</option> }
+        </select></label>
+        <label>Firmware <input type="text" maxlength="120" [value]="card.firmware" (input)="card.firmware = $any($event.target).value" [disabled]="!!busy"></label>
+        <label>ROM root <input type="text" maxlength="4096" placeholder="ROMS" [value]="card.romRoot" (input)="card.romRoot = $any($event.target).value" [disabled]="!!busy"></label>
+        <label class="card-notes">Notes <textarea maxlength="1000" rows="4" [value]="card.notes" (input)="card.notes = $any($event.target).value" [disabled]="!!busy"></textarea></label>
+      </div>
+      @if (card.cardId) { <small>Card ID: <code>{{card.cardId}}</code></small> }
+    } @else {
+      <p class="message error" role="alert">{{cardDialogError || 'The existing card details cannot be edited.'}}</p>
+    }
+    <div class="dialog-actions">
+      <button type="submit" value="cancel" [disabled]="!!busy">Cancel</button>
+      @if (cardDraft) { <button type="button" class="primary" (click)="saveCardDetails(cardDetailsDialog)" [disabled]="!!busy || !cardDraft.cardName.trim() || (cardDeviceChoice === '__new__' && !cardDraft.deviceName.trim())">Save card details</button> }
+    </div>
+  </form>
+</dialog>
+<dialog #newIdDialog aria-labelledby="new-card-id-title">
+  <form method="dialog">
+    <h2 id="new-card-id-title">Assign a new card ID?</h2>
+    <p>This changes only this mounted card's portable identity. Its name, device details, ROMs, and Windows volume label stay unchanged.</p>
+    <div class="dialog-actions">
+      <button type="submit" value="cancel" autofocus>Cancel</button>
+      <button type="button" class="primary" (click)="assignNewCardId(newIdDialog)" [disabled]="!!busy">Assign new ID</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="discard-dialog" aria-labelledby="discard-title" (close)="onDiscardDialogClose($event)">
+  <form method="dialog">
+    <h2 id="discard-title">Discard unsaved edits?</h2>
+    <p>Your changes to this ROM list have not been saved.</p>
+    <div class="actions">
+      <button type="submit" value="cancel" autofocus>Keep editing</button>
+      <button type="submit" class="primary" value="discard">Discard edits</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="removal-dialog" #removeDialog aria-labelledby="remove-roms-title" (close)="onRemovalDialogClose($event)">
+  <form method="dialog">
+    <h2 id="remove-roms-title">Remove unlisted ROMs</h2>
+    @if (removalPreview; as preview) {
+      @if (preview.files.length) {
+        <p>Permanently remove {{preview.files.length}} {{preview.files.length === 1 ? 'file' : 'files'}} ({{formatBytes(preview.totalBytes)}}) from <strong>{{sdFolder}}</strong> using “{{profile?.name}}”.</p>
+        <ul class="removal-files" tabindex="0" aria-label="Files to remove">
+          @for (file of preview.files; track file.path) {
+            <li><span class="file-name">{{file.path}}</span><small>{{formatBytes(file.bytes)}}</small></li>
+          }
+        </ul>
+      } @else {
+        <p>No unlisted ROM files are eligible for removal on this card.</p>
+      }
+    }
+    <div class="actions">
+      <button type="submit" value="cancel" autofocus>{{removalPreview?.files?.length ? 'Cancel' : 'Close'}}</button>
+      @if (removalPreview?.files?.length) { <button type="submit" class="delete-list" value="remove">Permanently remove</button> }
+    </div>
+  </form>
+</dialog>
+<dialog #deleteDialog aria-labelledby="delete-list-title" (close)="onDeleteDialogClose($event)">
+  <form method="dialog">
+    <h2 id="delete-list-title">Delete “{{savedListName}}”?</h2>
+    <p>The saved list will move to <code>deleted_lists</code>. Your ROM files will stay where they are.</p>
+    @if (hasUnsavedEdits) { <p>Unsaved edits to this list will be discarded.</p> }
+    <div class="actions">
+      <button type="submit" value="cancel" autofocus>Cancel</button>
+      <button type="submit" class="delete-list" value="delete">Delete list</button>
+    </div>
+  </form>
+</dialog>
+</div>

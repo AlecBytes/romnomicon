@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": { "analytics": false },
+  "projects": {
+    "rom-curator": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "src",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": "dist/rom-curator",
+            "index": "src/index.html",
+            "browser": "src/main.ts",
+            "tsConfig": "tsconfig.json",
+            "assets": [
+              { "glob": "*.{png,txt}", "input": "Imgs/logos", "output": "/assets/system-logos/" },
+              { "glob": "*.txt", "input": "src/theme-assets", "output": "/assets/theme-licenses/" }
+            ],
+            "styles": ["src/styles.css", "src/retro-themes.css"],
+            "optimization": { "styles": { "minify": true, "inlineCritical": false } }
+          }
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": { "buildTarget": "rom-curator:build" }
+        }
+      }
+    }
+  }
+}

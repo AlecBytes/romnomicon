@@ -1,0 +1,16 @@
+{
+  "productName": "ROMnomicon",
+  "version": "1.3.0",
+  "identifier": "local.romcurator.desktop",
+  "build": {
+    "beforeDevCommand": "npm run start",
+    "devUrl": "http://localhost:4200",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist/rom-curator/browser"
+  },
+  "app": {
+    "windows": [{ "label": "main", "title": "ROMnomicon", "width": 1050, "height": 760, "minWidth": 760, "minHeight": 560 }],
+    "security": { "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' blob:" }
+  },
+  "bundle": { "active": false }
+}

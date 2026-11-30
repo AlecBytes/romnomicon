@@ -1,0 +1,11 @@
+# ROMnomicon agent instructions
+
+Read the [README](README.md), [architecture](docs/ARCHITECTURE.md), and [testing plan](docs/TESTING.md). The workspace-level `../../AGENTS.md` applies.
+
+- Main covers ROM lists, comparison and additive copies between the local library and a selected SD card. Keep comparison and copying in the Rust core, native dialog IPC in Tauri, and presentation in Angular.
+- Compare is read-only. Copy requires an explicit action and may only add missing listed ROMs, required dependencies, and reviewed BIOS additions to the selected SD card. Preserve the local BIOS tree and existing card contents. Reject reparse points and publish verified files without replacement. Keep BIOS identification and copy policy in the Rust core and use synthetic fixtures for writes.
+- Update the bundled BIOS catalog from reference metadata only. Record source revisions, check firmware layouts before adding placement rules, and preserve upstream metadata attribution.
+- SD card removal requires a separately confirmed preview. Revalidate the selected card and files before removal. Preserve listed ROMs and their dependencies, protected directories, and the local library.
+- After every ROMnomicon change, run `npm.cmd --silent run release` from the project root. The script verifies the Windows x64 executable and reports whether it was rebuilt or already current. On success, give the owner a link to the executable it reports.
+- The earlier Card Settings workflow is preserved on `card-settings-checkpoint`.
+- Custom ROM naming (display names and renamed SD card copies) was abandoned at the owner's request. Its last state is preserved on `custom-naming-checkpoint`. Do not reintroduce it unless the owner asks.

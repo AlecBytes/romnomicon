@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ROMnomicon · Redesign prototype</title>
+<style>
+  :root{color-scheme:light;--bg:#edf1f5;--surface:#fff;--subtle:#f6f8fa;--ink:#172639;--muted:#47596a;--line:#dce3ea;--strong-line:#aebbc8;--accent:#205c57;--accent-dark:#164742;--accent-soft:#e6f2ef;--blue:#244f78;--blue-soft:#e6eff8;--amber:#754501;--amber-soft:#fff0d4;--danger:#8c3430;--danger-soft:#fff0ee;font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink)}
+  h1,h2,h3,p{margin:0}
+  h1{font-size:clamp(28px,4vw,38px);line-height:1.15;letter-spacing:-.043em}
+  h2{font-size:20px;line-height:1.25;letter-spacing:-.025em}
+  h3{font-size:15px;line-height:1.4}
+  button,select,input,summary{font:inherit}
+  button,select,input:not([type=checkbox]){min-height:40px;border:1px solid var(--strong-line);border-radius:8px;background:var(--surface);color:inherit;padding:8px 12px}
+  select,input:not([type=checkbox]){width:100%;min-width:0}
+  button{cursor:pointer;font-weight:600;white-space:normal}
+  button:hover:not(:disabled),summary:hover{background:var(--subtle)}
+  button:disabled,select:disabled,input:disabled{cursor:default;opacity:.62}
+  :focus-visible{outline:3px solid #417cc5;outline-offset:3px}
+  input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+  small,.muted{color:var(--muted)}
+  code{font:inherit;overflow-wrap:anywhere}
+  .primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .primary:hover:not(:disabled){background:var(--accent-dark)}
+  .quiet{border-color:transparent;background:transparent;color:var(--accent);padding-inline:8px}
+  .bar{background:var(--surface);border-bottom:1px solid var(--line)}
+  .bar-inner{max-width:1280px;margin:auto;display:flex;align-items:center;gap:24px;padding:12px clamp(16px,4vw,44px);min-height:70px}
+  .brand{display:flex;align-items:center;gap:10px;font-size:17px;letter-spacing:-.025em;white-space:nowrap}
+  .mark{display:grid;width:30px;height:30px;place-items:center;border-radius:8px;background:var(--accent);color:#fff;font-weight:700;font-size:13px;letter-spacing:-.035em}
+  nav{display:flex;align-items:center;gap:4px}
+  nav button{border-color:transparent;background:transparent;white-space:nowrap;padding-inline:12px}
+  nav [aria-current=page]{background:var(--accent-soft);color:var(--accent-dark)}
+  .prototype{margin-left:auto;color:var(--muted);font-size:12px;white-space:nowrap}
+  main{max-width:1280px;margin:auto;padding:28px clamp(16px,4vw,44px) 40px;display:grid;gap:18px}
+  .intro{display:grid;gap:5px}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;min-width:0;box-shadow:0 1px 2px #16263808}
+  .setup{padding:16px 18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:start;gap:14px}
+  .field{display:grid;gap:6px;min-width:0}
+  .field label,.field-label{font-size:13px;font-weight:650}
+  .field small{font-size:12px;overflow-wrap:anywhere}
+  .field-row{display:flex;gap:6px;min-width:0;align-items:center}
+  .field-row select{flex:1}
+  .field-row .quiet{white-space:nowrap}
+  .setup-action{padding-top:25px}
+  .setup-note{grid-column:1/-1;color:var(--muted);font-size:13px}
+  .result-head,.editor-head{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:19px 20px 14px}
+  .result-head small,.editor-head small{display:block;margin-top:4px}
+  .actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .copy-scope{display:block;text-align:right;font-size:12px}
+  .menu{position:relative}
+  .menu>summary{list-style:none;cursor:pointer;padding:8px 11px;border:1px solid var(--strong-line);border-radius:8px;min-height:40px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .menu>summary::-webkit-details-marker{display:none}
+  .menu[open]>summary{background:var(--subtle)}
+  .menu-panel{position:absolute;z-index:2;right:0;top:calc(100% + 6px);min-width:224px;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:6px;box-shadow:0 8px 24px #17263918;display:grid;gap:3px}
+  .menu-panel button{text-align:left;border-color:transparent;white-space:nowrap}
+  .stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-block:1px solid var(--line);background:var(--subtle)}
+  .stats div{padding:10px 16px;min-width:0}
+  .stats div+div{border-inline-start:1px solid var(--line)}
+  .stats b{display:block;font-size:22px;line-height:1.15;font-variant-numeric:tabular-nums}
+  .stats small{font-size:12px}
+  .green{color:var(--accent)} .blue{color:var(--blue)} .amber{color:var(--amber)}
+  .toolrow{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 18px}
+  .filters{display:flex;flex-wrap:wrap;gap:4px}
+  .filters button{border-color:transparent;min-height:35px;padding:5px 9px;color:var(--muted)}
+  .filters [aria-pressed=true]{background:var(--accent-soft);color:var(--accent-dark)}
+  .toolrow input[type=search]{width:min(100%,235px)}
+  .table-wrap{overflow-x:auto;max-width:100%}
+  table{border-collapse:collapse;text-align:left;width:100%;min-width:600px;table-layout:fixed}
+  th,td{padding:10px 16px;vertical-align:middle;overflow-wrap:anywhere;border-top:1px solid var(--line)}
+  th{font-weight:600}
+  thead th{background:#f0f4f7;color:var(--muted);font-size:12px}
+  .compare-table th:first-child{width:42%}
+  .compare-table thead th:last-child{width:146px}
+  .system-row th{background:#f3f6f8;color:#294258;font-size:13px}
+  .system-row small{margin-left:8px;font-weight:400}
+  tbody tr:not(.system-row):not(.review):hover{background:#fafcfd}
+  .badge{display:inline-block;padding:3px 8px;border-radius:6px;font-size:12px;font-weight:600;line-height:1.5;background:#eef1f4;color:#47596a}
+  .badge.match{background:var(--accent-soft);color:var(--accent-dark)}
+  .badge.present{background:var(--blue-soft);color:var(--blue)}
+  .badge.warn{background:var(--amber-soft);color:var(--amber)}
+  .table-link{min-height:32px;padding-block:4px;white-space:nowrap}
+  .review td{background:#fff9ed}
+  .review-columns{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .empty{padding:38px 20px;text-align:center;border-top:1px solid var(--line);display:grid;gap:6px}
+  .result-status{margin:0 20px 13px;padding:11px 13px;border-radius:8px;background:var(--accent-soft);color:var(--accent-dark)}
+  .result-status.error{background:var(--danger-soft);color:var(--danger)}
+  .result-status ul{margin:4px 0 0;padding-left:20px}
+  progress{display:block;width:100%;height:10px;margin-top:7px;accent-color:var(--accent)}
+  .list-top{padding:16px 18px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+  .list-top .field{width:min(100%,320px);margin-right:auto}
+  .workspace{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:390px}
+  .sidebar{background:var(--subtle);border-right:1px solid var(--line);border-radius:14px 0 0 14px;padding:16px 12px;min-width:0}
+  .sidebar h2{font-size:14px;margin:0 8px 9px}
+  .systems{display:grid;gap:5px}
+  .systems button{border:1px solid transparent;background:transparent;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px}
+  .systems button[aria-pressed=true]{background:var(--accent-soft);border-color:#c6ddd6;color:var(--accent-dark)}
+  .systems button small{white-space:nowrap;font-weight:400}
+  .editing{min-width:0;display:flex;flex-direction:column}
+  .editor-head label{font-size:13px;font-weight:600}
+  .editor-head .field{width:min(100%,320px)}
+  .system-toolbar{border-top:1px solid var(--line)}
+  .system-toolbar .actions{flex:1;justify-content:flex-end}
+  .list-table{min-width:380px}
+  .list-table th:first-child{width:56px}
+  .list-table th:last-child{width:37%}
+  .list-table label{cursor:pointer}
+  .list-table td:last-child{color:var(--muted);font-size:12px}
+  .footer{position:sticky;bottom:0;background:var(--surface);padding:12px 18px;border-top:1px solid var(--line);border-radius:0 0 14px 0;margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .footer strong{display:block}
+  .editor-message{margin:0 20px 14px;color:var(--accent-dark);font-size:13px}
+  dialog{max-width:min(440px,calc(100vw - 32px));width:100%;border:1px solid var(--line);border-radius:14px;color:var(--ink);background:var(--surface);padding:22px;box-shadow:0 20px 60px #17263930}
+  dialog::backdrop{background:#14233566}
+  dialog p{margin:9px 0 16px;color:var(--muted)}
+  dialog .actions{margin-top:16px;justify-content:flex-end}
+  @media(max-width:920px){.setup{grid-template-columns:repeat(2,minmax(0,1fr))}.setup-action{justify-self:start}.toolrow input[type=search]{width:min(100%,210px)}}
+  @media(max-width:650px){.bar-inner{flex-wrap:wrap;gap:8px 14px}.prototype{white-space:normal}.setup{grid-template-columns:1fr}.setup-action{padding-top:0}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats div{border-bottom:1px solid var(--line)}.copy-scope{text-align:left}.workspace{grid-template-columns:1fr}.sidebar{border-right:0;border-bottom:1px solid var(--line);border-radius:14px 14px 0 0}.systems{grid-template-columns:repeat(2,minmax(0,1fr))}.footer{border-radius:0 0 14px 14px}.toolrow input[type=search]{width:100%}}
+</style>
+</head>
+<body>
+<header class="bar"><div class="bar-inner">
+  <strong class="brand"><span class="mark" aria-hidden="true">RN</span> ROMnomicon</strong>
+  <nav aria-label="Workspace" id="navigation"></nav>
+  <span class="prototype">Prototype · Sample data</span>
+</div></header>
+<main id="workspace"></main>
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<script>
+'use strict';
+const systems = ['Game Boy Advance', 'Mega Drive', 'PlayStation', 'Super Nintendo'];
+const roms = [
+  ['gba-01',0,'Amber Trail.gba','gba'], ['gba-02',0,'Cloud Circuit.gba','gba'],
+  ['gba-03',0,'Paper Kingdom.gba','gba'], ['gba-04',0,'River Courier.gba','gba'],
+  ['gba-05',0,'Sunset Orchard.gba','gba'], ['gba-06',0,'Tin Harbor.gba','gba'],
+  ['md-01',1,'Cobalt Rally.md','megadrive'], ['md-02',1,'Desert Signal.md','megadrive'],
+  ['md-03',1,'Marble Coast.md','megadrive'], ['md-04',1,'Palace of Wind.md','megadrive'],
+  ['md-05',1,'Starline Patrol.md','megadrive'], ['md-06',1,'Thunder Docks.md','megadrive'],
+  ['ps-01',2,'Atlas Station.chd','psx'], ['ps-02',2,'Blue Meridian.cue','psx'],
+  ['ps-03',2,'Night Express.chd','psx'], ['ps-04',2,'Valley Observatory.chd','psx'],
+  ['ps-05',2,'Winter Arcade.chd','psx'], ['ps-06',2,'Zenith Run.chd','psx'],
+  ['sn-01',3,'Acorn Crossing.sfc','snes'], ['sn-02',3,'Copper Canyon.sfc','snes'],
+  ['sn-03',3,'Moon Garden.sfc','snes'], ['sn-04',3,'Snow Lantern.sfc','snes']
+].map(([id, system, name, folder]) => ({id, system, name, path:`${folder}/${name}`}));
+const lists = [
+  {id:'weekend',name:'Weekend picks',items:['gba-02','gba-03','gba-04','md-01','md-02','md-03','ps-01','ps-02','ps-03','ps-04','sn-01','sn-02']},
+  {id:'arcade',name:'Quick sessions',items:['gba-01','gba-05','md-05','md-06','ps-05','sn-04']},
+  {id:'empty',name:'Empty list',items:[]}
+];
+const cards = [
+  {id:'pocket',name:'Pocket card',drive:'E:',folder:'E:\\Roms',items:new Set(['gba-02','gba-04','md-01','md-03','ps-01','ps-03','sn-01'])},
+  {id:'travel',name:'Travel card',drive:'F:',folder:'',items:new Set(['gba-01','md-05','ps-05'])},
+  {id:'readonly',name:'Read-only card',drive:'G:',folder:'G:\\Roms',items:new Set(['gba-02','md-01','ps-01']),readOnly:true}
+];
+const library = new Set(roms.map(rom => rom.id).filter(id => !['gba-04','md-03','ps-03','ps-04'].includes(id)));
+const filters = [['differences','Differences'],['onlyLocal','Only in library'],['onlyCard','Only on SD'],['review','Needs review'],['all','All']];
+const workspace = document.querySelector('#workspace');
+const navigation = document.querySelector('#navigation');
+const dialog = document.querySelector('#dialog');
+const state = {page:'compare',card:'pocket',list:'weekend',libraryPath:'D:\\RetroGames\\ROMS',filter:'differences',search:'',results:null,busy:null,report:null,expanded:new Set(),draft:null,system:0,listSearch:'',saved:false};
+
+function escape(value) {return String(value).replace(/[&<>"']/g,char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));}
+function activeCard() {return cards.find(card => card.id === state.card);}
+function activeList() {return lists.find(list => list.id === state.list);}
+function focused(id) {document.getElementById(id)?.focus({preventScroll:true});}
+function disabled(value) {return value ? ' disabled' : '';}
+function selected(value) {return value ? ' selected' : '';}
+function pressed(value) {return value ? 'true' : 'false';}
+function options(items,current) {return items.map(([value,text]) => `<option value="${escape(value)}"${selected(value===current)}>${escape(text)}</option>`).join('');}
+function blocker() {
+  if (!state.libraryPath) return 'Choose your local ROM library.';
+  if (!activeCard()) return 'Choose an SD card.';
+  if (!activeCard().folder) return 'Choose the ROM folder on this card.';
+  if (!activeList()) return 'Choose a ROM list.';
+  return '';
+}
+function matches() {
+  const card = activeCard();
+  return roms.filter(rom => activeList().items.includes(rom.id)).map(rom => {
+    const local = library.has(rom.id);
+    const onCard = card.items.has(rom.id);
+    const review = card.id === 'pocket' && rom.id === 'ps-03' && onCard && !local;
+    const status = review ? 'review' : local && onCard ? 'match' : local ? 'onlyLocal' : onCard ? 'onlyCard' : 'missing';
+    return {...rom,local,onCard,status};
+  });
+}
+function resetResults() {state.results=null;state.report=null;state.expanded.clear();}
+function makeDialog(title,description,body,action,onSubmit,closingFocus=document.activeElement?.id) {
+  dialog.innerHTML=`<form method="dialog"><h2 id="dialog-title">${escape(title)}</h2><p>${escape(description)}</p>${body}<div class="actions"><button type="button" id="cancel-dialog">Cancel</button><button class="primary" id="confirm-dialog" value="confirm">${escape(action)}</button></div></form>`;
+  const form=dialog.querySelector('form');
+  dialog.querySelector('#cancel-dialog').onclick=()=>dialog.close('cancel');
+  dialog.onclose=()=>{if(dialog.returnValue==='confirm') onSubmit(new FormData(form)); if(closingFocus) focused(closingFocus);};
+  dialog.returnValue='';
+  dialog.showModal();
+}
+function render() {
+  const active = document.activeElement;
+  const activeId = active?.id;
+  const caret = active?.matches('input[type=search],input[type=text]') ? [active.selectionStart,active.selectionEnd] : null;
+  navigation.innerHTML=[['compare','Compare'],['lists','ROM Lists']].map(([id,label])=>`<button id="nav-${id}" data-action="nav" data-value="${id}"${state.page===id?' aria-current="page"':''}${disabled(state.busy)}>${label}</button>`).join('');
+  workspace.innerHTML=state.page==='compare'?renderCompare():renderLists();
+  if(activeId) focused(activeId);
+  if(caret && document.activeElement?.id===activeId) document.activeElement.setSelectionRange(...caret);
+}
+function renderCompare() {
+  const card=activeCard(), list=activeList(), reason=blocker();
+  return `<header class="intro"><h1>Compare</h1><p class="muted">Check a ROM list against your library and SD card.</p></header>
+    <section class="panel setup" aria-label="Comparison setup">
+      <div class="field"><span class="field-label">Local ROM Library</span><div class="field-row"><button id="choose-library" data-action="library"${disabled(state.busy)}>${state.libraryPath?'Change folder':'Choose folder'}</button></div><small>${escape(state.libraryPath||'No library selected')}</small></div>
+      <div class="field"><label for="card">SD card</label><div class="field-row"><select id="card"${disabled(state.busy)}>${options([['','Select an SD card'],...cards.map(item=>[item.id,`${item.name} · ${item.drive}`])],state.card)}</select><button class="quiet" id="refresh" data-action="refresh"${disabled(state.busy)}>Refresh</button></div>${card?.folder?`<small>${escape(card.folder)}</small>`:card?`<button class="quiet" id="choose-sd-folder" data-action="sd-folder">Choose ROM folder</button>`:'<small>No card selected</small>'}</div>
+      <div class="field"><label for="compare-list">ROM list</label><select id="compare-list"${disabled(state.busy)}>${options([['','Select a ROM list'],...lists.map(item=>[item.id,`${item.name} · ${item.items.length} ROMs`])],state.list)}</select></div>
+      <div class="setup-action"><button class="primary" id="compare" data-action="compare"${reason?' aria-describedby="compare-reason"':''}${disabled(reason||state.busy)}>Compare</button></div>
+      ${reason?`<p class="setup-note" id="compare-reason">${reason}</p>`:''}
+    </section>${renderResults(card,list)}`;
+}
+function renderResults(card,list) {
+  const rows=state.results||[];
+  const counts={match:0,onlyLocal:0,onlyCard:0,missing:0,review:0};
+  for(const row of rows) counts[row.status]++;
+  const progress=state.busy?`<div class="result-status" role="status">${escape(state.busy.message)}<progress aria-label="${escape(state.busy.message)}"${state.busy.total?` value="${state.busy.checked}" max="${state.busy.total}"`:''}></progress></div>`:'';
+  const report=state.report?`<div class="result-status${state.report.errors.length?' error':''}" role="status"><strong>${escape(state.report.message)}</strong>${state.report.errors.length?`<ul>${state.report.errors.map(error=>`<li>${escape(error)}</li>`).join('')}</ul>`:''}</div>`:'';
+  const heading=`<div class="result-head"><div><h2 id="results-title" tabindex="-1">Results</h2>${state.results?`<small>${escape(list.name)} · ${escape(card.name)} · ${rows.length} listed</small>`:''}</div>`;
+  if(!state.results) return `<section class="panel" aria-labelledby="results-title">${heading}</div>${progress}${report}${state.busy?'':`<div class="empty"><h3>No comparison yet</h3><p class="muted">${blocker()||'Select Compare to see what is on each side.'}</p></div>`}</section>`;
+  const control=`<div><div class="actions"><button class="primary" id="copy-all" data-action="copy" data-value="to-card"${disabled(state.busy||!counts.onlyLocal)}>Copy all to SD card${counts.onlyLocal?` (${counts.onlyLocal})`:''}</button>${counts.onlyCard ? `<details class="menu"><summary>More copy options <span aria-hidden="true">⌄</span></summary><div class="menu-panel"><button id="copy-library" data-action="copy" data-value="to-library"${disabled(state.busy)}>Copy all to library (${counts.onlyCard})</button>${counts.onlyLocal?`<button id="sync" data-action="copy" data-value="both"${disabled(state.busy)}>Sync missing ROMs (${counts.onlyLocal+counts.onlyCard})</button>`:''}</div></details>`:''}</div><small class="copy-scope">${counts.onlyLocal||counts.onlyCard?'Bulk copy uses the full list. Existing files are kept.':'No listed ROMs are ready to copy.'}</small></div>`;
+  const stats=[['match','Matching filenames','green'],['onlyLocal','Only in library','blue'],['onlyCard','Only on SD','blue'],['missing','Missing from both',''],['review','Needs review','amber']];
+  const term=state.search.trim().toLowerCase();
+  const visible=rows.filter(row=>(state.filter==='all'||(state.filter==='differences'?row.status!=='match':row.status===state.filter))&&[row.name,row.path,systems[row.system]].some(text=>text.toLowerCase().includes(term)));
+  const toolbar=rows.length?`<div class="toolrow"><div class="filters" role="group" aria-label="Filter comparison">${filters.map(([id,label])=>`<button id="filter-${id}" data-action="filter" data-value="${id}" aria-pressed="${pressed(state.filter===id)}"${disabled(state.busy)}>${label}</button>`).join('')}</div><input type="search" id="result-search" aria-label="Search comparison" placeholder="Search ROMs or paths" value="${escape(state.search)}"${disabled(state.busy)}></div>`:'';
+  const empty=!rows.length?'This ROM list is empty.':!term&&state.filter==='differences'&&counts.match===rows.length?'All listed filenames match.':'No ROMs match these filters.';
+  return `<section class="panel" aria-labelledby="results-title">${heading}${control}</div>${progress}${report}<div class="stats" aria-label="Comparison counts">${stats.map(([id,label,color])=>`<div><b class="${color}" data-count="${id}">${counts[id]}</b><small>${label}</small></div>`).join('')}</div>${toolbar}
+    ${visible.length?`<div class="table-wrap" role="region" tabindex="0" aria-label="Comparison table"><table class="compare-table"><thead><tr><th scope="col">ROM</th><th scope="col">Local Library</th><th scope="col">SD Card</th><th scope="col">Action</th></tr></thead>
+    ${systems.map((system,index)=>{const group=visible.filter(row=>row.system===index);return group.length?`<tbody><tr class="system-row"><th scope="rowgroup" colspan="4">${system}<small>${group.length}</small></th></tr>${group.map(renderResultRow).join('')}</tbody>`:'';}).join('')}</table></div>`:`<div class="empty"><h3>${empty}</h3></div>`}</section>`;
+}
+function renderResultRow(row) {
+  const expanded=state.expanded.has(row.id);
+  const badge=present=>row.status==='match'?'<span class="badge match">Match</span>':present?'<span class="badge present">Present</span>':'<span class="badge">Missing</span>';
+  let action='';
+  if(row.status==='onlyLocal'||row.status==='onlyCard') action=`<button class="quiet table-link" id="copy-${row.id}" data-action="copy" data-value="${row.status==='onlyLocal'?'to-card':'to-library'}" data-rom="${row.id}"${disabled(state.busy)}>${row.status==='onlyLocal'?'Copy to SD':'Copy to library'}</button>`;
+  if(row.status==='review') action=`<button class="quiet table-link" id="review-${row.id}" data-action="review" data-value="${row.id}" aria-expanded="${pressed(expanded)}"${expanded?` aria-controls="paths-${row.id}"`:''}${disabled(state.busy)}>${expanded?'Hide paths':'Review paths'}</button>`;
+  return `<tr><th scope="row">${row.name}</th><td>${badge(row.local)}</td><td>${row.status==='review'?'<span class="badge warn">Multiple paths</span>':badge(row.onCard)}</td><td>${action}</td></tr>${expanded?`<tr class="review" id="paths-${row.id}"><td colspan="4"><div class="review-columns"><div><strong>Local Library</strong><br><small>Missing</small></div><div><strong>SD Card · Multiple source paths</strong><br><code>PSX/Europe/${row.name}</code><br><code>PS1/USA/${row.name}</code></div></div></td></tr>`:''}`;
+}
+function openDraft(list) {
+  const items=new Set(list?.items||[]);
+  state.draft={id:list?.id||'',name:list?.name||'',items,source:new Set(library),initialName:list?.name||'',initialItems:new Set(items)};
+  state.system=roms.find(rom=>items.has(rom.id))?.system??0;
+  state.listSearch='';state.saved=false;
+}
+function changed() {
+  const draft=state.draft;
+  return draft && (draft.name!==draft.initialName||draft.items.size!==draft.initialItems.size||[...draft.items].some(id=>!draft.initialItems.has(id)));
+}
+function discardBefore(action) {
+  if (state.page==='lists'&&changed()) {makeDialog('Discard unsaved edits?','Your changes to this ROM list have not been saved.','', 'Discard edits', action);return;}
+  action();
+}
+function available(system) {return roms.filter(rom=>rom.system===system&&(state.draft.source.has(rom.id)||state.draft.items.has(rom.id)));}
+function renderLists() {
+  const draft=state.draft;
+  const systemRows=available(state.system);
+  const term=state.listSearch.trim().toLowerCase();
+  const shown=systemRows.filter(rom=>[rom.name,rom.path].some(text=>text.toLowerCase().includes(term)));
+  const currentSelected=systemRows.filter(rom=>draft.items.has(rom.id)).length;
+  const canSave=Boolean(draft.name.trim())&&(changed()||!draft.id);
+  return `<header class="intro"><h1>ROM Lists</h1><p class="muted">Organize the ROMs you want to compare or copy.</p></header>
+    <section class="panel list-top" aria-label="List controls"><div class="field"><label for="edit-list">Saved list</label><select id="edit-list">${options([['','New list'],...lists.map(list=>[list.id,list.name])],draft.id)}</select></div><div class="actions"><button id="new-list" data-action="new">New list</button><details class="menu"><summary>Create from folder <span aria-hidden="true">⌄</span></summary><div class="menu-panel"><button id="import-library" data-action="import" data-value="library"${disabled(!state.libraryPath)}>Use local library</button><button id="import-card" data-action="import" data-value="card"${disabled(!activeCard()?.folder)}>Use SD ROM folder</button><button id="import-browse" data-action="import" data-value="browse">Browse folders</button></div></details></div></section>
+    <section class="panel workspace" aria-label="List editor"><aside class="sidebar" aria-label="Systems"><h2>Systems</h2><div class="systems">${systems.map((system,index)=>{const items=available(index);return `<button id="system-${index}" data-action="system" data-value="${index}" aria-pressed="${pressed(state.system===index)}"><span>${system}</span><small aria-label="${items.filter(rom=>draft.items.has(rom.id)).length} selected out of ${items.length}">${items.filter(rom=>draft.items.has(rom.id)).length} / ${items.length}</small></button>`;}).join('')}</div></aside>
+      <div class="editing"><div class="editor-head"><div class="field"><label for="list-name">List name</label><input type="text" id="list-name" value="${escape(draft.name)}" placeholder="Name this list" maxlength="160"></div></div>
+      ${state.saved?'<p class="editor-message" role="status">List saved.</p>':''}
+      <div class="toolrow system-toolbar"><div><h2>${systems[state.system]}</h2><small>${currentSelected} of ${systemRows.length} selected</small></div><div class="actions"><input type="search" id="list-search" aria-label="Search this system" placeholder="Search this system" value="${escape(state.listSearch)}"><button id="select-all" data-action="select-all"${disabled(currentSelected===systemRows.length)}>Select all (${systemRows.length})</button></div></div>
+      ${shown.length?`<div class="table-wrap" role="region" tabindex="0" aria-label="ROM selection table"><table class="list-table"><thead><tr><th scope="col" aria-label="Selected"></th><th scope="col">ROM</th><th scope="col">Path</th></tr></thead><tbody>${shown.map(rom=>`<tr><td><input type="checkbox" id="list-${rom.id}" data-rom="${rom.id}"${draft.items.has(rom.id)?' checked':''} aria-labelledby="name-${rom.id}"></td><th scope="row"><label id="name-${rom.id}" for="list-${rom.id}">${rom.name}</label></th><td>${rom.path}</td></tr>`).join('')}</tbody></table></div>`:`<div class="empty"><h3>${systemRows.length?'No ROMs match your search.':'No ROMs available for this system.'}</h3></div>`}
+      <footer class="footer"><div><strong>${draft.items.size} selected</strong>${changed()?'<small>Unsaved changes</small>':''}</div><div class="actions"><button id="use-list" data-action="use-list"${disabled(!draft.id||changed())}>Use in Compare</button><button class="primary" id="save-list" data-action="save"${disabled(!canSave)}>Save list</button></div></footer></div></section>`;
+}
+function wait(ms) {return new Promise(resolve=>setTimeout(resolve,ms));}
+async function compare() {
+  if(blocker()||state.busy) return;
+  resetResults();state.filter='differences';state.search='';
+  for(const message of ['Scanning the local library…','Scanning the SD card…']) {state.busy={message};render();await wait(260);}
+  const rows=matches();
+  const total=rows.length;
+  for(const checked of [Math.ceil(total/2),total]) {state.busy={message:`Matching filenames · ${checked} of ${total}`,checked,total};render();await wait(220);}
+  state.results=rows;state.busy=null;render();focused('results-title');
+}
+async function copy(direction,romId) {
+  if(state.busy||!state.results) return;
+  const card=activeCard();
+  const rows=state.results.filter(row=>(!romId||row.id===romId)&&((direction!=='to-library'&&row.status==='onlyLocal')||(direction!=='to-card'&&row.status==='onlyCard')));
+  if(!rows.length) return;
+  state.report=null;state.busy={message:`Copying and verifying ${rows.length} ${rows.length===1?'ROM':'ROMs'}…`};render();await wait(650);
+  const errors=[];let copied=0;
+  for(const row of rows) {
+    if(row.status==='onlyLocal'&&card.readOnly) {errors.push(`${row.name} · ${card.name} is write-protected.`);continue;}
+    (row.status==='onlyLocal'?card.items:library).add(row.id);copied++;
+  }
+  state.busy=null;state.results=matches();state.expanded.clear();
+  state.report={message:`${copied} ${copied===1?'ROM copied':'ROMs copied'}`,errors};render();focused('results-title');
+}
+function importFolder(source) {
+  const load=(ids,name)=>{openDraft();state.draft.name=name;state.draft.source=new Set(ids);state.draft.items=new Set(ids);state.system=roms.find(rom=>state.draft.items.has(rom.id))?.system??0;render();focused('list-name');};
+  if(source==='library') load(library,'Local library import');
+  else if(source==='card') load(activeCard().items,activeCard().name);
+  else makeDialog('Choose a sample ROM folder','Select a folder for this prototype.',`<div class="field"><label for="sample-folder">Folder</label><select id="sample-folder" name="folder">${options(systems.map((name,index)=>[String(index),`D:\\Sample ROMs\\${name}`]),'0')}</select></div>`,'Create list',form=>{const system=Number(form.get('folder'));load(roms.filter(rom=>rom.system===system).map(rom=>rom.id),systems[system]+' import');});
+}
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button[data-action]');
+  if(!button||button.disabled||state.busy) return;
+  const {action,value,rom}=button.dataset;
+  switch(action) {
+    case 'nav': if(value!==state.page) discardBefore(()=>{state.page=value;if(value==='lists')openDraft(activeList());render();focused(`nav-${value}`);});break;
+    case 'library': makeDialog('Choose local ROM library','Folder choices use the sample library.',`<div class="field"><label for="library-choice">Library</label><select id="library-choice" name="path">${options([['D:\\RetroGames\\ROMS','D:\\RetroGames\\ROMS'],['D:\\Sample ROMs','D:\\Sample ROMs'],['','No library selected']],state.libraryPath)}</select></div>`,'Use selection',form=>{const path=String(form.get('path'));if(state.libraryPath!==path){state.libraryPath=path;resetResults();}render();});break;
+    case 'refresh': state.report={message:'3 sample SD cards detected.',errors:[]};render();break;
+    case 'sd-folder': makeDialog('Choose the SD ROM folder','Travel card has no Roms folder at its root.',`<div class="field"><label for="card-folder-choice">Folder</label><select id="card-folder-choice" name="folder"><option>F:\\Games</option><option>F:\\Collections</option></select></div>`,'Use folder',form=>{activeCard().folder=String(form.get('folder'));resetResults();render();focused('card');});break;
+    case 'compare': void compare();break;
+    case 'filter': state.filter=value;render();break;
+    case 'review': if(state.expanded.has(value))state.expanded.delete(value);else state.expanded.add(value);render();break;
+    case 'copy': void copy(value,rom);break;
+    case 'new': discardBefore(()=>{openDraft();render();focused('list-name');});break;
+    case 'import': discardBefore(()=>importFolder(value));break;
+    case 'system': state.system=Number(value);state.listSearch='';render();break;
+    case 'select-all': for(const item of available(state.system)) state.draft.items.add(item.id);state.saved=false;render();focused('list-search');break;
+    case 'save': {
+      const draft=state.draft;const name=draft.name.trim();if(!name) return;
+      const existing=lists.find(list=>list.id===draft.id);
+      const list={id:draft.id||`list-${lists.length}`,name,items:[...draft.items]};
+      if(existing) Object.assign(existing,list);else lists.push(list);
+      if(state.list===list.id) resetResults();
+      draft.id=list.id;draft.name=name;draft.initialName=name;draft.initialItems=new Set(list.items);
+      state.saved=true;render();focused('use-list');break;
+    }
+    case 'use-list': state.list=state.draft.id;state.page='compare';resetResults();render();focused('compare-list');break;
+  }
+});
+workspace.addEventListener('change',event=>{
+  const input=event.target;
+  if(input.id==='card'||input.id==='compare-list') {state[input.id==='card'?'card':'list']=input.value;resetResults();render();}
+  if(input.id==='edit-list') {const id=input.value;input.value=state.draft.id;discardBefore(()=>{openDraft(lists.find(list=>list.id===id));render();});}
+  if(input.type==='checkbox'&&input.dataset.rom){if(input.checked)state.draft.items.add(input.dataset.rom);else state.draft.items.delete(input.dataset.rom);state.saved=false;render();}
+});
+workspace.addEventListener('input',event=>{
+  const input=event.target;
+  if(input.id==='result-search')state.search=input.value;
+  else if(input.id==='list-search')state.listSearch=input.value;
+  else if(input.id==='list-name'){state.draft.name=input.value;state.saved=false;}
+  else return;
+  render();
+});
+state.results=matches();
+render();
+</script>
+</body>
+</html>

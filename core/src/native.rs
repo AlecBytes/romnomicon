@@ -1,0 +1,504 @@
+#[cfg(windows)]
+use std::{
+    ffi::c_void,
+    os::windows::{
+        ffi::OsStrExt,
+        fs::{MetadataExt, OpenOptionsExt},
+        io::AsRawHandle,
+    },
+    path::{Component, PathBuf, Prefix},
+};
+use std::{
+    fs::{File, OpenOptions},
+    path::Path,
+};
+
+pub type Outcome<T> = Result<T, String>;
+
+#[cfg(windows)]
+mod eject;
+#[cfg(windows)]
+pub use eject::eject_sd_card;
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EjectOutcome {
+    Ejected,
+    ConfirmReader,
+}
+
+#[cfg(not(windows))]
+pub fn eject_sd_card(_: &Path, _: &str, _: bool) -> Outcome<EjectOutcome> {
+    Err("SD card eject is available on Windows.".into())
+}
+
+pub fn describe(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+#[derive(Clone, serde::Serialize)]
+pub struct MountedDrive {
+    pub root: std::path::PathBuf,
+    pub label: String,
+    pub identity: String,
+    #[serde(skip)]
+    pub filesystem: String,
+}
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetLogicalDrives() -> u32;
+    fn GetDriveTypeW(root: *const u16) -> u32;
+    fn DeviceIoControl(
+        handle: *mut c_void,
+        code: u32,
+        input: *const c_void,
+        input_len: u32,
+        output: *mut c_void,
+        output_len: u32,
+        returned: *mut u32,
+        overlapped: *mut c_void,
+    ) -> i32;
+    fn GetDiskFreeSpaceExW(
+        root: *const u16,
+        available: *mut u64,
+        total: *mut u64,
+        free: *mut u64,
+    ) -> i32;
+    fn SetFileInformationByHandle(
+        handle: *mut c_void,
+        class: i32,
+        data: *const c_void,
+        len: u32,
+    ) -> i32;
+    fn GetVolumeNameForVolumeMountPointW(root: *const u16, name: *mut u16, size: u32) -> i32;
+    fn GetVolumeInformationW(
+        root: *const u16,
+        label: *mut u16,
+        label_size: u32,
+        serial: *mut u32,
+        max_component: *mut u32,
+        flags: *mut u32,
+        filesystem: *mut u16,
+        filesystem_size: u32,
+    ) -> i32;
+}
+
+#[cfg(windows)]
+pub fn mounted_drives() -> Vec<MountedDrive> {
+    let mask = unsafe { GetLogicalDrives() };
+    (0..26)
+        .filter(|index| mask & (1 << index) != 0)
+        .filter_map(|index| {
+            mounted_drive(Path::new(&format!("{}:\\", (b'A' + index) as char))).ok()
+        })
+        .filter(|drive| is_sd_card(&drive.root))
+        .collect()
+}
+
+#[cfg(windows)]
+fn is_sd_card(root: &Path) -> bool {
+    // Query the volume's storage device descriptor without read/write access.
+    let volume = format!(r"\\.\{}", root.display().to_string().trim_end_matches('\\'));
+    let Ok(handle) = OpenOptions::new().access_mode(0).share_mode(7).open(volume) else {
+        return false;
+    };
+    let query = [0u32; 3]; // StorageDeviceProperty, PropertyStandardQuery
+    let mut descriptor = [0u8; 4096];
+    let mut size = 0;
+    let ok = unsafe {
+        DeviceIoControl(
+            handle.as_raw_handle(),
+            0x002d1400,
+            query.as_ptr().cast(),
+            12,
+            descriptor.as_mut_ptr().cast(),
+            descriptor.len() as u32,
+            &mut size,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 {
+        return false;
+    }
+    let data = &descriptor[..(size as usize).min(descriptor.len())];
+    sd_descriptor(data)
+        || (drive_bus(data) == Some(7)
+            && data.get(10) == Some(&1)
+            && (sd_rom_folder(root, None).is_ok_and(|folder| folder.is_some())
+                || crate::cards::valid_marker(root)))
+}
+
+#[cfg(windows)]
+fn descriptor_field(data: &[u8], offset: usize) -> Option<u32> {
+    data.get(offset..offset + 4)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map(u32::from_le_bytes)
+}
+
+#[cfg(windows)]
+fn drive_bus(data: &[u8]) -> Option<u32> {
+    descriptor_field(data, 28)
+}
+
+#[cfg(windows)]
+pub(crate) fn sd_descriptor(data: &[u8]) -> bool {
+    match drive_bus(data) {
+        Some(12) => true,                     // BusTypeSd
+        Some(13) => data.get(10) == Some(&1), // Removable MMC, excluding internal eMMC
+        Some(7) => [12, 16].into_iter().any(|offset| {
+            // USB vendor and product strings
+            let Some(name) = descriptor_field(data, offset)
+                .filter(|&start| start >= 36)
+                .and_then(|start| data.get(start as usize..))
+            else {
+                return false;
+            };
+            let name =
+                String::from_utf8_lossy(name.split(|&byte| byte == 0).next().unwrap_or_default());
+            name.split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|word| {
+                    matches!(
+                        word.to_ascii_lowercase().as_str(),
+                        "sd" | "sdhc" | "sdxc" | "microsd" | "sdcard" | "mmc"
+                    )
+                })
+        }),
+        _ => false,
+    }
+}
+
+#[cfg(windows)]
+pub fn mounted_drive(root: &Path) -> Outcome<MountedDrive> {
+    use std::ptr::null_mut;
+    let parts: Vec<_> = root.components().collect();
+    if !matches!(parts.as_slice(), [Component::Prefix(p), Component::RootDir] if matches!(p.kind(), Prefix::Disk(_)))
+    {
+        return Err("Select a mounted drive.".into());
+    }
+    let path: Vec<_> = root.as_os_str().encode_wide().chain([0]).collect();
+    let kind = unsafe { GetDriveTypeW(path.as_ptr()) };
+    if !matches!(kind, 2 | 3) {
+        return Err("The selected drive is not mounted local storage.".into());
+    }
+    let mut name = [0u16; 128];
+    let mut label = [0u16; 261];
+    let mut filesystem = [0u16; 32];
+    let mut serial = 0;
+    if unsafe {
+        GetVolumeNameForVolumeMountPointW(path.as_ptr(), name.as_mut_ptr(), name.len() as u32)
+    } == 0
+        || unsafe {
+            GetVolumeInformationW(
+                path.as_ptr(),
+                label.as_mut_ptr(),
+                label.len() as u32,
+                &mut serial,
+                null_mut(),
+                null_mut(),
+                filesystem.as_mut_ptr(),
+                filesystem.len() as u32,
+            )
+        } == 0
+    {
+        return Err("The selected drive is unavailable. Refresh the drive list.".into());
+    }
+    let decode = |value: &[u16]| {
+        String::from_utf16_lossy(value.split(|unit| *unit == 0).next().unwrap_or_default())
+    };
+    Ok(MountedDrive {
+        root: root.to_owned(),
+        label: decode(&label),
+        identity: format!("{}:{serial:08x}", decode(&name)),
+        filesystem: decode(&filesystem),
+    })
+}
+
+#[cfg(not(windows))]
+pub fn mounted_drives() -> Vec<MountedDrive> {
+    Vec::new()
+}
+
+#[cfg(not(windows))]
+pub fn mounted_drive(_: &Path) -> Outcome<MountedDrive> {
+    Err("Drive selection is available on Windows.".into())
+}
+
+pub fn sd_identity(root: &Path) -> Outcome<String> {
+    let drive = mounted_drive(root)?;
+    #[cfg(windows)]
+    if !is_sd_card(root) {
+        return Err("Windows does not identify the selected drive as an SD card.".into());
+    }
+    Ok(drive.identity)
+}
+
+#[cfg(windows)]
+pub(crate) fn check_space(path: &Path, total: u64, largest: u64) -> Outcome<()> {
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return Err("Expected a drive letter.".into());
+    };
+    let root = PathBuf::from(format!("{}\\", prefix.as_os_str().to_string_lossy()));
+    let drive = mounted_drive(&root)?;
+    let limit = match drive.filesystem.as_str() {
+        "FAT32" | "FAT" => u32::MAX as u64,
+        "exFAT" | "NTFS" => u64::MAX,
+        _ => return Err(format!("Copying to {} is unavailable.", drive.filesystem)),
+    };
+    if largest > limit {
+        return Err(format!(
+            "A ROM file exceeds the {} file size limit.",
+            drive.filesystem
+        ));
+    }
+    let wide: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut available = 0;
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            &mut available,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 {
+        return Err(describe(std::io::Error::last_os_error()));
+    }
+    if available < total {
+        return Err(format!("Insufficient space on {}.", drive.root.display()));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(crate) fn stage(path: &Path) -> Outcome<File> {
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .access_mode(0xC0000000 | 0x10000)
+        .share_mode(0)
+        .custom_flags(0x00200000)
+        .open(path)
+        .map_err(describe)
+}
+
+#[cfg(windows)]
+pub(crate) fn publish(staged: &File, destination: &Path) -> Outcome<()> {
+    rename(staged, destination, false)
+}
+
+#[cfg(windows)]
+pub(crate) fn publish_replacement(staged: &File, destination: &Path) -> Outcome<()> {
+    rename(staged, destination, true)
+}
+
+#[cfg(windows)]
+fn rename(staged: &File, destination: &Path, replace: bool) -> Outcome<()> {
+    use std::mem::{offset_of, size_of};
+    #[repr(C)]
+    struct RenameInformation {
+        flags: u32,
+        root: *mut c_void,
+        name_bytes: u32,
+        name: [u16; 1],
+    }
+    let name: Vec<_> = destination.as_os_str().encode_wide().chain([0]).collect();
+    let header = offset_of!(RenameInformation, name);
+    let len = header + name.len() * size_of::<u16>();
+    let mut buffer = vec![
+        0usize;
+        len.max(size_of::<RenameInformation>())
+            .div_ceil(size_of::<usize>())
+    ];
+    let ptr = buffer.as_mut_ptr().cast::<RenameInformation>();
+    unsafe {
+        (*ptr).name_bytes = ((name.len() - 1) * size_of::<u16>()) as u32;
+        std::ptr::copy_nonoverlapping(
+            name.as_ptr(),
+            ptr.cast::<u8>().add(header).cast(),
+            name.len(),
+        );
+        (*ptr).flags = if replace { 3 } else { 0 };
+        let class = if replace { 22 } else { 3 };
+        if SetFileInformationByHandle(staged.as_raw_handle(), class, ptr.cast(), len as u32) == 0 {
+            return Err(describe(std::io::Error::last_os_error()));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(crate) fn open_replaceable(path: &Path) -> Outcome<File> {
+    let file = OpenOptions::new()
+        .read(true)
+        .share_mode(1 | 4)
+        .custom_flags(0x00200000)
+        .open(path)
+        .map_err(describe)?;
+    let metadata = file.metadata().map_err(describe)?;
+    if !metadata.is_file() || is_link(&metadata) {
+        return Err("File is not a regular file.".into());
+    }
+    Ok(file)
+}
+
+#[cfg(windows)]
+pub(crate) fn delete_open_file(file: &File) -> Outcome<()> {
+    let delete = 1u8;
+    if unsafe {
+        SetFileInformationByHandle(file.as_raw_handle(), 4, (&delete as *const u8).cast(), 1)
+    } == 0
+    {
+        return Err(describe(std::io::Error::last_os_error()));
+    }
+    Ok(())
+}
+
+pub fn sd_rom_folder(root: &Path, fallback: Option<&Path>) -> Outcome<Option<std::path::PathBuf>> {
+    let _root_guard = lock_path(root)?;
+    let standard = root.join("Roms");
+    match std::fs::symlink_metadata(&standard) {
+        Ok(meta) if is_link(&meta) => {
+            return Err("The root Roms folder is a link or reparse point.".into())
+        }
+        Ok(meta) if meta.is_dir() => {
+            let _guard = lock_path(&standard)?;
+            return Ok(Some(standard));
+        }
+        Ok(_) => (),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+        Err(e) => return Err(describe(e)),
+    }
+    let Some(folder) = fallback else {
+        return Ok(None);
+    };
+    let mut parts = folder.components();
+    for expected in root.components() {
+        if !parts
+            .next()
+            .is_some_and(|found| found.as_os_str().eq_ignore_ascii_case(expected.as_os_str()))
+        {
+            return Err("Choose a ROM folder on the selected SD card.".into());
+        }
+    }
+    let _guard = lock_path(folder)?;
+    Ok(Some(folder.to_owned()))
+}
+
+#[cfg(all(test, windows))]
+mod card_publish_tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    #[test]
+    fn published_card_file_can_be_reopened_after_staging_handle_closes() {
+        let directory =
+            std::env::temp_dir().join(format!("rom-curator-card-publish-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&directory).unwrap();
+        let partial = directory.join("card.partial");
+        let destination = directory.join("roms-curator.txt");
+        let mut staged = stage(&partial).unwrap();
+        staged.write_all(b"verified card details").unwrap();
+        staged.sync_all().unwrap();
+        publish(&staged, &destination).unwrap();
+
+        assert!(open_regular(&destination).is_err());
+        drop(staged);
+
+        let mut published = open_regular(&destination).unwrap();
+        let mut bytes = Vec::new();
+        published.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"verified card details");
+        drop(published);
+        std::fs::remove_file(destination).unwrap();
+        std::fs::remove_dir(directory).unwrap();
+    }
+}
+
+#[cfg(windows)]
+pub fn is_link(meta: &std::fs::Metadata) -> bool {
+    meta.file_attributes() & 0x400 != 0
+}
+#[cfg(not(windows))]
+pub fn is_link(meta: &std::fs::Metadata) -> bool {
+    meta.file_type().is_symlink()
+}
+
+#[cfg(windows)]
+pub fn lock_dir(path: &Path) -> Outcome<File> {
+    // Keep the directory open without delete sharing and inspect links themselves.
+    let guard = OpenOptions::new()
+        .read(true)
+        .share_mode(3)
+        .custom_flags(0x02000000 | 0x00200000)
+        .open(path)
+        .map_err(describe)?;
+    let metadata = guard.metadata().map_err(describe)?;
+    if !metadata.is_dir() || is_link(&metadata) {
+        return Err(format!("Choose a real directory: {}.", path.display()));
+    }
+    Ok(guard)
+}
+
+#[cfg(windows)]
+pub fn lock_path(path: &Path) -> Outcome<Vec<File>> {
+    let mut parts = path.components();
+    let (Some(Component::Prefix(prefix)), Some(Component::RootDir)) = (parts.next(), parts.next())
+    else {
+        return Err("Choose an absolute folder on a mounted drive.".into());
+    };
+    let Prefix::Disk(letter) = prefix.kind() else {
+        return Err("Choose a folder using a drive letter.".into());
+    };
+    let mut current = PathBuf::from(format!("{}:\\", letter as char));
+    let mut guards = vec![lock_dir(&current)?];
+    for part in parts {
+        let Component::Normal(name) = part else {
+            return Err("Invalid directory path.".into());
+        };
+        crate::relative(name.to_str().ok_or("Unsupported directory name.")?)?;
+        current.push(name);
+        guards.push(lock_dir(&current)?);
+    }
+    Ok(guards)
+}
+
+#[cfg(windows)]
+pub fn open_regular(path: &Path) -> Outcome<File> {
+    open_checked_file(path, false)
+}
+
+#[cfg(windows)]
+pub(crate) fn open_removable_file(path: &Path) -> Outcome<File> {
+    open_checked_file(path, true)
+}
+
+#[cfg(windows)]
+fn open_checked_file(path: &Path, delete: bool) -> Outcome<File> {
+    let mut options = OpenOptions::new();
+    options.read(true).share_mode(1).custom_flags(0x00200000);
+    if delete {
+        options.access_mode(0x80000000 | 0x10000);
+    }
+    let file = options.open(path).map_err(describe)?;
+    let metadata = file.metadata().map_err(describe)?;
+    if !metadata.is_file() || is_link(&metadata) {
+        return Err("File is not a regular file.".into());
+    }
+    Ok(file)
+}
+
+#[cfg(not(windows))]
+pub fn lock_path(_: &Path) -> Outcome<Vec<File>> {
+    Err("Folder comparison is available on Windows.".into())
+}
+#[cfg(not(windows))]
+pub fn lock_dir(_: &Path) -> Outcome<File> {
+    Err("Folder comparison is available on Windows.".into())
+}
+#[cfg(not(windows))]
+pub fn open_regular(_: &Path) -> Outcome<File> {
+    Err("Folder comparison is available on Windows.".into())
+}

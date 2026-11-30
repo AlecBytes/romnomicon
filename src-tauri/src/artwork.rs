@@ -1,0 +1,689 @@
+use super::*;
+use rom_curator_core::{ArtworkInventory, ArtworkKind, ArtworkSource, Comparison, ComparisonRow};
+
+#[derive(Default)]
+pub struct ArtworkRegistry {
+    compare: Batch,
+    lists: Batch,
+    art: Batch,
+}
+
+#[derive(Default)]
+struct Batch {
+    id: Uuid,
+    entries: Vec<Vec<ArtworkSource>>,
+}
+
+impl Batch {
+    fn replace(&mut self, entries: Vec<Vec<ArtworkSource>>) -> Vec<Option<String>> {
+        self.id = Uuid::new_v4();
+        self.entries = entries;
+        self.entries
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| (!entry.is_empty()).then(|| format!("{}:{index}", self.id)))
+            .collect()
+    }
+}
+
+#[derive(Serialize)]
+pub struct ListRow {
+    #[serde(flatten)]
+    item: ListItem,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artwork: Option<String>,
+    #[serde(rename = "artworkTypes", skip_serializing_if = "Option::is_none")]
+    artwork_types: Option<Vec<ArtworkKind>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListPreview {
+    pub items: Vec<ListRow>,
+    pub issues: Vec<String>,
+    pub needs_system: bool,
+}
+
+#[derive(Serialize)]
+pub struct CompareRow {
+    #[serde(flatten)]
+    row: ComparisonRow,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artwork: Option<String>,
+    #[cfg(windows)]
+    #[serde(rename = "cardArt", skip_serializing_if = "Option::is_none")]
+    card_art: Option<core::art_library::CardArt>,
+}
+
+#[derive(Serialize)]
+pub struct CompareResults {
+    rows: Vec<CompareRow>,
+    issues: Vec<String>,
+}
+
+impl ArtworkRegistry {
+    pub fn clear_card(&mut self, root: &Path) {
+        self.compare = Batch::default();
+        for sources in &mut self.lists.entries {
+            sources.retain(|source| !source.is_on_drive(root));
+        }
+    }
+
+    pub fn list_rows(
+        &mut self,
+        items: Vec<(ListItem, Option<ArtworkSource>)>,
+        include_types: bool,
+    ) -> Vec<ListRow> {
+        let mut inventory = ArtworkInventory::default();
+        let entries = items
+            .iter()
+            .map(|(_, source)| source.iter().cloned().collect())
+            .collect();
+        items
+            .into_iter()
+            .zip(self.lists.replace(entries))
+            .map(|((item, source), artwork)| ListRow {
+                item,
+                artwork,
+                artwork_types: include_types.then(|| {
+                    source
+                        .as_ref()
+                        .map(|source| inventory.kinds(source))
+                        .unwrap_or_default()
+                }),
+            })
+            .collect()
+    }
+
+    #[cfg(not(windows))]
+    pub fn comparison(&mut self, result: Comparison) -> CompareResults {
+        let entries =
+            result
+                .rows
+                .iter()
+                .map(|row| {
+                    row.left
+                        .iter()
+                        .filter_map(|path| ArtworkSource::from_scanned(&result.library_base, path))
+                        .chain(row.right.iter().filter_map(|path| {
+                            ArtworkSource::from_scanned(&result.card_base, path)
+                        }))
+                        .collect()
+                })
+                .collect();
+        let rows = result
+            .rows
+            .into_iter()
+            .zip(self.compare.replace(entries))
+            .map(|(row, artwork)| CompareRow { row, artwork })
+            .collect();
+        CompareResults {
+            rows,
+            issues: result.issues,
+        }
+    }
+
+    #[cfg(windows)]
+    pub fn comparison(
+        &mut self,
+        result: Comparison,
+        art: Vec<ArtUploadRow>,
+        store: &core::art_library::ArtLibrary,
+        kind: Option<ArtworkKind>,
+        library: &Path,
+    ) -> CompareResults {
+        let sources = result
+            .rows
+            .iter()
+            .map(|row| {
+                let Some(kind) = kind else { return Vec::new() };
+                let [source] = row.left.as_slice() else {
+                    return Vec::new();
+                };
+                store
+                    .source(scanned_relative(library, source), kind)
+                    .into_iter()
+                    .collect()
+            })
+            .collect();
+        let mut statuses: BTreeMap<_, _> =
+            art.into_iter().map(|row| (row.index, row.art)).collect();
+        let rows = result
+            .rows
+            .into_iter()
+            .zip(self.compare.replace(sources))
+            .enumerate()
+            .map(|(index, (row, artwork))| CompareRow {
+                row,
+                artwork,
+                card_art: statuses.remove(&index),
+            })
+            .collect();
+        CompareResults {
+            rows,
+            issues: result.issues,
+        }
+    }
+
+    pub fn sources(&self, reference: &str) -> Option<Vec<ArtworkSource>> {
+        let (batch, index) = reference.split_once(':')?;
+        let batch = Uuid::parse_str(batch).ok()?;
+        let index = index.parse::<usize>().ok()?;
+        [&self.compare, &self.lists, &self.art]
+            .into_iter()
+            .find(|candidate| candidate.id == batch)?
+            .entries
+            .get(index)
+            .cloned()
+    }
+}
+
+#[cfg(windows)]
+pub fn managed_store(state: &State, library: &Path) -> Outcome<core::art_library::ArtLibrary> {
+    core::art_library::ArtLibrary::new(
+        state.path.parent().ok_or("Missing application data.")?,
+        library,
+    )
+}
+
+#[cfg(windows)]
+fn library_rows(state: &State, library: &Path, media: ArtworkKind) -> Outcome<Vec<ListRow>> {
+    let store = managed_store(state, library)?;
+    let single = core::catalogue_single_system(library).is_some();
+    let mut rows = Vec::new();
+    let mut sources = Vec::new();
+    for (item, _) in catalogue_entries(library)? {
+        let relative = rom_relative(&item, single);
+        sources.push(store.source(relative, media).into_iter().collect());
+        let artwork_types = Some(store.kinds(relative));
+        rows.push(ListRow {
+            item,
+            artwork: None,
+            artwork_types,
+        });
+    }
+    for (row, reference) in rows.iter_mut().zip(state.artworks()?.art.replace(sources)) {
+        row.artwork = reference;
+    }
+    Ok(rows)
+}
+
+#[cfg(windows)]
+fn rom_relative(item: &ListItem, single: bool) -> &str {
+    if single {
+        &item.path
+    } else {
+        item.pc_hint.as_deref().unwrap_or(&item.path)
+    }
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn art_catalogue(app: AppHandle, media: ArtworkKind) -> Outcome<Vec<ListRow>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<State>();
+        let settings = state.snapshot()?;
+        let library = settings
+            .left
+            .as_deref()
+            .ok_or("Choose the Local ROM Library.")?;
+        library_rows(&state, library, media)
+    })
+    .await
+    .map_err(describe)?
+}
+
+#[cfg(windows)]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ArtImportRow {
+    item: ListItem,
+    kind: ArtworkKind,
+    candidates: Vec<PathBuf>,
+    issue: Option<String>,
+}
+
+#[cfg(windows)]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ArtImportChoice {
+    item: ListItem,
+    kind: ArtworkKind,
+    path: PathBuf,
+}
+
+#[cfg(windows)]
+pub(crate) fn imports(state: &State, library: &Path) -> Outcome<Vec<ArtImportRow>> {
+    use rom_curator_core::art_library::import_candidates;
+    let store = managed_store(state, library)?;
+    let single = core::catalogue_single_system(library).is_some();
+    let mut rows = Vec::new();
+    let mut uses = BTreeMap::<PathBuf, usize>::new();
+    for (item, _) in catalogue_entries(library)? {
+        let relative = rom_relative(&item, single);
+        let rom = library.join(core::relative(relative)?);
+        let system = if single {
+            library.to_path_buf()
+        } else {
+            library.join(relative.split_once('/').ok_or("Missing system folder.")?.0)
+        };
+        for kind in ArtworkKind::ALL {
+            match import_candidates(&system, &rom, kind) {
+                Ok(candidates) => {
+                    for path in &candidates {
+                        *uses.entry(path.clone()).or_default() += 1;
+                    }
+                    if !candidates.is_empty() && !store.has(relative, kind) {
+                        rows.push(ArtImportRow {
+                            item: item.clone(),
+                            kind,
+                            candidates,
+                            issue: None,
+                        });
+                    }
+                }
+                Err(issue) => rows.push(ArtImportRow {
+                    item: item.clone(),
+                    kind,
+                    candidates: Vec::new(),
+                    issue: Some(issue),
+                }),
+            }
+        }
+    }
+    for row in &mut rows {
+        let total = row.candidates.len();
+        row.candidates.retain(|path| uses.get(path) == Some(&1));
+        if row.candidates.len() != total {
+            row.issue = Some("An image matches more than one ROM. Review its filename.".into());
+        }
+    }
+    Ok(rows)
+}
+
+#[cfg(windows)]
+fn scanned_relative<'a>(library: &Path, scanned: &'a str) -> &'a str {
+    if core::catalogue_single_system(library).is_some() {
+        scanned.split_once('/').map_or(scanned, |(_, file)| file)
+    } else {
+        scanned
+    }
+}
+
+#[cfg(windows)]
+pub fn list_kind(settings: &Settings, profile_id: &str) -> Option<ArtworkKind> {
+    settings
+        .profiles
+        .iter()
+        .find(|list| list.id == profile_id)
+        .and_then(|list| list.artwork_type.unwrap_or_default().kind())
+}
+
+#[cfg(windows)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct ArtApproval {
+    index: usize,
+    kind: ArtworkKind,
+    destination: PathBuf,
+    digest: [u8; 32],
+}
+
+#[cfg(windows)]
+#[derive(Serialize)]
+pub(crate) struct ArtUploadRow {
+    index: usize,
+    rom: String,
+    #[serde(flatten)]
+    art: core::art_library::CardArt,
+    pub(super) approval: Option<ArtApproval>,
+    #[serde(skip)]
+    paths: Option<(String, PathBuf, PathBuf)>,
+}
+
+#[cfg(windows)]
+pub fn proposed_art(
+    store: &core::art_library::ArtLibrary,
+    kind: Option<ArtworkKind>,
+    library: &Path,
+    comparison: &Comparison,
+    targets: &BTreeMap<usize, (PathBuf, PathBuf)>,
+    include_existing: bool,
+    minui: bool,
+) -> Vec<ArtUploadRow> {
+    use rom_curator_core::art_library::{card_art, CardArt};
+    let Some(kind) = kind else { return Vec::new() };
+    let mut rows = Vec::new();
+    let mut seen = BTreeMap::new();
+    for (index, row) in comparison.rows.iter().enumerate() {
+        let location = targets.get(&index).cloned().or_else(|| {
+            if !include_existing || row.status != "matching" {
+                return None;
+            }
+            let [right] = row.right.as_slice() else {
+                return None;
+            };
+            let (folder, _) = right.split_once('/')?;
+            let path = comparison.card_base.join(core::relative(right).ok()?);
+            Some((comparison.card_base.join(folder), path))
+        });
+        if location.is_none() && !include_existing {
+            continue;
+        }
+        let [left] = row.left.as_slice() else {
+            continue;
+        };
+        let source = scanned_relative(library, left);
+        let mut output = ArtUploadRow {
+            index,
+            rom: row.path.clone(),
+            art: CardArt::status("missing-local"),
+            approval: None,
+            paths: None,
+        };
+        if let Some(bytes) = store.png(source, kind) {
+            if let Some((system, path)) = location {
+                match card_art(&system, &path, &bytes, minui) {
+                    Ok((art, _)) => {
+                        if let Some(destination) = &art.destination {
+                            let key = destination.to_string_lossy().to_uppercase();
+                            *seen.entry(key).or_insert(0usize) += 1;
+                            if let Some(digest) = art.digest.filter(|_| art.status == "ready") {
+                                output.approval = Some(ArtApproval {
+                                    index,
+                                    kind,
+                                    destination: destination.clone(),
+                                    digest,
+                                });
+                            }
+                        }
+                        output.art = art;
+                        output.paths = Some((source.to_owned(), system, path));
+                    }
+                    Err(issue) => output.art = CardArt::conflict(issue),
+                }
+            } else {
+                output.art =
+                    CardArt::status(if row.right.is_empty() && row.right_blocked.is_empty() {
+                        "available"
+                    } else {
+                        "review-rom"
+                    });
+            }
+        }
+        rows.push(output);
+    }
+    for row in &mut rows {
+        if row.art.destination.as_ref().is_some_and(|path| {
+            seen.get(&path.to_string_lossy().to_uppercase())
+                .is_some_and(|count| *count > 1)
+        }) {
+            row.approval = None;
+            row.art.status = "conflict";
+            row.art.message = Some("Several ROMs share this destination artwork filename.".into());
+        }
+    }
+    rows
+}
+
+#[cfg(windows)]
+pub fn art_targets(
+    library: &Path,
+    card: &Path,
+    items: &[ListItem],
+    selections: &[core::CopySelection],
+    control: &core::CopyControl<'_>,
+) -> Outcome<(core::Comparison, BTreeMap<usize, (PathBuf, PathBuf)>)> {
+    let compare = core::compare(library, card, items, |_| {})?;
+    let targets = core::art_upload_targets(card, items, selections, &compare, control)?;
+    Ok((compare, targets))
+}
+
+#[cfg(windows)]
+pub fn publish_art(
+    rows: Vec<ArtUploadRow>,
+    approved: &[ArtApproval],
+    store: &core::art_library::ArtLibrary,
+    kind: Option<ArtworkKind>,
+    card: &Path,
+    minui: bool,
+    check: impl Fn() -> Outcome<()>,
+    control: &core::CopyControl<'_>,
+    report: &mut CopyReport,
+) {
+    let Some(kind) = kind else { return };
+    for row in rows {
+        if (control.cancelled)() {
+            report.cancelled = true;
+            break;
+        }
+        if matches!(row.art.status, "missing-local" | "conflict") {
+            report.artwork_issues.push(format!(
+                "{} — {}",
+                row.rom,
+                row.art
+                    .message
+                    .as_deref()
+                    .unwrap_or(if row.art.status == "missing-local" {
+                        "Selected artwork is missing locally."
+                    } else {
+                        "Existing card artwork differs."
+                    })
+            ));
+        }
+        let (Some(approval), Some((source, system, rom))) = (row.approval, row.paths) else {
+            continue;
+        };
+        if !approved.contains(&approval) {
+            continue;
+        }
+        let revalidate = || {
+            if (control.cancelled)() {
+                return Err("Artwork upload cancelled.".into());
+            }
+            check()?;
+            let bytes = store
+                .png(&source, kind)
+                .ok_or("Local artwork is missing.")?;
+            let (current, _) = core::art_library::card_art(&system, &rom, &bytes, minui)?;
+            if current.status != "ready"
+                || current.destination.as_ref() != Some(&approval.destination)
+                || current.digest != Some(approval.digest)
+            {
+                return Err("Artwork changed after review. Compare again.".into());
+            }
+            Ok(())
+        };
+        let result = (|| {
+            let _guard = native::lock_path(rom.parent().ok_or("Missing ROM directory.")?)?;
+            let _game = native::open_regular(&rom)?;
+            let bytes = store
+                .png(&source, kind)
+                .ok_or("Local artwork is missing.")?;
+            let (current, bytes) = core::art_library::card_art(&system, &rom, &bytes, minui)?;
+            if current.digest != Some(approval.digest) {
+                return Err("Artwork changed after review.".into());
+            }
+            core::art_library::upload(card, &approval.destination, &bytes, revalidate)
+        })();
+        match result {
+            Ok(()) => report.artwork_copied += 1,
+            Err(_) if (control.cancelled)() => {
+                report.cancelled = true;
+                break;
+            }
+            Err(issue) => report.artwork_issues.push(format!("{} — {issue}", row.rom)),
+        }
+    }
+}
+
+#[cfg(windows)]
+pub fn validate_art_upload(
+    mut rows: Vec<ArtUploadRow>,
+    comparison: &Comparison,
+    request: &CopyRequest,
+) -> Outcome<Vec<ArtUploadRow>> {
+    only_matching(&mut rows, comparison, request);
+    let ready: Vec<_> = rows
+        .iter()
+        .filter_map(|row| row.approval.as_ref())
+        .collect();
+    if ready.len() != request.art_approval.len()
+        || ready
+            .iter()
+            .any(|approval| !request.art_approval.contains(approval))
+    {
+        return Err("The artwork proposal changed. Review the upload again.".into());
+    }
+    Ok(rows)
+}
+
+#[cfg(windows)]
+fn only_matching(rows: &mut Vec<ArtUploadRow>, comparison: &Comparison, request: &CopyRequest) {
+    if request.artwork_only {
+        rows.retain(|row| comparison.rows[row.index].status == "matching");
+    }
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn preview_art_upload(
+    app: AppHandle,
+    request: CopyRequest,
+) -> Outcome<Vec<ArtUploadRow>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<State>();
+        let _access = state.card_access()?;
+        let settings = state.snapshot()?;
+        let items = profile_items(&settings.profiles, &request.profile_id)?;
+        let library = settings
+            .left
+            .as_deref()
+            .ok_or("Choose the Local ROM Library.")?;
+        let card = checked_sd_folder(
+            &request.root,
+            &request.identity,
+            request.fallback.as_deref(),
+        )?
+        .filter(|card| *card == request.sd_folder)
+        .ok_or("The SD card ROM folder changed.")?;
+        validate_destination_approvals(&request, &card, library)?;
+        let control = core::CopyControl {
+            cancelled: &|| false,
+            progress: &|_| {},
+            destinations: &request.destinations,
+        };
+        let (comparison, targets) = art_targets(library, &card, &items, &request.selections, &control)?;
+        let mut rows = proposed_art(
+            &managed_store(&state, library)?,
+            list_kind(&settings, &request.profile_id),
+            library,
+            &comparison,
+            &targets,
+            request.artwork_only,
+            request.minui_art(),
+        );
+        only_matching(&mut rows, &comparison, &request);
+        check_card(&request.root, &request.identity)?;
+        Ok(rows)
+    })
+    .await
+    .map_err(describe)?
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn preview_art_import(
+    app: AppHandle,
+    library: PathBuf,
+) -> Outcome<Vec<ArtImportRow>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<State>();
+        if state.snapshot()?.left.as_ref() != Some(&library) {
+            return Err("The master library changed.".into());
+        }
+        imports(&state, &library)
+    })
+    .await
+    .map_err(describe)?
+}
+
+#[cfg(windows)]
+#[derive(Serialize)]
+pub(crate) struct ArtImportReport {
+    imported: usize,
+    issues: Vec<String>,
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn import_artwork(
+    app: AppHandle,
+    library: PathBuf,
+    choices: Vec<ArtImportChoice>,
+) -> Outcome<ArtImportReport> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<State>();
+        if state.snapshot()?.left.as_ref() != Some(&library) {
+            return Err("The master library changed.".into());
+        }
+        let rows = imports(&state, &library)?;
+        let allowed: BTreeMap<_, _> = rows
+            .into_iter()
+            .map(|row| {
+                (
+                    (
+                        row.item.pc_hint.clone(),
+                        row.item.identity(),
+                        format!("{:?}", row.kind),
+                    ),
+                    row.candidates,
+                )
+            })
+            .collect();
+        let single = core::catalogue_single_system(&library).is_some();
+        let store = managed_store(&state, &library)?;
+        let mut report = ArtImportReport {
+            imported: 0,
+            issues: Vec::new(),
+        };
+        for choice in choices {
+            let key = (
+                choice.item.pc_hint.clone(),
+                choice.item.identity(),
+                format!("{:?}", choice.kind),
+            );
+            if !allowed
+                .get(&key)
+                .is_some_and(|paths| paths.contains(&choice.path))
+            {
+                report
+                    .issues
+                    .push(format!("{} must be reviewed again.", choice.item.path));
+                continue;
+            }
+            let result = core::art_library::local_image(&choice.path).and_then(|image| {
+                let settings = state.data.lock().map_err(|_| "Settings unavailable.")?;
+                if settings.left.as_ref() != Some(&library) {
+                    return Err("The master library changed.".into());
+                }
+                store.save(
+                    rom_relative(&choice.item, single),
+                    choice.kind,
+                    &image,
+                    false,
+                    || false,
+                )
+            });
+            match result {
+                Ok(core::ArtworkPublication::Downloaded) => report.imported += 1,
+                Ok(_) => (),
+                Err(issue) => report
+                    .issues
+                    .push(format!("{} — {issue}", choice.item.path)),
+            }
+        }
+        Ok(report)
+    })
+    .await
+    .map_err(describe)?
+}
