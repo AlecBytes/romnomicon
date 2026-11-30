@@ -11,7 +11,7 @@ import { RomThumbnail } from './rom-thumbnail';
 import { LibraryBrowser } from './library-browser';
 import { ScraperAccountSettings, mediaOptions, providerOptions, regionOptions, scrapeStatusLabels, scraperDefaults,
   type ScrapeCandidate, type ScrapeItem, type ScrapeMedia, type ScrapeOptions, type ScrapeProgress, type ScrapeReport,
-  type ScrapeResult, type ScrapeTarget, type ScraperPreferences } from './artwork-scraper';
+  type ScrapeResult, type ScrapeTarget, type ScraperAccount, type ScraperPreferences, type ScreenScraperIssue } from './artwork-scraper';
 
 interface ListItem extends ScrapeItem { artwork?: string; artworkTypes?: ScrapeMedia[]; }
 type ListArt = ScrapeMedia | 'none';
@@ -69,7 +69,16 @@ interface BiosPreviewRow {
   detail: string | null;
 }
 interface BiosPreview { id: string; folder: string; rows: BiosPreviewRow[]; issues: string[]; }
-interface ScrapeRun { target: ScrapeTarget; label: string; options: ScrapeOptions; followUp: boolean; }
+interface ScrapeRun { target: ScrapeTarget; label: string; options: ScrapeOptions; followUp: boolean; trigger: HTMLElement | null; }
+interface ScrapeSetupPrompt {
+  title: string;
+  message: string;
+  hint: string;
+  trigger: HTMLElement | null;
+  settings: boolean;
+  signUp?: boolean;
+  linkError?: string;
+}
 
 @Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings, ManagedLibrary, LibraryBrowser], templateUrl: './app.html' })
 class RomCurator implements OnInit {
@@ -169,6 +178,7 @@ class RomCurator implements OnInit {
   scrapeShowAllResults = false;
   private scrapeRunOptions: ScrapeOptions | null = null;
   pendingScrape: ScrapeRun | null = null;
+  scrapeSetupPrompt: ScrapeSetupPrompt | null = null;
   activeScrapeId: string | null = null;
   scrapeCancelPending = false;
   private savedName = '';
@@ -434,9 +444,32 @@ class RomCurator implements OnInit {
     if (items.length) this.requestScrape({ scope: 'items', items: items.map(({ system, path, pcHint }) => ({ system, path, pcHint })) }, label);
   }
 
-  requestScrape(target: ScrapeTarget, label: string, options?: ScrapeOptions) {
-    if (this.busy || !this.hasScrapeCatalogue) return;
-    const run = { target, label, options: options ?? { media: this.scrapeMedia, replace: this.scrapeReplace }, followUp: !!options };
+  async requestScrape(target: ScrapeTarget, label: string, options?: ScrapeOptions, candidate?: ScrapeCandidate) {
+    if (this.busy || !this.hasScrapeCatalogue || this.scrapeSetupPrompt || this.pendingScrape) return;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const run = { target, label, options: options ?? { media: this.scrapeMedia, replace: this.scrapeReplace }, followUp: !!options, trigger };
+    const { provider, fallback } = this.scraperPreferences;
+    const { media } = run.options;
+    const libretroSupportsType = media === 'boxArt' || media === 'screenshot' || media === 'titleScreen';
+    const libretroEnabled = provider !== 'screenscraper' || fallback;
+    const needsScreenScraper = candidate ? candidate.provider === 'ScreenScraper' : !libretroSupportsType || !libretroEnabled;
+    if (needsScreenScraper && !candidate && provider === 'libretro' && !fallback) {
+      this.openScrapeSetup({
+        title: 'Artwork type unavailable', message: `Libretro does not support ${this.mediaLabel(media)}.`,
+        hint: 'Choose another artwork type or enable ScreenScraper in Settings.', trigger, settings: true,
+      });
+      return;
+    } else if (needsScreenScraper) {
+      let account: ScraperAccount | undefined;
+      await this.perform('Checking ScreenScraper setup…', async () => {
+        account = await invoke<ScraperAccount>('scraper_account_status');
+      });
+      if (!account || !this.hasScrapeCatalogue) return;
+      if (!account.configured) {
+        this.openScreenScraperIssue('apiSetupMissing', trigger);
+        return;
+      }
+    }
     if (run.options.replace) {
       this.pendingScrape = run;
       this.scrapeReplace = false;
@@ -446,6 +479,57 @@ class RomCurator implements OnInit {
     } else {
       void this.runScrape(run);
     }
+  }
+
+  private openScreenScraperIssue(issue: ScreenScraperIssue, trigger: HTMLElement | null) {
+    const { provider, fallback } = this.scraperPreferences;
+    const hint = provider !== 'screenscraper' || fallback
+      ? 'Libretro can scrape 2D box art, screenshots, and title screens without ScreenScraper.'
+      : 'Your provider setting requires ScreenScraper for every artwork type.';
+    const apiIssue = issue === 'apiSetupMissing' || issue === 'apiCredentialsRejected';
+    const personal = issue === 'personalAccount';
+    const messages: Record<ScreenScraperIssue, string> = {
+      apiSetupMissing: 'ROMnomicon’s ScreenScraper API credentials are missing or incomplete. Check the local .env file.',
+      apiCredentialsRejected: 'ScreenScraper rejected ROMnomicon’s API credentials. Check the local .env file.',
+      personalAccount: 'ScreenScraper could not verify your personal account. Update or disconnect it in Settings.',
+      signInFailed: 'ScreenScraper did not identify which credentials failed. Check the API setup and any saved personal login.',
+    };
+    this.openScrapeSetup({
+      title: apiIssue ? 'ScreenScraper API setup required' : personal ? 'ScreenScraper personal account issue' : 'ScreenScraper sign-in failed',
+      message: messages[issue], hint, trigger, settings: !apiIssue, signUp: personal,
+    });
+  }
+
+  private openScrapeSetup(prompt: ScrapeSetupPrompt) {
+    this.scrapeSetupPrompt = prompt;
+    afterNextRender(() => {
+      const dialog = document.getElementById('scrape-setup') as HTMLDialogElement;
+      dialog.returnValue = 'cancel';
+      dialog.showModal();
+    }, { injector: this.injector });
+    this.change.markForCheck();
+  }
+
+  async openScreenScraperRegistration(event: Event) {
+    event.preventDefault();
+    const prompt = this.scrapeSetupPrompt;
+    if (!prompt?.signUp) return;
+    try {
+      await invoke('open_screenscraper_registration');
+      prompt.linkError = undefined;
+    } catch (error) {
+      prompt.linkError = String(error);
+    }
+    this.change.markForCheck();
+  }
+
+  closeScrapeSetup(dialog: HTMLDialogElement) {
+    const prompt = this.scrapeSetupPrompt;
+    this.scrapeSetupPrompt = null;
+    if (!prompt) return;
+    if (dialog.returnValue === 'settings') this.showSettings(true);
+    else if (dialog.returnValue === 'change-type') this.focusAfterRender('scrape-media');
+    else prompt.trigger?.focus();
   }
 
   approveScrapeReplace(event: Event) {
@@ -464,7 +548,7 @@ class RomCurator implements OnInit {
 
   chooseScrapeCandidate(candidate: ScrapeCandidate, item: ScrapeItem) {
     if (this.scrapeRunOptions) {
-      this.requestScrape({ scope: 'manual', choiceId: candidate.id }, item.pcHint ?? item.path, this.scrapeRunOptions);
+      this.requestScrape({ scope: 'manual', choiceId: candidate.id }, item.pcHint ?? item.path, this.scrapeRunOptions, candidate);
     }
   }
 
@@ -476,10 +560,11 @@ class RomCurator implements OnInit {
     this.scrapeShowAllResults = false;
   }
 
-  private runScrape(run: ScrapeRun) {
+  private async runScrape(run: ScrapeRun) {
     const library = this.settings.left;
     if (!library || !this.hasScrapeCatalogue) return;
-    return this.perform('Scraping artwork…', async () => {
+    let issue: ScreenScraperIssue | undefined;
+    await this.perform('Scraping artwork…', async () => {
       if (!run.followUp) this.clearScrapeResults();
       this.scrapeRunOptions = run.options;
       const jobId = crypto.randomUUID();
@@ -505,6 +590,7 @@ class RomCurator implements OnInit {
       for (const result of report.results) results.set(this.key(result.item), result);
       this.scrapeResults = [...results.values()];
       this.scrapeReport = report;
+      if (!report.cancelled) issue = report.screenScraperIssue;
       if (report.downloaded) {
         this.comparison = null;
         this.busy = 'Refreshing library artwork…';
@@ -516,6 +602,7 @@ class RomCurator implements OnInit {
         }
       }
     });
+    if (issue && this.hasScrapeCatalogue) this.openScreenScraperIssue(issue, run.trigger);
   }
 
   async cancelScrape() {
@@ -612,7 +699,7 @@ class RomCurator implements OnInit {
 
   referenceStatus: ReferenceStatus | null = null;
 
-  showSettings() {
+  showSettings(openScraperCredentials = false) {
     if (this.page === 'settings' || this.busy) return;
     this.confirmDiscard(() => {
       this.page = 'settings';
@@ -622,7 +709,16 @@ class RomCurator implements OnInit {
       this.scraperDraft = { ...this.scraperPreferences };
       this.error = '';
       this.notice = '';
-      this.focusAfterRender('settings-heading');
+      if (openScraperCredentials) {
+        afterNextRender(() => {
+          const credentials = document.getElementById('screenscraper-credentials') as HTMLDetailsElement | null;
+          if (!credentials) return;
+          credentials.open = true;
+          credentials.querySelector('summary')?.focus();
+        }, { injector: this.injector });
+      } else {
+        this.focusAfterRender('settings-heading');
+      }
     });
   }
 

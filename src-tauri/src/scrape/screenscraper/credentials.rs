@@ -1,13 +1,21 @@
-use std::sync::Mutex;
+use std::{fs, path::PathBuf, sync::Mutex};
 
 use serde::{Deserialize, Serialize};
 
 static STORE_LOCK: Mutex<()> = Mutex::new(());
 
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Default)]
 pub(super) struct Credentials {
     pub(super) developer: Option<Login>,
     pub(super) account: Option<Login>,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct StoredAccount {
+    account: Option<Login>,
+    // Recognize old entries so they can be rewritten without their developer data.
+    #[serde(default, rename = "developer", skip_serializing)]
+    legacy_developer: Option<serde::de::IgnoredAny>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -19,8 +27,6 @@ pub(super) struct Login {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CredentialUpdate {
-    developer_id: Option<String>,
-    developer_password: Option<String>,
     username: Option<String>,
     password: Option<String>,
 }
@@ -35,11 +41,50 @@ pub(crate) struct CredentialStatus {
 
 impl Credentials {
     pub(super) fn status(&self) -> CredentialStatus {
-        CredentialStatus {
-            configured: self.developer.is_some(),
-            username: self.account.as_ref().map(|login| login.username.clone()),
-        }
+        credential_status(self.developer.is_some(), self.account.as_ref())
     }
+}
+
+fn credential_status(configured: bool, account: Option<&Login>) -> CredentialStatus {
+    CredentialStatus {
+        configured,
+        username: account.map(|login| login.username.clone()),
+    }
+}
+
+fn developer_login() -> Option<Login> {
+    let file = if cfg!(debug_assertions) {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent()?.join(".env")
+    } else {
+        std::env::current_exe().ok()?.with_file_name(".env")
+    };
+    parse_developer_login(&fs::read_to_string(file).ok()?)
+}
+
+fn parse_developer_login(contents: &str) -> Option<Login> {
+    let mut username = None;
+    let mut password = None;
+    for line in contents.trim_start_matches('\u{feff}').lines().map(str::trim) {
+        if line.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let destination = match key.trim() {
+            "SCREENSCRAPER_DEV_ID" => &mut username,
+            "SCREENSCRAPER_DEV_PASSWORD" => &mut password,
+            _ => continue,
+        };
+        let value = value.trim();
+        let value = match value.as_bytes().first() {
+            Some(b'\'' | b'"') => value.get(1..)?.strip_suffix(&value[..1])?,
+            _ => value,
+        };
+        *destination = Some(value.to_owned());
+    }
+    let login = updated_login(username, password, "Invalid ScreenScraper app credentials").ok()??;
+    (!login.password.trim().is_empty()).then_some(login)
 }
 
 fn updated_login(
@@ -71,11 +116,6 @@ pub(in crate::scrape) fn status() -> Result<CredentialStatus, String> {
 }
 
 pub(in crate::scrape) fn save(update: CredentialUpdate) -> Result<CredentialStatus, String> {
-    let developer = updated_login(
-        update.developer_id,
-        update.developer_password,
-        "Enter both the approved ScreenScraper developer ID and password.",
-    )?;
     let account = updated_login(
         update.username,
         update.password,
@@ -84,41 +124,48 @@ pub(in crate::scrape) fn save(update: CredentialUpdate) -> Result<CredentialStat
     let _guard = STORE_LOCK
         .lock()
         .map_err(|_| "ScreenScraper credential storage is unavailable.")?;
-    let mut credentials = load()?;
-    if developer.is_some() {
-        credentials.developer = developer;
-    }
-    if account.is_some() {
-        credentials.account = account;
-    }
-    if credentials.developer.is_none() {
-        return Err("Enter the approved ScreenScraper developer credentials first.".into());
-    }
-    platform::write(&credentials)?;
-    Ok(credentials.status())
+    let account = if let Some(account) = account {
+        let stored = StoredAccount {
+            account: Some(account),
+            ..Default::default()
+        };
+        platform::write(&stored)?;
+        stored.account
+    } else {
+        read_personal_account()?
+    };
+    Ok(credential_status(developer_login().is_some(), account.as_ref()))
 }
 
-pub(in crate::scrape) fn disconnect(clear_all: bool) -> Result<CredentialStatus, String> {
+pub(in crate::scrape) fn disconnect() -> Result<CredentialStatus, String> {
     let _guard = STORE_LOCK
         .lock()
         .map_err(|_| "ScreenScraper credential storage is unavailable.")?;
-    if clear_all {
-        platform::delete()?;
-        return Ok(Credentials::default().status());
-    }
-    let mut credentials = load()?;
-    if credentials.account.take().is_some() {
-        if credentials.developer.is_some() {
-            platform::write(&credentials)?;
+    platform::delete()?;
+    Ok(credential_status(developer_login().is_some(), None))
+}
+
+pub(super) fn load() -> Result<Credentials, String> {
+    let _guard = STORE_LOCK
+        .lock()
+        .map_err(|_| "ScreenScraper credential storage is unavailable.")?;
+    Ok(Credentials {
+        developer: developer_login(),
+        account: read_personal_account()?,
+    })
+}
+
+// Call with STORE_LOCK held so migration cannot overwrite a concurrently saved login.
+fn read_personal_account() -> Result<Option<Login>, String> {
+    let stored = platform::read()?.unwrap_or_default();
+    if stored.legacy_developer.is_some() {
+        if stored.account.is_some() {
+            platform::write(&stored)?;
         } else {
             platform::delete()?;
         }
     }
-    Ok(credentials.status())
-}
-
-pub(super) fn load() -> Result<Credentials, String> {
-    platform::read().map(Option::unwrap_or_default)
+    Ok(stored.account)
 }
 
 #[cfg(windows)]
@@ -133,7 +180,7 @@ mod platform {
         },
     };
 
-    use super::Credentials;
+    use super::StoredAccount;
 
     const UNAVAILABLE: &str = "Windows Credential Manager is unavailable.";
 
@@ -144,7 +191,7 @@ mod platform {
             .collect()
     }
 
-    pub(super) fn read() -> Result<Option<Credentials>, String> {
+    pub(super) fn read() -> Result<Option<StoredAccount>, String> {
         let target = target();
         let mut credential = ptr::null_mut();
         // Success returns a Windows-owned buffer which must be released with CredFree.
@@ -175,7 +222,7 @@ mod platform {
         result
     }
 
-    pub(super) fn write(credentials: &Credentials) -> Result<(), String> {
+    pub(super) fn write(credentials: &StoredAccount) -> Result<(), String> {
         let mut bytes = serde_json::to_vec(credentials)
             .map_err(|_| "Could not encode the ScreenScraper credentials.".to_owned())?;
         let mut target = target();
@@ -217,13 +264,13 @@ mod platform {
 
 #[cfg(not(windows))]
 mod platform {
-    use super::Credentials;
+    use super::StoredAccount;
 
-    pub(super) fn read() -> Result<Option<Credentials>, String> {
+    pub(super) fn read() -> Result<Option<StoredAccount>, String> {
         Ok(None)
     }
 
-    pub(super) fn write(_: &Credentials) -> Result<(), String> {
+    pub(super) fn write(_: &StoredAccount) -> Result<(), String> {
         Err("ScreenScraper credential storage requires Windows Credential Manager.".into())
     }
 
@@ -235,6 +282,36 @@ mod platform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dotenv_accepts_a_complete_pair_and_preserves_literal_password_characters() {
+        let login = parse_developer_login(
+            "\u{feff}# Example\r\nSCREENSCRAPER_DEV_ID = test-app\r\nSCREENSCRAPER_DEV_PASSWORD='value=#&$'\r\n",
+        )
+        .unwrap();
+        assert_eq!(login.username, "test-app");
+        assert_eq!(login.password, "value=#&$");
+        assert!(parse_developer_login(include_str!("../../../../.env.example")).is_none());
+        assert!(parse_developer_login("SCREENSCRAPER_DEV_ID=test-app").is_none());
+        assert!(parse_developer_login(
+            "SCREENSCRAPER_DEV_ID=test-app\nSCREENSCRAPER_DEV_PASSWORD=\"unclosed"
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn legacy_storage_keeps_the_personal_account_and_drops_developer_data() {
+        let stored: StoredAccount = serde_json::from_value(serde_json::json!({
+            "developer": {"username": "old-app", "password": "old-app-password"},
+            "account": {"username": "owner", "password": "test-personal"}
+        }))
+        .unwrap();
+        assert!(stored.legacy_developer.is_some());
+        assert_eq!(
+            serde_json::to_value(&stored).unwrap(),
+            serde_json::json!({"account": {"username": "owner", "password": "test-personal"}})
+        );
+    }
 
     #[test]
     fn settings_status_never_includes_passwords_or_developer_id() {

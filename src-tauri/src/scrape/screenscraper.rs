@@ -15,7 +15,7 @@ use serde_json::Value;
 use url::Url;
 
 use super::{
-    Candidate, Http, HttpResponse, Lookup, Media, ProviderError, ProviderResult, Rom,
+    Candidate, Http, HttpResponse, Lookup, Media, ProviderError, ProviderResult, Rom, ScreenScraperIssue,
     MAX_IMAGE_BYTES,
 };
 use credentials::Credentials;
@@ -27,7 +27,6 @@ const PROVIDER: &str = "ScreenScraper";
 const MAX_JSON_BYTES: usize = 8 * 1024 * 1024;
 const CACHE_LIMIT: usize = 2048;
 const CACHE_DURATION: Duration = Duration::from_secs(24 * 60 * 60);
-const SETUP_REQUIRED: &str = "Set up approved ScreenScraper developer credentials in Settings.";
 
 static LIVE_QUOTA: LazyLock<Mutex<Quota>> = LazyLock::new(|| Mutex::new(Quota::default()));
 static LIVE_CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(|| Mutex::new(Cache::default()));
@@ -84,7 +83,7 @@ impl ScreenScraper {
         cache: &'static Mutex<Cache>,
     ) -> ProviderResult<Self> {
         if credentials.developer.is_none() {
-            return Err(ProviderError::Unavailable(SETUP_REQUIRED.into()));
+            return Err(ProviderError::ScreenScraperAuth(ScreenScraperIssue::ApiSetupMissing));
         }
         let region = if region == "rom" {
             region
@@ -300,10 +299,10 @@ impl ScreenScraper {
             url.query_pairs_mut().append_pair("output", "json");
             let response = self
                 .json(url, cancelled)?
-                .ok_or_else(|| fail("ScreenScraper could not find this account."))?;
+                .ok_or(ProviderError::ScreenScraperAuth(ScreenScraperIssue::PersonalAccount))?;
             let username = response.pointer("/ssuser/id").and_then(Value::as_str);
             if !username.is_some_and(|id| id.eq_ignore_ascii_case(&account.username)) {
-                return Err(fail("ScreenScraper did not confirm the personal account. Verify the username and password."));
+                return Err(ProviderError::ScreenScraperAuth(ScreenScraperIssue::PersonalAccount));
             }
         } else {
             read_systems(&self.systems_response(cancelled)?)?;
@@ -375,7 +374,7 @@ fn authenticate(url: &mut Url, credentials: &Credentials) -> ProviderResult<()> 
     let developer = credentials
         .developer
         .as_ref()
-        .ok_or_else(|| ProviderError::Unavailable(SETUP_REQUIRED.into()))?;
+        .ok_or(ProviderError::ScreenScraperAuth(ScreenScraperIssue::ApiSetupMissing))?;
     let mut query = url.query_pairs_mut();
     query
         .append_pair("devid", &developer.username)
@@ -587,7 +586,7 @@ mod tests {
             &LIVE_CACHE,
         );
         assert!(
-            matches!(result, Err(ProviderError::Unavailable(message)) if message == SETUP_REQUIRED)
+            matches!(result, Err(ProviderError::ScreenScraperAuth(ScreenScraperIssue::ApiSetupMissing)))
         );
     }
 
@@ -607,6 +606,7 @@ mod tests {
             counted.fetch_add(1, Ordering::Relaxed);
             assert_eq!(url.host_str(), Some("api.screenscraper.fr"));
             let query: HashMap<_, _> = url.query_pairs().into_owned().collect();
+            assert_eq!(query["softname"], "ROMnomicon");
             assert_eq!(query["devpassword"], "app-password&");
             assert_eq!(query["sspassword"], "player-password+");
             match url.path() {
@@ -703,11 +703,41 @@ mod tests {
     fn connection_response_keeps_password_out_of_errors() {
         let scraper = ScreenScraper::mock_with_credentials(Http::mock(|url, _| {
             assert_eq!(url.path(), "/api2/ssuserInfos.php");
-            Ok(http_response(200, "Erreur de login: player-password+"))
+            Ok(http_response(200, "Erreur de login: player-password+ app-password&"))
         }));
         let outcome = scraper.test_connection(&AtomicBool::new(false));
         assert!(
-            matches!(outcome, Err(ProviderError::Paused(message)) if !message.contains("player-password+") && message.contains("credentials"))
+            matches!(&outcome, Err(ProviderError::ScreenScraperAuth(ScreenScraperIssue::SignInFailed)))
         );
+        let message = outcome.err().unwrap().message();
+        assert!(!message.contains("player-password+") && !message.contains("app-password&"));
+    }
+
+    #[test]
+    fn connection_test_distinguishes_api_rejection_from_personal_account_failure() {
+        for personal_account in [true, false] {
+            let mut scraper = ScreenScraper::mock_with_credentials(Http::mock(|_, _| {
+                Ok(http_response(403, "app-password&"))
+            }));
+            if !personal_account {
+                scraper.credentials.account = None;
+            }
+            assert!(matches!(
+                scraper.test_connection(&AtomicBool::new(false)),
+                Err(ProviderError::ScreenScraperAuth(ScreenScraperIssue::ApiCredentialsRejected))
+            ));
+        }
+        for body in [
+            "Erreur de login : Vérifier vos identifiants utilisateur !",
+            r#"{"response":{"ssuser":{"id":"different-account"}}}"#,
+        ] {
+            let scraper = ScreenScraper::mock_with_credentials(Http::mock(move |_, _| {
+                Ok(http_response(200, body))
+            }));
+            assert!(matches!(
+                scraper.test_connection(&AtomicBool::new(false)),
+                Err(ProviderError::ScreenScraperAuth(ScreenScraperIssue::PersonalAccount))
+            ));
+        }
     }
 }

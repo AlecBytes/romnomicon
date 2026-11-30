@@ -55,13 +55,18 @@ export interface ScrapeResult {
   region?: string;
   candidates?: ScrapeCandidate[];
 }
-export interface ScrapeReport extends ScrapeProgress { cancelled: boolean; results: ScrapeResult[]; }
+export type ScreenScraperIssue = 'apiSetupMissing' | 'apiCredentialsRejected' | 'personalAccount' | 'signInFailed';
+export interface ScrapeReport extends ScrapeProgress {
+  cancelled: boolean;
+  results: ScrapeResult[];
+  screenScraperIssue?: ScreenScraperIssue;
+}
 export const scrapeStatusLabels: Record<ScrapeResult['status'], string> = {
   downloaded: 'Downloaded', skipped: 'Skipped', unmatched: 'Unmatched',
   failed: 'Failed', review: 'Review match', unsupported: 'Unsupported',
 };
 
-interface ScraperAccount { configured: boolean; username?: string; }
+export interface ScraperAccount { configured: boolean; username?: string; }
 
 @Component({
   selector: 'scraper-account',
@@ -78,20 +83,15 @@ export class ScraperAccountSettings implements OnInit {
     void this.run('scraper_account_status');
   }
 
-  async save(event: Event, developerId: HTMLInputElement, developerPassword: HTMLInputElement,
-    username: HTMLInputElement, password: HTMLInputElement) {
+  async save(event: Event, username: HTMLInputElement, password: HTMLInputElement) {
     event.preventDefault();
     if (this.busy) return;
     const credentials = {
-      developerId: developerId.value.trim() || undefined,
-      developerPassword: developerPassword.value || undefined,
       username: username.value.trim() || undefined,
       password: password.value || undefined,
     };
-    developerPassword.value = '';
     password.value = '';
-    if (await this.run('save_scraper_account', { credentials }, 'ScreenScraper credentials saved.')) {
-      developerId.value = '';
+    if (await this.run('save_scraper_account', { credentials }, 'ScreenScraper account saved.')) {
       username.value = '';
     }
   }
@@ -100,9 +100,8 @@ export class ScraperAccountSettings implements OnInit {
     return this.run('test_scraper_account', {}, 'ScreenScraper connection verified.');
   }
 
-  disconnect(forgetDeveloper = false) {
-    return this.run('disconnect_scraper_account', { forgetDeveloper },
-      forgetDeveloper ? 'ScreenScraper credentials removed.' : 'ScreenScraper account disconnected.');
+  disconnect() {
+    return this.run('disconnect_scraper_account', {}, 'ScreenScraper account disconnected.');
   }
 
   private async run(command: string, args = {}, message = '') {

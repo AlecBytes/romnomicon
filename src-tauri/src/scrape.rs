@@ -33,11 +33,31 @@ enum Lookup {
     Unsupported(String),
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum ScreenScraperIssue {
+    ApiSetupMissing,
+    ApiCredentialsRejected,
+    PersonalAccount,
+    SignInFailed,
+}
+
+impl ScreenScraperIssue {
+    fn message(self) -> &'static str {
+        match self {
+            Self::ApiSetupMissing => "ROMnomicon's ScreenScraper API credentials are missing or incomplete. Check the local .env file.",
+            Self::ApiCredentialsRejected => "ScreenScraper rejected ROMnomicon's API credentials. Check the local .env file.",
+            Self::PersonalAccount => "ScreenScraper could not verify your personal account. Update or disconnect it in Settings.",
+            Self::SignInFailed => "ScreenScraper did not identify which credentials failed. Check the API setup and any saved personal login.",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
 enum ProviderError {
     Failed(String),
     Paused(String),
-    Unavailable(String),
+    ScreenScraperAuth(ScreenScraperIssue),
     Cancelled,
 }
 
@@ -54,7 +74,8 @@ fn check_cancelled(cancelled: &AtomicBool) -> ProviderResult<()> {
 impl ProviderError {
     fn message(self) -> String {
         match self {
-            Self::Failed(message) | Self::Paused(message) | Self::Unavailable(message) => message,
+            Self::Failed(message) | Self::Paused(message) => message,
+            Self::ScreenScraperAuth(issue) => issue.message().into(),
             Self::Cancelled => "Artwork scrape cancelled.".into(),
         }
     }
@@ -164,7 +185,8 @@ struct Router {
     prefs: Preferences,
     libretro: Libretro,
     screen: Option<ScreenScraper>,
-    paused_screen: Option<String>,
+    paused_screen: Option<ProviderError>,
+    screen_scraper_issue: Option<ScreenScraperIssue>,
 }
 
 impl Router {
@@ -175,12 +197,13 @@ impl Router {
             prefs,
             screen: None,
             paused_screen: None,
+            screen_scraper_issue: None,
         }
     }
 
     fn screen(&mut self) -> ProviderResult<&mut ScreenScraper> {
         if let Some(reason) = &self.paused_screen {
-            return Err(ProviderError::Paused(reason.clone()));
+            return Err(reason.clone());
         }
         if self.screen.is_none() {
             self.screen = Some(ScreenScraper::new(
@@ -222,14 +245,13 @@ impl Router {
             })
         });
         match result {
-            Err(ProviderError::Paused(reason)) => {
+            Err(error @ (ProviderError::Paused(_) | ProviderError::ScreenScraperAuth(_))) => {
                 if provider == Service::ScreenScraper {
-                    self.paused_screen = Some(reason.clone());
+                    self.paused_screen = Some(error.clone());
                 }
-                Ok(Attempt::Failed(reason))
+                Ok(Attempt::Failed(error.message()))
             }
             Err(ProviderError::Failed(message)) => Ok(Attempt::Failed(message)),
-            Err(ProviderError::Unavailable(message)) => Ok(Attempt::Unsupported(message)),
             other => other,
         }
     }
@@ -250,6 +272,21 @@ impl Router {
     }
 
     fn acquire(
+        &mut self,
+        rom: &Rom,
+        media: Media,
+        cancelled: &AtomicBool,
+    ) -> ProviderResult<Attempt> {
+        let attempt = self.acquire_with_fallback(rom, media, cancelled)?;
+        if !matches!(&attempt, Attempt::Download(..)) {
+            if let Some(ProviderError::ScreenScraperAuth(issue)) = self.paused_screen {
+                self.screen_scraper_issue.get_or_insert(issue);
+            }
+        }
+        Ok(attempt)
+    }
+
+    fn acquire_with_fallback(
         &mut self,
         rom: &Rom,
         media: Media,
@@ -372,6 +409,8 @@ pub(crate) struct ScrapeReport {
     progress: Progress,
     cancelled: bool,
     results: Vec<ScrapeResult>,
+    #[serde(rename = "screenScraperIssue", skip_serializing_if = "Option::is_none")]
+    screen_scraper_issue: Option<ScreenScraperIssue>,
 }
 
 #[derive(Clone)]
@@ -683,6 +722,10 @@ fn run(
                 }) {
                     Ok(outcome) => outcome,
                     Err(ProviderError::Cancelled) => break,
+                    Err(ProviderError::ScreenScraperAuth(issue)) => {
+                        router.screen_scraper_issue.get_or_insert(issue);
+                        ScrapeResult::new(&target.item, Status::Failed, issue.message())
+                    }
                     Err(error) => ScrapeResult::new(&target.item, Status::Failed, error.message()),
                 }
             }
@@ -697,6 +740,7 @@ fn run(
         progress,
         cancelled: cancelled.load(Ordering::Relaxed),
         results,
+        screen_scraper_issue: router.screen_scraper_issue,
     })
 }
 
@@ -859,6 +903,27 @@ pub(crate) fn update_scraper_settings(
 }
 
 #[tauri::command]
+pub(crate) fn open_screenscraper_registration() -> Outcome<()> {
+    #[cfg(windows)]
+    {
+        use std::ptr::{null, null_mut};
+        use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+
+        let url: Vec<u16> = "https://www.screenscraper.fr/membreinscription.php\0"
+            .encode_utf16()
+            .collect();
+        // All strings are null-terminated and valid for the duration of the call.
+        let result = unsafe {
+            ShellExecuteW(null_mut(), null(), url.as_ptr(), null(), null(), SW_SHOWNORMAL)
+        };
+        if result as isize > 32 {
+            return Ok(());
+        }
+    }
+    Err("Could not open the ScreenScraper sign-up page in your browser.".into())
+}
+
+#[tauri::command]
 pub(crate) fn scraper_account_status() -> Outcome<screenscraper::CredentialStatus> {
     screenscraper::status()
 }
@@ -881,10 +946,8 @@ pub(crate) async fn test_scraper_account() -> Outcome<screenscraper::CredentialS
 }
 
 #[tauri::command]
-pub(crate) fn disconnect_scraper_account(
-    forget_developer: Option<bool>,
-) -> Outcome<screenscraper::CredentialStatus> {
-    screenscraper::disconnect(forget_developer.unwrap_or(false))
+pub(crate) fn disconnect_scraper_account() -> Outcome<screenscraper::CredentialStatus> {
+    screenscraper::disconnect()
 }
 
 #[cfg(test)]
@@ -1363,6 +1426,29 @@ mod tests {
         assert!(prefs.providers(Media::Box3d) == (Service::ScreenScraper, None));
         assert!(prefs.providers(Media::Cartridge) == (Service::ScreenScraper, None));
         assert!(prefs.providers(Media::Logo) == (Service::ScreenScraper, None));
+    }
+
+    #[test]
+    fn reports_api_auth_failure_only_for_work_left_unresolved_by_fallback() {
+        let temp = fixture();
+        let rom = Rom {
+            system: "gb".into(),
+            stem: "Example".into(),
+            path: put(temp.path(), "Example.gb", b"abc"),
+        };
+        let http = Http::mock(|url, _| match url.host_str() {
+            Some("api.screenscraper.fr") => response(403, "provider details"),
+            Some("thumbnails.libretro.com") => response(200, PNG),
+            _ => panic!("Unexpected provider request"),
+        });
+        let prefs = Preferences { provider: PreferredProvider::Screenscraper, ..Preferences::default() };
+        let mut router = Router::new(http.clone(), prefs, None);
+        router.screen = Some(ScreenScraper::mock_with_credentials(http));
+        let cancel = AtomicBool::new(false);
+        assert!(matches!(router.acquire(&rom, Media::BoxArt, &cancel).unwrap(), Attempt::Download(..)));
+        assert_eq!(router.screen_scraper_issue, None);
+        assert!(matches!(router.acquire(&rom, Media::Box3d, &cancel).unwrap(), Attempt::Failed(_)));
+        assert_eq!(router.screen_scraper_issue, Some(ScreenScraperIssue::ApiCredentialsRejected));
     }
 
     #[test]

@@ -1220,6 +1220,10 @@ dialog {
   box-shadow: 0 20px 60px var(--shadow);
 }
 
+#scrape-setup a {
+  color: inherit;
+}
+
 dialog::backdrop {
   background: var(--backdrop);
 }
@@ -1424,6 +1428,10 @@ dialog .actions {
 
 .scrape-results {
   margin: 0;
+}
+
+.scrape-review-prompt {
+  color: var(--danger);
 }
 
 .scrape-result-list, .scrape-candidates {

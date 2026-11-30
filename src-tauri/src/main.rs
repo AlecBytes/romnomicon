@@ -1936,6 +1936,7 @@ fn main() {
             scrape::update_scraper_settings,
             #[cfg(windows)]
             scrape::scraper_account_status,
+            scrape::open_screenscraper_registration,
             #[cfg(windows)]
             scrape::save_scraper_account,
             #[cfg(windows)]

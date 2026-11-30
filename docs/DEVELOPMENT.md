@@ -58,6 +58,12 @@ npm.cmd start
 
 The browser preview does not provide the native desktop APIs. Use the full Tauri app to validate file dialogs, Windows integration, and card operations.
 
+### Configure ScreenScraper
+
+Copy [`.env.example`](../.env.example) to `.env` and fill in `SCREENSCRAPER_DEV_ID` and `SCREENSCRAPER_DEV_PASSWORD` with developer credentials approved for ROMnomicon. Put the file in the repository root for `tauri dev`, or next to `ROMnomicon.exe` for a release. The backend reads it at runtime. Keep it private and separate from distributable files. Values are literal, and comments occupy their own lines.
+
+An optional personal ScreenScraper login can be saved in **Settings → Artwork Scraper → ScreenScraper account**. Without a complete app credential pair, ScreenScraper is unavailable and Libretro remains available for the artwork types it supports.
+
 ## Build a Windows x64 release
 
 Build the Tauri app for the Windows x64 MSVC target:

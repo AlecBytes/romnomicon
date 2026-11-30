@@ -8,7 +8,7 @@ use std::{
 use serde_json::Value;
 
 use super::{credentials::Credentials, fail, number, HttpResponse, ProviderError, ProviderResult};
-use crate::scrape::check_cancelled;
+use crate::scrape::{check_cancelled, ScreenScraperIssue};
 
 const BACKOFF: Duration = Duration::from_secs(60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -16,8 +16,6 @@ const CANCEL_CHECK: Duration = Duration::from_millis(25);
 const MINUTE_LIMIT: &str = "ScreenScraper is temporarily rate-limited. Try again later.";
 const DAY_LIMIT: &str = "ScreenScraper's daily request quota is exhausted.";
 const NEGATIVE_LIMIT: &str = "ScreenScraper's daily unmatched-ROM quota is exhausted.";
-const AUTH_ERROR: &str =
-    "ScreenScraper rejected the credentials. Check Settings and test the connection.";
 const SERVICE_PAUSED: &str = "ScreenScraper is temporarily unavailable for this account.";
 
 #[derive(Default)]
@@ -168,8 +166,10 @@ pub(super) fn request<T>(
     }
     check_cancelled(cancelled)?;
     match response.status {
-        200 if login_error(&response.body) => Err(ProviderError::Paused(AUTH_ERROR.into())),
         200 => {
+            if let Some(issue) = login_error(&response.body) {
+                return Err(ProviderError::ScreenScraperAuth(issue));
+            }
             let (result, reported_quota) = parse(response)?;
             if let Some(report) = reported_quota {
                 account.update(&report);
@@ -194,7 +194,7 @@ pub(super) fn request<T>(
             quota.cooldown = Some((now.checked_add(wait).unwrap_or(now + DAY), message));
             Err(ProviderError::Paused(message.into()))
         }
-        403 => Err(ProviderError::Paused(AUTH_ERROR.into())),
+        403 => Err(ProviderError::ScreenScraperAuth(ScreenScraperIssue::ApiCredentialsRejected)),
         426 => Err(ProviderError::Paused(
             "ScreenScraper refused this application version. Update ROMnomicon or use Libretro."
                 .into(),
@@ -205,13 +205,21 @@ pub(super) fn request<T>(
     }
 }
 
-fn login_error(body: &[u8]) -> bool {
+fn login_error(body: &[u8]) -> Option<ScreenScraperIssue> {
     let prefix = &body[..body.len().min(256)];
-    String::from_utf8_lossy(prefix)
+    let prefix = String::from_utf8_lossy(prefix)
         .trim_start_matches('\u{feff}')
         .trim_start()
-        .to_ascii_lowercase()
-        .starts_with("erreur de login")
+        .to_lowercase();
+    let detail = prefix.strip_prefix("erreur de login")?.trim_start();
+    let detail = detail.trim_start_matches(':').trim_start();
+    Some(if detail.starts_with("vérifier vos identifiants développeur") {
+        ScreenScraperIssue::ApiCredentialsRejected
+    } else if detail.starts_with("vérifier vos identifiants utilisateur") {
+        ScreenScraperIssue::PersonalAccount
+    } else {
+        ScreenScraperIssue::SignInFailed
+    })
 }
 
 #[cfg(test)]

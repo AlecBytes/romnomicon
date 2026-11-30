@@ -1,18 +1,12 @@
-<details class="scraper-account">
-  <summary>ScreenScraper credentials</summary>
-  <p class="muted">Use app credentials approved for ROMnomicon. A personal login is optional. Windows stores saved credentials in Credential Manager.</p>
+<details id="screenscraper-credentials" class="scraper-account">
+  <summary>ScreenScraper account</summary>
+  <p class="muted">A personal account is optional. Windows stores the saved login in Credential Manager.</p>
   @if (account; as saved) {
-    <p>{{saved.configured ? (saved.username ? 'Personal login saved for ' + saved.username : 'Guest access configured') : 'App credentials required'}}</p>
+    @if (!saved.configured) { <p>ScreenScraper requires ROMnomicon app credentials in its <code>.env</code> file.</p> }
+    @if (saved.username) { <p>Personal login saved for {{saved.username}}</p> }
   }
-  <form (submit)="save($event, developerId, developerPassword, username, password)">
-    @if (account?.configured) { <small>Enter both fields for each set of credentials you want to update.</small> }
+  <form (submit)="save($event, username, password)">
     <div class="scraper-fields">
-      <label class="field" for="ss-developer-id">Developer ID
-        <input #developerId id="ss-developer-id" autocomplete="off" spellcheck="false" [disabled]="busy" [required]="!account?.configured">
-      </label>
-      <label class="field" for="ss-developer-password">Developer password
-        <input #developerPassword id="ss-developer-password" type="password" autocomplete="new-password" [disabled]="busy" [required]="!account?.configured">
-      </label>
       <label class="field" for="ss-username">Personal username
         <input #username id="ss-username" autocomplete="username" spellcheck="false" [disabled]="busy" [placeholder]="account?.username || ''">
       </label>
@@ -21,10 +15,9 @@
       </label>
     </div>
     <div class="actions">
-      <button class="primary" type="submit" [disabled]="busy">Save credentials</button>
+      <button class="primary" type="submit" [disabled]="busy">Save account</button>
       <button type="button" (click)="test()" [disabled]="busy || !account?.configured">Test connection</button>
       @if (account?.username) { <button type="button" (click)="disconnect()" [disabled]="busy">Disconnect account</button> }
-      @if (account?.configured) { <button type="button" (click)="disconnect(true)" [disabled]="busy">Forget app credentials</button> }
     </div>
   </form>
   @if (busy) { <p role="status">Working with ScreenScraper credentials…</p> }

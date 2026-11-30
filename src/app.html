@@ -574,7 +574,7 @@
             }
             @if (scrapeResults.length) {
               <details class="notes scrape-results" #resultDetails [open]="scrapeDetailsOpen" (toggle)="scrapeDetailsOpen = resultDetails.open">
-                <summary>ROM results @if (scrapeReviewCount; as count) { · {{count}} to review }</summary>
+                <summary>ROM results @if (scrapeReviewCount; as count) { · <strong class="scrape-review-prompt">{{count}} to Review - Click To Review</strong> }</summary>
                 @if (scrapeDetailsOpen) {
                   <label class="scrape-check"><input type="checkbox" [checked]="scrapeShowAllResults"
                     (change)="scrapeShowAllResults = $any($event.target).checked">Include downloaded and skipped ROMs</label>
@@ -875,6 +875,24 @@
     <div><dt>Failed</dt><dd>{{progress.failed}}</dd></div>
   </dl>
 </ng-template>
+<dialog id="scrape-setup" #scrapeSetupDialog class="removal-dialog" aria-labelledby="scrape-setup-title"
+  aria-describedby="scrape-setup-message scrape-setup-hint" (close)="closeScrapeSetup(scrapeSetupDialog)">
+  <form method="dialog">
+    <h2 id="scrape-setup-title">{{scrapeSetupPrompt?.title}}</h2>
+    <p id="scrape-setup-message">{{scrapeSetupPrompt?.message}}</p>
+    @if (scrapeSetupPrompt?.signUp) {
+      <p>If you’d like a new personal account, you can
+        <a href="https://www.screenscraper.fr/membreinscription.php" (click)="openScreenScraperRegistration($event)">create one on ScreenScraper</a>.</p>
+      @if (scrapeSetupPrompt?.linkError; as error) { <p role="alert">{{error}}</p> }
+    }
+    <p id="scrape-setup-hint">{{scrapeSetupPrompt?.hint}}</p>
+    <div class="dialog-actions">
+      <button type="submit" value="cancel" autofocus>Cancel</button>
+      <button type="submit" value="change-type">Change artwork type</button>
+      @if (scrapeSetupPrompt?.settings) { <button type="submit" class="primary" value="settings">Open Settings</button> }
+    </div>
+  </form>
+</dialog>
 <dialog id="scrape-replace" class="removal-dialog" aria-labelledby="scrape-replace-title" (close)="approveScrapeReplace($event)">
   <form method="dialog">
     <h2 id="scrape-replace-title">Replace existing artwork?</h2>

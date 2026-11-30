@@ -4,7 +4,7 @@
 /.angular/
 /src-tauri/gen/
 
-# Local environment files; keep sanitized examples trackable.
+# Local environment files can contain ScreenScraper app credentials.
 .env
 .env.*
 !.env.example
