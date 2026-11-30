@@ -78,9 +78,23 @@ Keep file identity, release identity and launch entry identity separate. No glob
 
 - Shared Rust streaming service calculates CRC32, MD5, SHA-1 and SHA-256 in one read for regular supported files. Refactor/reuse the ScreenScraper implementation where appropriate; reuse copy verification. SHA-256 plus size is the exact-copy fingerprint, not CRC32 alone.
 - Cache raw digests by file identity/path, size and modification timestamp; invalidate on change or hashing profile version change. Recheck metadata before/after hashing; do not trust a file changed mid-read. Manual Verify forces a fresh read. Metadata caching is an optimization, not proof of integrity.
-- Distinguish raw file digests from normalized content digests. Start with raw cartridge ROM identification against locally imported No-Intro-style DAT metadata for supported systems. Parse bounded data securely, record dataset name/version/provenance, and match strong available hashes plus size and system. CRC-only or ambiguous matches are candidates, not verified identity. Provide an explicit local DAT import/update action; no network dependency or unreviewed redistribution. Confirm licensing before bundling reference data.
+- Distinguish raw file digests from normalized content digests. Start with raw cartridge ROM identification against the bundled reference database described below. Match strong available hashes plus size and system. CRC-only or ambiguous matches are candidates, not verified identity.
 - Support ordinary single-file ROMs, standalone CHD/ISO and existing supported CUE/BIN/M3U groups for safe raw import. For archives and disc formats, preserve original files and compute raw hashes; label content identification unsupported where no valid profile exists. Do not identify a ZIP by its container hash as if it were a cartridge or treat a CUE hash as disc identity. Header stripping, archive extraction, byte-order normalization, Redump track matching and MAME set identification are follow-up work.
 - Unknown or unsupported identification remains visible; require explicit review before importing user-selected supported launch entries with original filenames. Unrecognized file types, malformed descriptors or missing dependencies are excluded and reported, not copied as broken games.
+
+## Bundled ROM Reference Database
+
+ROM identification must work out of the box, offline, without user configuration.
+
+- Use [No-Intro](https://datomatic.no-intro.org/) as the initial reference data provider. The project owner manually supplies DAT snapshots; the initial dataset is No-Intro Love Pack (DAT) (Aftermarket), version 2026-11-29.
+- Provide a reusable developer-side utility that generates the application's reference database from a supplied DAT archive or directory. Parse bounded data securely and map relevant datasets to the existing canonical system identifiers.
+- Preserve canonical filenames, file sizes, CRC32, MD5, SHA-1 and available identification metadata. Report unsupported systems, parsing errors and conflicting or ambiguous entries rather than silently selecting incorrect matches.
+- Bundle the generated database with the application, separate from the managed library database; initialize it automatically. Report missing or invalid reference data clearly without damaging user data.
+- Record dataset version, provenance, attribution and applicable licensing; verify redistribution rights for included datasets against [No-Intro's terms](https://datomatic.no-intro.org/terms.html) and any dataset-specific terms.
+- Display the reference database version in Settings.
+- Allow regeneration from newer DAT snapshots without application source code changes. Document the developer-side process. Replacing reference data must preserve user library data and must not automatically rename existing managed ROMs.
+- Do not commit raw DAT archives or unnecessary reference data.
+- Remove user-facing DAT import controls and configuration requirements. Automated downloads, in-app database refreshes and scheduled updates are out of scope.
 
 ## Import safety and recovery
 
@@ -100,7 +114,7 @@ No migration or backward compatibility is required for existing saved lists, set
 
 1. Managed library manifest, settings integration, SQLite index, create/open, read-only scanning.
 2. Shared raw hashing, persistent cache, import plan and verified/resumable copy, duplicate detection, dependency grouping.
-3. Local DAT ingestion and basic cartridge identification, Library UI and onboarding activation, compatibility with Lists/Art/Compare/SD downloads.
+3. Developer-side reference database generation, bundled offline cartridge identification, Library UI and onboarding activation, compatibility with Lists/Art/Compare/SD downloads.
 4. Regression testing and Windows release verification. Slices may be developed incrementally; activate managed-only operation once onboarding and transfer integration are safe.
 
 ## Acceptance criteria
@@ -110,6 +124,7 @@ No migration or backward compatibility is required for existing saved lists, set
 - [ ] Import preview performs no ROM writes; importing from multiple folders groups by existing system mappings and reports unknown folders.
 - [ ] Identical renamed single-file ROMs in the same system import once; distinct regions/revisions/hacks remain separate; conflicting paths never overwrite.
 - [ ] Known synthetic DAT fixture identifies a ROM and produces a canonical filename safely; unknown and ambiguous entries require explicit review. Unsupported identification is not falsely reported as verified. Raw and normalized digests are distinguishable.
+- [ ] A fresh installation identifies supported ROMs offline without user-supplied DAT files; Settings displays the bundled dataset version. The developer utility regenerates the reference database from a newer snapshot without changing application code or user library data.
 - [ ] Users select individual ROMs or entire systems; optional artwork import associates unambiguous matches even after canonical renaming, preserves source images and flags ambiguous matches.
 - [ ] Repeated imports are idempotent; unchanged files use cache; changed files invalidate it; manual verification rehashes.
 - [ ] Cancel, restart, source mutation, disk-full, disconnect and crash between publish/index commit are recoverable without source modification or loss of published data.
@@ -125,10 +140,10 @@ Read repository AGENTS.md and applicable workspace instructions before coding. I
 
 ## Explicitly deferred
 
-External directory management, move/hard-link import modes, archive normalization, advanced disc/arcade identification, hash-based SD Compare semantics (separate feature), online metadata/art scraping changes, managed BIOS/save relocation, multi-library switching UX, and automatic source cleanup.
+External directory management, move/hard-link import modes, archive normalization, advanced disc/arcade identification, hash-based SD Compare semantics (separate feature), online metadata/art scraping changes, managed BIOS/save relocation, multi-library switching UX, user-facing DAT imports, automated reference downloads, in-app database refresh, scheduled reference updates, and automatic source cleanup.
 
 ## Product decisions and technical handoff
 
-Approved by the product owner: managed-only, one library, copy imports, canonical filenames for positively identified ROMs, manual review of unidentified ROMs, one exact duplicate copy per equivalent launch context/system, No-Intro first, preserve compressed formats, optional automatic unambiguous artwork matching, system/individual selection, separate BIOS management, and no legacy data migration. External directory management is deferred.
+Approved by the product owner: managed-only, one library, copy imports, canonical filenames for positively identified ROMs, manual review of unidentified ROMs, one exact duplicate copy per equivalent launch context/system, bundled No-Intro reference data with manual developer-side refresh, preserve compressed formats, optional automatic unambiguous artwork matching, system/individual selection, separate BIOS management, and no legacy data migration. External directory management is deferred.
 
-SQLite, manifest layout, hash caching details and DAT ingestion implementation are proposed technical approaches for Codex to evaluate. Copy imports require additional disk space; do not promise storage savings until the owner independently retires redundant source copies. This is a specification, not an implementation.
+SQLite, manifest layout, hash caching details and reference database builder implementation are proposed technical approaches for Codex to evaluate. Copy imports require additional disk space; do not promise storage savings until the owner independently retires redundant source copies. This is a specification, not an implementation.
