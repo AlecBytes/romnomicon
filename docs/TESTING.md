@@ -18,7 +18,7 @@ In Compare, verify a new comparison starts with both sections collapsed, with ac
 
 For visual checks, open the Windows executable with sample data. Check Retro Vibes and Retro Emo at the default 1050 × 760 and minimum 760 × 560 layouts. Confirm the two action groups wrap and the results tables scroll inside their panels. Confirm Silkscreen and the pixel borders load offline, long filenames remain readable, and compare and copy show progress with or without a known total. The bundled `index.html` should load `styles.css` directly under Tauri’s Content Security Policy.
 
-For a release, use the build command in the README. Check that the Windows executable reports the release version and that the bundle contains the system logos and their license notice.
+For a release, use the verified release command in the [developer guide](DEVELOPMENT.md#build-a-windows-x64-release). Check that the Windows executable reports the release version and that the bundle contains the system logos and their license notice.
 
 Test **Remove unlisted ROMs…** using synthetic folders. Check that cancellation leaves the card untouched, the confirmation shows the exact files and their sizes, and a stale preview triggers a new review. Include an unlisted disc set that shares a track with a listed game and confirm the shared track stays in place.
 

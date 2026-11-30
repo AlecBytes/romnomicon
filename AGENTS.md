@@ -1,6 +1,8 @@
 # ROMnomicon agent instructions
 
-Read the [README](README.md), [architecture](docs/ARCHITECTURE.md), and [testing plan](docs/TESTING.md). The workspace-level `../../AGENTS.md` applies.
+Read the [README](README.md), [feature reference](docs/FEATURES.md), [architecture](docs/ARCHITECTURE.md), and [testing plan](docs/TESTING.md). Use the [developer guide](docs/DEVELOPMENT.md) for setup and build commands. The workspace-level `../../AGENTS.md` applies.
+
+- Keep the README focused on the app overview and feature highlights, the feature reference on current behavior, and the developer guide on development workflows. Update the feature reference when behavior changes.
 
 - Main covers ROM lists, comparison and additive copies between the local library and a selected SD card. Keep comparison and copying in the Rust core, native dialog IPC in Tauri, and presentation in Angular.
 - Compare is read-only. Copy requires an explicit action and may only add missing listed ROMs, required dependencies, and reviewed BIOS additions to the selected SD card. Preserve the local BIOS tree and existing card contents. Reject reparse points and publish verified files without replacement. Keep BIOS identification and copy policy in the Rust core and use synthetic fixtures for writes.

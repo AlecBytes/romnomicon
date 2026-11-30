@@ -1,6 +1,18 @@
 # Developer guide
 
-ROMnomicon is an Angular and Rust/Tauri desktop app. Run the commands below from the project root.
+ROMnomicon is an Angular and Rust/Tauri desktop app. This guide is the owner's development entry point. Run the commands below from the project root.
+
+For app behavior, read the [feature reference](FEATURES.md). See the [architecture](ARCHITECTURE.md) for subsystem responsibilities and the [testing plan](TESTING.md) for detailed validation scenarios.
+
+## Project layout
+
+- `src/`: Angular presentation, styles, and bundled theme assets.
+- `src-tauri/`: desktop integration, native dialogs, persistence, and artwork provider clients.
+- `core/`: Rust inventory, comparison, transfer guards, BIOS policy, and bundled reference catalogs.
+- `scripts/build-release.cjs`: Windows x64 release build and executable verification.
+- `docs/`: current feature reference, architecture, testing, and supporting specifications.
+
+Some internal package names, output paths, and the application data identifier still use `rom-curator`; the desktop app and executable are named ROMnomicon.
 
 ## Prerequisites
 
@@ -40,19 +52,21 @@ To run only the frontend in a browser:
 npm.cmd start
 ```
 
+The browser preview does not provide the native desktop APIs. Use the full Tauri app to validate file dialogs, Windows integration, and card operations.
+
 ## Build a Windows x64 release
 
 Build the Tauri app for the Windows x64 MSVC target:
 
 ```powershell
-npm.cmd run release
+npm.cmd --silent run release
 ```
 
-The command runs the Angular production build and checks the Windows executable. It reports whether the executable was rebuilt or already current. Use `npm.cmd --silent run release` to show only the script’s result. A failed build prints a short excerpt and the full log path under `target/`.
+Run this command after every ROMnomicon change, including documentation changes. It runs the Angular production build and the locked Tauri build for Windows x64, then checks that the expected executable exists and is nonempty. It reports **Rebuilt** or **Already current** with the executable path; either is a successful result. Share that executable path with the owner after verification. A failed build prints a short excerpt and the full log path under `target/`. An executable left over from an earlier build does not establish that the latest build succeeded.
 
 Run the executable with the following command.
 
-```text
+```powershell
 .\target\x86_64-pc-windows-msvc\release\ROMnomicon.exe
 ```
 
@@ -70,3 +84,7 @@ rustup target list --installed
 - Windows x64 release executable: `target/x86_64-pc-windows-msvc/release/ROMnomicon.exe`
 
 Build outputs are generated locally and should not be committed. See [the testing guide](TESTING.md) for additional manual and media-based checks.
+
+## Validation boundaries
+
+Use synthetic fixtures for automated write-path tests. A passing frontend build or Windows release build does not establish that an operation works on physical media. Follow the testing plan for checks on disposable cards; preserve the owner's library and existing card contents.
