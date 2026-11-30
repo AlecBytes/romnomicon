@@ -1540,6 +1540,8 @@ dialog .actions {
 .library-progress p { margin: 6px 0 0; }
 
 /* Library page */
+.library-totals { display: grid; gap: 4px; margin: 0 8px 12px; font-size: 12px; }
+.library-totals small { color: var(--muted); }
 .library-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
 .library-head p { margin: 0; }
 .library-head-info { display: grid; gap: 2px; min-width: 0; }

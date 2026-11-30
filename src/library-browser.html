@@ -28,6 +28,10 @@
   <section class="panel workspace library-workspace" aria-label="Managed library">
     <aside class="sidebar" aria-label="Systems">
       <h2>Systems</h2>
+      <div class="library-totals">
+        <strong>{{ totalRoms }} ROMs in {{ groups.length }} {{ groups.length === 1 ? 'system' : 'systems' }}</strong>
+        <small>{{ gigabytes(totalBytes) }} total</small>
+      </div>
       <div class="systems">
         @for (g of groups; track g.id) {
           <button type="button" (click)="pickSystem(g.id)" [attr.aria-pressed]="current === g.id" [disabled]="!!busy">
@@ -91,9 +95,6 @@
           <div class="empty"><h3>No ROMs match your filters.</h3></div>
         }
       }
-      <footer class="footer">
-        <div><strong>{{ totalRoms }} ROMs in {{ groups.length }} {{ groups.length === 1 ? 'system' : 'systems' }}</strong> <small>{{ gigabytes(totalBytes) }} total</small></div>
-      </footer>
     </div>
 
     <aside class="library-details" aria-label="ROM details">
