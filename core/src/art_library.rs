@@ -7,6 +7,7 @@ use std::io::{Cursor, Write};
 #[derive(Clone)]
 pub struct ArtLibrary {
     directory: PathBuf,
+    slots: Option<BTreeMap<String,String>>,
 }
 
 impl ArtLibrary {
@@ -18,16 +19,21 @@ impl ArtLibrary {
             return Err("Choose a ROM library outside ROMnomicon's artwork store.".into());
         }
         Ok(Self {
+            slots: None,
             directory: app_data
                 .join("artwork")
                 .join(format!("{:x}", Sha256::digest(key))),
         })
     }
 
+    pub fn managed(root:&Path, slots:BTreeMap<String,String>)->Self {
+        Self { directory:root.join(".romnomicon").join("artwork"), slots:Some(slots) }
+    }
+
     pub fn source(&self, relative_rom: &str, kind: ArtworkKind) -> Option<ArtworkSource> {
         rom_path(relative_rom).ok()?;
         let relative = relative_rom;
-        let key = format!("{:x}", Sha256::digest(fold(&relative)));
+        let key = match &self.slots { Some(slots)=>uuid::Uuid::parse_str(slots.get(relative)?).ok()?.to_string(), None=>format!("{:x}", Sha256::digest(fold(relative))) };
         let name = format!("{kind:?}.png");
         ArtworkSource::in_system_folder(&self.directory.join(key), &name)
     }

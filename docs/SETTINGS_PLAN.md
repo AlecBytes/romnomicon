@@ -12,13 +12,13 @@ Appearance changes save immediately to the app settings file.
 
 ## Libraries
 
-- **Master ROM library location:** Choose or change the same local ROM library used by Compare and ROM Lists.
+- **Master ROM library location:** Open Library to create or confirm another validated managed collection. Compare, ROM Lists and Art resolve the active managed ROM root.
 - **Master BIOS library location:** Choose or change the local BIOS library. Selecting a folder scans it and refreshes the saved BIOS inventory.
 
 The ROM and BIOS paths remain separate. Existing path validation, overlap protection, and BIOS scanning behavior continue to apply.
 
 ## Persistence and compatibility
 
-All settings are stored in `%APPDATA%\local.romcurator.desktop\compare-settings.json`. Missing appearance fields use **Top** navigation and **Retro Vibes**. A saved `default` theme loads as Retro Vibes, and a saved `neon-green` theme loads as Matrix.
+Local application preferences and the active library binding are stored in `%APPDATA%\local.romcurator.desktop\managed-settings.json`. Missing appearance fields use **Top** navigation and **Retro Vibes**. A saved `default` theme loads as Retro Vibes, and a saved `neon-green` theme loads as Matrix.
 
 The ROM Lists Systems panel width is saved in the same file. It defaults to 380 pixels, is clamped between 260 and 560 pixels, and can be changed by dragging the vertical divider or focusing it and using the arrow keys. Home and End select the minimum and available maximum. Window dimensions default to 1050 × 760 logical pixels, are bounded to 760–7680 by 560–4320, and are restored at startup.

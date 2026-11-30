@@ -252,6 +252,15 @@ pub(crate) fn check_space(path: &Path, total: u64, largest: u64) -> Outcome<()> 
             drive.filesystem
         ));
     }
+    let available = available_space(path)?;
+    if available < total {
+        return Err(format!("Insufficient space on {}.", drive.root.display()));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(crate) fn available_space(path:&Path)->Outcome<u64>{
     let wide: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
     let mut available = 0;
     let ok = unsafe {
@@ -265,10 +274,7 @@ pub(crate) fn check_space(path: &Path, total: u64, largest: u64) -> Outcome<()> 
     if ok == 0 {
         return Err(describe(std::io::Error::last_os_error()));
     }
-    if available < total {
-        return Err(format!("Insufficient space on {}.", drive.root.display()));
-    }
-    Ok(())
+    Ok(available)
 }
 
 #[cfg(windows)]

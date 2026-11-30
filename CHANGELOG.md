@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a portable managed master library, reviewed copy-only imports, local cartridge DAT identification, optional source artwork, verified fingerprinting and recovery. Lists select managed ROMs. Import from SD replaces direct downloads. Existing development-era data is left in place.
+
 ## 1.3.0
 
 - Recognize numbered MinUI folders such as `01) Game Boy (MGBA)` by their display name, so Game Boy, Game Boy Color, and Game Boy Advance folders that share the `MGBA` emulator tag are no longer all treated as Game Boy Advance. This fixes Copy to card asking for Game Boy destinations it would then refuse.

@@ -1,5 +1,5 @@
 use super::*;
-use rom_curator_core::{ArtworkInventory, ArtworkKind, ArtworkSource, Comparison, ComparisonRow};
+use rom_curator_core::{ArtworkKind, ArtworkSource, Comparison, ComparisonRow};
 
 #[derive(Default)]
 pub struct ArtworkRegistry {
@@ -37,14 +37,6 @@ pub struct ListRow {
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ListPreview {
-    pub items: Vec<ListRow>,
-    pub issues: Vec<String>,
-    pub needs_system: bool,
-}
-
-#[derive(Serialize)]
 pub struct CompareRow {
     #[serde(flatten)]
     row: ComparisonRow,
@@ -67,32 +59,6 @@ impl ArtworkRegistry {
         for sources in &mut self.lists.entries {
             sources.retain(|source| !source.is_on_drive(root));
         }
-    }
-
-    pub fn list_rows(
-        &mut self,
-        items: Vec<(ListItem, Option<ArtworkSource>)>,
-        include_types: bool,
-    ) -> Vec<ListRow> {
-        let mut inventory = ArtworkInventory::default();
-        let entries = items
-            .iter()
-            .map(|(_, source)| source.iter().cloned().collect())
-            .collect();
-        items
-            .into_iter()
-            .zip(self.lists.replace(entries))
-            .map(|((item, source), artwork)| ListRow {
-                item,
-                artwork,
-                artwork_types: include_types.then(|| {
-                    source
-                        .as_ref()
-                        .map(|source| inventory.kinds(source))
-                        .unwrap_or_default()
-                }),
-            })
-            .collect()
     }
 
     #[cfg(not(windows))]
@@ -180,14 +146,16 @@ impl ArtworkRegistry {
 
 #[cfg(windows)]
 pub fn managed_store(state: &State, library: &Path) -> Outcome<core::art_library::ArtLibrary> {
-    core::art_library::ArtLibrary::new(
-        state.path.parent().ok_or("Missing application data.")?,
-        library,
-    )
+    let settings=state.snapshot()?;
+    #[cfg(test)]
+    if settings.managed.is_none(){return core::art_library::ArtLibrary::new(state.path.parent().unwrap(),library)}
+    let lib=super::managed::active(&settings)?;
+    if lib.roms()!=library{return Err("Library changed.".into())}
+    Ok(core::art_library::ArtLibrary::managed(&lib.binding.root,lib.records()?.into_iter().map(|r|(r.path,r.id)).collect()))
 }
 
 #[cfg(windows)]
-fn library_rows(state: &State, library: &Path, media: ArtworkKind) -> Outcome<Vec<ListRow>> {
+pub(crate) fn library_rows(state: &State, library: &Path, media: ArtworkKind) -> Outcome<Vec<ListRow>> {
     let store = managed_store(state, library)?;
     let single = core::catalogue_single_system(library).is_some();
     let mut rows = Vec::new();
@@ -222,6 +190,7 @@ fn rom_relative(item: &ListItem, single: bool) -> &str {
 pub(crate) async fn art_catalogue(app: AppHandle, media: ArtworkKind) -> Outcome<Vec<ListRow>> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
+        let _access = state.card_access()?;
         let settings = state.snapshot()?;
         let library = settings
             .left
@@ -554,7 +523,9 @@ pub(crate) async fn preview_art_upload(
         let state = app.state::<State>();
         let _access = state.card_access()?;
         let settings = state.snapshot()?;
-        let items = profile_items(&settings.profiles, &request.profile_id)?;
+        let lib=managed::card_library(&settings,&request.identity)?;
+        let items=profile_items(&lib.lists()?,&request.profile_id)?;
+        lib.check_list(&items)?;
         let library = settings
             .left
             .as_deref()
@@ -598,6 +569,7 @@ pub(crate) async fn preview_art_import(
 ) -> Outcome<Vec<ArtImportRow>> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
+        let _access = state.card_access()?;
         if state.snapshot()?.left.as_ref() != Some(&library) {
             return Err("The master library changed.".into());
         }
@@ -623,6 +595,7 @@ pub(crate) async fn import_artwork(
 ) -> Outcome<ArtImportReport> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
+        let _access = state.card_access()?;
         if state.snapshot()?.left.as_ref() != Some(&library) {
             return Err("The master library changed.".into());
         }

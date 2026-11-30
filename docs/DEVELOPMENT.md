@@ -38,6 +38,8 @@ cargo test --workspace --locked
 npm.cmd run build
 ```
 
+The managed index uses bundled SQLite through `rusqlite`. Run `cargo test -p rom-curator-core managed::tests --locked` for the synthetic import and recovery fixtures. Use a fresh dedicated directory for manual testing.
+
 ## Run during development
 
 Start the full desktop app with the Angular development server and Tauri:

@@ -1,0 +1,38 @@
+<header class="intro"><h1>Library</h1></header>
+@if(error){<p role="alert" class="message error">{{error}}</p>}
+@if(busy){<p role="status" class="message">{{busy}} {{current}} <button (click)="cancel()">Cancel</button></p>}
+<section class="panel">
+  <h2>Managed library</h2>
+  @if(status?.binding){<p class="folder-path">{{status?.binding?.root}}</p><p>{{status?.message}} · Last scan {{date(status?.scanned ?? 0)}}</p>}
+  @else {<p>Choose an empty folder for your collection, or open a library created by ROMnomicon.</p>}
+  <div class="actions"><button [disabled]="!!busy" (click)="choose(true)">Create library</button><button [disabled]="!!busy" (click)="choose(false)">Open existing library</button><button [disabled]="!!busy" (click)="run('Checking library',refresh.bind(this))">Refresh status</button></div>
+  @if(location){<p>{{location.create?'Create a managed library in':'Use the managed library at'}} {{location.folder}}?</p><button [disabled]="!!busy" (click)="activate()">Confirm location</button><button (click)="location=null">Cancel</button>}
+</section>
+@if(status?.online){
+<section class="panel"><h2>Import ROMs</h2>
+@if(status?.retry?.length){<button [disabled]="!!busy" (click)="roots=status!.retry;preview()">Review interrupted import</button>}
+  <p>Import copies the selected files. Source folders stay intact and continue to use their existing disk space.</p>
+  <div class="actions"><button [disabled]="!!busy" (click)="addSources()">Add source folders</button><label><input type="checkbox" [disabled]="!!busy" [checked]="art" (change)="art=$any($event.target).checked;plan=null">Include matching artwork</label></div>
+  @for(root of roots;track root){<p class="folder-path">{{root}} <button [disabled]="!!busy" (click)="roots.splice($index,1);plan=null">Remove source</button></p>}
+  <button [disabled]="!!busy || !roots.length" (click)="preview()">Scan and preview</button>
+  @if(plan;as p){
+    <h3>Review import</h3><p>Selected ROMs and artwork require up to {{size(required)}} permanently. Each file is staged on this drive and renamed in place. Largest staged file {{size(p.largest)}}. Available {{size(p.free)}}. SQLite metadata uses additional space.</p>
+    @for(folder of p.unmapped;track $index){<label>Map {{folder}} <select [disabled]="!!busy" (change)="mapping(folder,$any($event.target).value)"><option value="">Choose</option><option value="ignore">Ignore folder</option>@for(s of systems;track s[0]){<option [value]="s[0]">{{s[1]}}</option>}</select></label>}
+    <p>Selecting unidentified or ambiguous entries approves their original filenames. Review any collision suffixes below.</p>
+    @for(system of groups;track system){<div class="actions"><strong>{{system}}</strong><button [disabled]="!!busy" (click)="group(system,true)">Accept system</button><button [disabled]="!!busy" (click)="group(system,false)">Exclude system</button></div>}
+    @for(item of p.items;track $index;let i=$index){<details><summary><label><input type="checkbox" [disabled]="!!busy" [checked]="selection.has(i)" (change)="select(i,$any($event.target).checked)">{{item.path}}</label> · {{item.status}} @if(item.duplicate){ · Duplicate}</summary><p>Source {{item.source}}</p>@for(f of item.parts;track f.path){<p>{{f.path}} · {{size(f.hashes.size)}}</p>}@for(a of item.artwork;track a.source){<p>{{a.kind}} · {{a.source}}</p>}</details>}
+    @for(note of p.issues;track $index){<p>{{note}}</p>}
+    <button class="primary" [disabled]="!!busy || !selection.size || required>p.free" (click)="commit()">Import {{selection.size}} reviewed entries</button>
+  }
+</section>
+<section class="panel"><h2>Index and identification</h2><div class="actions">
+  <button [disabled]="!!busy" (click)="maintenance('scan')">Scan for changes</button><button [disabled]="!!busy" (click)="maintenance('verify')">Verify files</button><button [disabled]="!!busy" (click)="maintenance('backup')">Back up index</button></div>
+<label>Reference system <select [value]="datSystem" (change)="datSystem=$any($event.target).value"><option value="">Choose system</option>@for(s of systems;track s[0]){<option [value]="s[0]">{{s[1]}}</option>}</select></label><button [disabled]="!!busy||!datSystem" (click)="maintenance('dat')">Import or update local DAT</button></section>
+}
+@if(status?.recoverable){<section class="panel"><h2>Index recovery</h2><button [disabled]="!!busy" (click)="rebuildReview=true">Rebuild from files</button>
+@if(rebuildReview){<p>Build a fresh index of playable files at {{status?.binding?.root}}. The old database is retained. The new index starts without saved lists, artwork associations, DAT metadata, or import history.</p><button [disabled]="!!busy" (click)="maintenance('rebuild')">Confirm fresh index</button><button (click)="rebuildReview=false">Cancel</button>}</section>}
+@if(notes.length){<section class="panel" role="status">@for(note of notes;track $index){<p>{{note}}</p>}</section>}
+@if(status?.binding){<section class="panel"><h2>Collection</h2><div class="actions">
+<label>Search <input type="search" (input)="query=$any($event.target).value"></label><label>System <select (change)="system=$any($event.target).value"><option value="">All</option>@for(s of systems;track s[0]){<option [value]="s[0]">{{s[1]}}</option>}</select></label><label>Identification <select (change)="identification=$any($event.target).value"><option value="">All</option>@for(v of identifiers;track v){<option>{{v}}</option>}</select></label></div>
+@for(r of visible;track r.id){<details><summary>{{r.path}} · {{r.status}} @if(!r.available){ · Unavailable}</summary><p>{{size(r.hashes.size)}} · CRC32 {{r.hashes.crc}}</p><p>MD5 {{r.hashes.md5}}</p><p>SHA-1 {{r.hashes.sha1}}</p><p>SHA-256 {{r.hashes.sha256}}</p>@if(r.files.length>1){<h3>Launch files</h3>@for(f of r.files;track f.path){<p>{{f.path}} ? {{size(f.hashes.size)}} ? SHA-256 {{f.hashes.sha256}}</p>}}@for(s of r.sources;track s){<p>Imported from {{s}}</p>}<p>Identification evidence {{r.evidence}}</p></details>}@empty{<p>No matching managed entries.</p>}</section>}
+

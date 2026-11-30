@@ -6,6 +6,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-dialog';
 import { copySelections, summarize, visibleRows, type CopyMode, type ResultFilter, type Row } from './comparison';
 import { systemArtwork } from './system-artwork';
+import { ManagedLibrary } from './library';
 import { RomThumbnail } from './rom-thumbnail';
 import { ScraperAccountSettings, mediaOptions, providerOptions, regionOptions, scrapeStatusLabels, scraperDefaults,
   type ScrapeCandidate, type ScrapeItem, type ScrapeMedia, type ScrapeOptions, type ScrapeProgress, type ScrapeReport,
@@ -44,7 +45,6 @@ interface CopyProgress { checked: number; total: number; current: string; }
 interface CopyFolderPlan { key: string; direction: 'to-card' | 'to-library'; system: string; label: string; candidates: string[]; proposed: string | null; createOptions: string[]; }
 interface RemovalPreview { files: { path: string; bytes: number }[]; totalBytes: number; }
 interface RemovalReport { removed: number; issues: string[]; }
-interface FolderPreview { items: ListItem[]; needsSystem: boolean; issues: string[]; }
 interface FolderClassification { name: string; system: string | null; status: 'recognized' | 'custom' | 'non-rom' | 'unresolved' | 'ignored'; romLikeFiles: number; }
 type Systems = [string, string, string[]][];
 type Firmware = 'onion' | 'allium' | 'minui' | 'tortos' | 'adam' | 'generic';
@@ -60,7 +60,7 @@ interface BiosPreviewRow {
 interface BiosPreview { id: string; folder: string; rows: BiosPreviewRow[]; issues: string[]; }
 interface ScrapeRun { target: ScrapeTarget; label: string; options: ScrapeOptions; followUp: boolean; }
 
-@Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings], templateUrl: './app.html' })
+@Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings, ManagedLibrary], templateUrl: './app.html' })
 class RomCurator implements OnInit {
   private readonly change = inject(ChangeDetectorRef);
   private readonly injector = inject(Injector);
@@ -92,7 +92,9 @@ class RomCurator implements OnInit {
   folderLayout: FolderClassification[] = [];
   folderChoices = new Map<string, string>();
   systems: Systems = [];
-  page: 'compare' | 'lists' | 'art' | 'bios' | 'settings' = 'compare';
+  importSource:string|null=null;
+  importEntry:string|null=null;
+  page: 'library' | 'compare' | 'lists' | 'art' | 'bios' | 'settings' = 'library';
   listArtwork: ListArt = 'boxArt';
   private savedListArtwork: ListArt = 'boxArt';
   artCatalogue: ListItem[] = [];
@@ -139,11 +141,7 @@ class RomCurator implements OnInit {
   listQuery = '';
   activeSystem = '';
   catalogue: ListItem[] = [];
-  private catalogueSource: string | null = null;
   draft = new Map<string, ListItem>();
-  folderSource: string | null = null;
-  preview: FolderPreview | null = null;
-  private previewSystem: string | null = null;
   readonly mediaOptions = mediaOptions;
   readonly providerOptions = providerOptions;
   readonly regionOptions = regionOptions;
@@ -203,12 +201,14 @@ class RomCurator implements OnInit {
     { id: 'all', label: 'All' }
   ];
 
+  loaded=false;
   ngOnInit() {
     void this.perform('Loading lists…', async () => {
       await getCurrentWindow().onResized(() => this.scheduleWindowSizeSave());
       [this.settings, this.systems, this.drives] = await Promise.all([invoke<Settings>('dashboard'), invoke<Systems>('system_options'), invoke<Drive[]>('list_drives')]);
       this.selectedId = this.settings.profiles[0]?.id ?? '';
       this.syncWindowSizeInputs();
+      this.loaded=true;
     });
   }
 
@@ -506,7 +506,7 @@ class RomCurator implements OnInit {
   }
 
   get hasUnsavedEdits() {
-    return (!this.listId && !!this.folderSource) || this.name !== this.savedName || this.listArtwork !== this.savedListArtwork ||
+    return this.name !== this.savedName || this.listArtwork !== this.savedListArtwork ||
       this.draft.size !== this.savedKeys.size || [...this.draft.keys()].some(key => !this.savedKeys.has(key));
   }
 
@@ -867,21 +867,18 @@ class RomCurator implements OnInit {
     return { system, path: path.slice(separator + 1), pcHint: path };
   }
 
-  pickLibrary() {
-    return this.perform('Choosing folder…', async () => {
-      const folder = await open({ directory: true, multiple: false, title: 'Choose the Local ROM Library' });
-      if (typeof folder !== 'string') return;
-      const previous = this.settings.left;
-      await invoke('set_library', { folder });
-      this.settings = await invoke<Settings>('dashboard');
-      if (this.settings.left !== previous) {
-        this.clearScrapeResults();
-        this.artSelection.clear();
-        if (this.page === 'art') await this.loadArt();
-      }
-      this.comparison = null;
-      this.copyReport = null;
-    });
+  pickLibrary(source:string|null=null,entry:string|null=null) {
+    this.confirmDiscard(()=>{this.importEntry=entry;this.importSource=source;this.page='library';});
+  }
+
+  async libraryChanged() {
+    this.settings=await invoke<Settings>('dashboard');
+    this.selectedId=this.settings.profiles[0]?.id ?? '';
+    this.comparison=null;
+    this.copyReport=null;
+    this.clearScrapeResults();
+    this.artSelection.clear();
+    this.change.markForCheck();
   }
 
   refreshDrives() {
@@ -1399,12 +1396,8 @@ class RomCurator implements OnInit {
     this.listId = list?.id ?? null;
     this.name = list?.name ?? '';
     this.listArtwork = list?.artworkType ?? 'boxArt';
-    this.folderSource = null;
-    this.previewSystem = null;
-    this.preview = null;
     this.listQuery = '';
     this.catalogue = [];
-    this.catalogueSource = null;
     const items = list?.items ?? (list?.entries ?? []).map(path => this.legacy(path));
     this.draft = new Map(items.map(item => [this.key(item), item]));
     this.activeSystem = this.listGroups[0]?.id ?? '';
@@ -1413,7 +1406,6 @@ class RomCurator implements OnInit {
       const folder = this.settings.left;
       if (folder) {
         this.catalogue = await invoke<ListItem[]>('catalogue', { folder });
-        this.catalogueSource = folder;
       }
     } finally {
       this.focusAfterRender(this.hasScrapeCatalogue ? focus : 'name');
@@ -1433,52 +1425,14 @@ class RomCurator implements OnInit {
   onDeleteDialogClose(event: Event) {
     const id = this.listId;
     if (!id || (event.target as HTMLDialogElement).returnValue !== 'delete') return;
-    return this.perform('Moving list to deleted_lists…', async () => {
+    return this.perform('Archiving list…', async () => {
       await invoke('delete_profile', { id });
       const profiles = this.settings.profiles.filter(list => list.id !== id);
       this.settings = { ...this.settings, profiles };
       if (this.selectedId === id) this.select(profiles[0]?.id ?? '');
-      this.notice = 'List moved to deleted_lists.';
+      this.notice = 'List archived in this library.';
       await this.loadList(this.selectedId);
     });
-  }
-
-  fromFolder(source?: string) {
-    this.confirmDiscard(() => {
-      void this.perform('Reading ROM folder…', async () => {
-        const folder = source ?? await open({ directory: true, multiple: false, title: 'Choose a ROM folder' });
-        if (typeof folder !== 'string') return;
-        const preview = await invoke<FolderPreview>('folder_preview', { folder, system: null });
-        this.page = 'lists';
-        this.listId = null;
-        this.listArtwork = 'boxArt';
-        this.name = folder.split(/[\\/]/).filter(Boolean).pop() ?? 'ROM list';
-        this.folderSource = folder;
-        this.catalogueSource = folder;
-        this.previewSystem = null;
-        this.listQuery = '';
-        this.applyPreview(preview);
-        this.focusAfterRender(preview.needsSystem ? 'system' : 'name');
-      });
-    });
-  }
-
-  chooseFolderSystem(system: string) {
-    if (system && this.folderSource) return this.perform('Reading ROM folder…', async () => {
-      const preview = await invoke<FolderPreview>('folder_preview', { folder: this.folderSource, system });
-      this.previewSystem = system;
-      this.applyPreview(preview);
-      this.focusAfterRender('name');
-    });
-    return undefined;
-  }
-
-  private applyPreview(preview: FolderPreview) {
-    this.preview = preview;
-    this.catalogue = preview.items;
-    this.draft = new Map(preview.items.map(item => [this.key(item), item]));
-    this.activeSystem = this.listGroups[0]?.id ?? '';
-    this.recordSavedDraft();
   }
 
   toggle(item: ListItem, checked: boolean) {
@@ -1493,7 +1447,7 @@ class RomCurator implements OnInit {
   }
 
   save() {
-    if (!this.name.trim() || this.preview?.needsSystem) return;
+    if (!this.name.trim()) return;
     return this.perform('Saving list…', async () => {
       const name = this.name.trim();
       const items = [...this.draft.values()].map(({ system, path, pcHint }) => ({ system, path, pcHint }));

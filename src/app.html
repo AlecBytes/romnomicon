@@ -2,9 +2,10 @@
 <header class="bar"><div class="bar-inner">
   <strong class="brand"><span class="mark" aria-hidden="true">RN</span> ROMnomicon</strong>
   <nav aria-label="Workspace">
-    <button type="button" [attr.aria-current]="page === 'compare' ? 'page' : null" (click)="showCompare()" [disabled]="!!busy">Compare</button>
-    <button type="button" [attr.aria-current]="page === 'lists' ? 'page' : null" (click)="showLists()" [disabled]="!!busy">ROM Lists</button>
-    <button type="button" [attr.aria-current]="page === 'art' ? 'page' : null" (click)="showArtworkLibrary()" [disabled]="!!busy">Art</button>
+    <button type="button" [attr.aria-current]="page === 'library' ? 'page' : null" (click)="pickLibrary()" [disabled]="!!busy">Library</button>
+    <button type="button" [attr.aria-current]="page === 'compare' ? 'page' : null" (click)="showCompare()" [disabled]="!!busy || !settings.left">Compare</button>
+    <button type="button" [attr.aria-current]="page === 'lists' ? 'page' : null" (click)="showLists()" [disabled]="!!busy || !settings.left">ROM Lists</button>
+    <button type="button" [attr.aria-current]="page === 'art' ? 'page' : null" (click)="showArtworkLibrary()" [disabled]="!!busy || !settings.left">Art</button>
     <button type="button" [attr.aria-current]="page === 'bios' ? 'page' : null" (click)="showBios()" [disabled]="!!busy">BIOS</button>
     <button type="button" [attr.aria-current]="page === 'settings' ? 'page' : null" (click)="showSettings()" [disabled]="!!busy">Settings</button>
   </nav>
@@ -46,13 +47,15 @@
       </ul></details>
     }
   </ng-template>
-  @if (page === 'compare') {
+  @if (page === 'library') {
+    @if(loaded){<managed-library [systems]="systems" [source]="importSource" [preferred]="importEntry" (changed)="libraryChanged()" (activity)="busy=$event"></managed-library>} @else {<p role="status">{{error || busy}}</p>}
+  } @else if (page === 'compare') {
     <header class="intro"><p class="muted" id="compare-heading" tabindex="-1">Check a ROM list against your library and SD card.</p></header>
     @if (busy && !resultsBusy) { <p class="message" role="status">{{busy}}</p> }
     <section class="panel setup" aria-label="Comparison setup">
         <div class="field"><span class="field-label">Local ROM Library</span>
           <div class="field-row library-actions">
-            <button type="button" (click)="pickLibrary()" [disabled]="!!busy">{{settings.left ? 'Change folder' : 'Choose folder'}}</button>
+            <button type="button" (click)="pickLibrary()" [disabled]="!!busy">Manage library</button>
             @if (settings.left) { <button type="button" (click)="showArtworkLibrary()" [disabled]="!!busy">Browse artwork</button> }
           </div>
           <small>{{settings.left ?? 'No library selected'}}</small>
@@ -151,7 +154,6 @@
     <section class="panel comparison" aria-labelledby="comparison-title">
       @let counts = totals;
       @let toCard = counts['only-a'];
-      @let toLibrary = counts['only-b'];
       <div class="result-head">
         <div><h2 id="comparison-title" tabindex="-1">Results</h2>
           @if (comparison; as result) {
@@ -173,7 +175,7 @@
           <section class="result-action-group" aria-labelledby="local-library-actions">
             <h3 id="local-library-actions">Local Library</h3>
             <div class="actions">
-              <button type="button" (click)="copy('to-library')" [disabled]="!!busy || !toLibrary" aria-describedby="bulk-copy-scope">Download ROMs ({{toLibrary}})</button>
+              <button type="button" (click)="pickLibrary(sdFolder)" [disabled]="!!busy || !sdFolder" aria-describedby="bulk-copy-scope">Import from SD</button>
               <button type="button" disabled aria-describedby="bios-download-note">Download BIOS</button>
             </div>
             <small id="bios-download-note">BIOS download is currently unavailable.</small>
@@ -244,7 +246,7 @@
               <div class="stats" aria-label="Comparison counts">
                 <div><b class="green">{{counts.matching}}</b><small>Matching ROMs</small></div>
                 <div><b class="blue">{{toCard}}</b><small>Only in library</small></div>
-                <div><b class="blue">{{toLibrary}}</b><small>Only on SD</small></div>
+                <div><b class="blue">{{counts['only-b']}}</b><small>Only on SD</small></div>
                 <div><b>{{counts.missing}}</b><small>Missing from both</small></div>
                 <div><b class="amber">{{counts['needs-review']}}</b><small>Needs review</small></div>
               </div>
@@ -308,7 +310,7 @@
                             <td>
                               @switch (row.status) {
                                 @case ('only-a') { <button class="quiet table-link" type="button" [disabled]="!!busy" [attr.aria-label]="'Copy ' + row.path + ' to SD'" (click)="copy('to-card', row.index)">Copy to SD</button> }
-                                @case ('only-b') { <button class="quiet table-link" type="button" [disabled]="!!busy" [attr.aria-label]="'Copy ' + row.path + ' to library'" (click)="copy('to-library', row.index)">Copy to library</button> }
+                                @case ('only-b') { <button class="quiet table-link" type="button" [disabled]="!!busy" [attr.aria-label]="'Copy ' + row.path + ' to library'" (click)="pickLibrary(sdFolder,row.right[0])">Import from SD</button> }
                                 @case ('needs-review') {
                                   <button class="quiet table-link" type="button" [disabled]="!!busy" [attr.aria-expanded]="expandedReview.has(row.index)" [attr.aria-controls]="expandedReview.has(row.index) ? 'review-' + row.index : null" (click)="toggleReview(row.index)">
                                     {{expandedReview.has(row.index) ? 'Hide paths' : 'Review paths'}}
@@ -396,13 +398,6 @@
       </div>
       <div class="actions">
         <button type="button" (click)="openList()" [disabled]="!!busy">New list</button>
-        <details class="menu" #folderOptions (keydown.escape)="closeMenu(folderOptions)"><summary>Create from folder <span aria-hidden="true">⌄</span></summary>
-          <div class="menu-panel">
-            <button type="button" (click)="closeMenu(folderOptions); fromFolder(settings.left ?? undefined)" [disabled]="!!busy || !settings.left">Use local library</button>
-            <button type="button" (click)="closeMenu(folderOptions); fromFolder(sdFolder ?? undefined)" [disabled]="!!busy || !sdFolder">Use SD ROM folder</button>
-            <button type="button" (click)="closeMenu(folderOptions); fromFolder()" [disabled]="!!busy">Browse folders</button>
-          </div>
-        </details>
         @if (listId) { <button type="button" class="delete-list" (click)="confirmDelete(deleteDialog)" [disabled]="!!busy">Delete list</button> }
       </div>
     </section>
@@ -448,22 +443,8 @@
               @for (media of mediaOptions; track media.id) { <option [value]="media.id" [selected]="listArtwork === media.id">{{media.label}}</option> }
             </select>
           </label>
-          @if (folderSource) { <small class="folder-path">{{folderSource}}</small> }
         </div>
         @if (notice) { <p class="editor-message" role="status">{{notice}}</p> }
-        @if (preview?.needsSystem) {
-          <div class="toolrow"><div class="field"><label for="system">System for this folder</label>
-            <select id="system" (change)="chooseFolderSystem($any($event.target).value)" [disabled]="!!busy">
-              <option value="">Choose system</option>
-              @for (system of systems; track system[0]) { <option [value]="system[0]">{{system[1]}}</option> }
-            </select>
-          </div></div>
-        }
-        @if (preview?.issues?.length) {
-          <details class="notes"><summary>Folder notes</summary><ul>
-            @for (issue of preview?.issues ?? []; track $index) { <li>{{issue}}</li> }
-          </ul></details>
-        }
         @if (current; as group) {
           @let visible = filterSystem(group.entries);
           <div class="toolrow system-toolbar">
@@ -499,14 +480,14 @@
               </table>
             </div>
           } @else { <div class="empty"><h3>No ROMs match your filters.</h3></div> }
-        } @else if (!busy && !preview?.needsSystem) {
-          <div class="empty"><h3>No ROMs to show</h3><p class="muted">Use Create from folder to add ROMs.</p></div>
+        } @else if (!busy) {
+          <div class="empty"><h3>No ROMs to show</h3><p class="muted">Import ROMs in Library to begin a list.</p></div>
         }
         <footer class="footer">
           <div><strong>{{draft.size}} selected</strong>@if (hasUnsavedEdits) { <small>Unsaved changes</small> }</div>
           <div class="actions">
             <button type="button" id="use-in-compare" (click)="useInCompare()" [disabled]="!!busy || !listId || hasUnsavedEdits">Use in Compare</button>
-            <button type="button" class="primary" (click)="save()" [disabled]="!!busy || !name.trim() || !!preview?.needsSystem || (!!listId && !hasUnsavedEdits)">Save list</button>
+            <button type="button" class="primary" (click)="save()" [disabled]="!!busy || !name.trim() || (!!listId && !hasUnsavedEdits)">Save list</button>
           </div>
         </footer>
       </div>
@@ -779,7 +760,7 @@
           </div>
           <div class="settings-path">
             <input type="text" aria-labelledby="rom-library-label" [value]="settings.left ?? 'No library selected'" readonly>
-            <button type="button" (click)="pickLibrary()" [disabled]="!!busy">{{settings.left ? 'Change folder' : 'Choose folder'}}</button>
+            <button type="button" (click)="pickLibrary()" [disabled]="!!busy">Manage library</button>
           </div>
         </div>
       </section>
@@ -1051,7 +1032,7 @@
 <dialog #deleteDialog aria-labelledby="delete-list-title" (close)="onDeleteDialogClose($event)">
   <form method="dialog">
     <h2 id="delete-list-title">Delete “{{savedListName}}”?</h2>
-    <p>The saved list will move to <code>deleted_lists</code>. Your ROM files will stay where they are.</p>
+    <p>The saved list will be archived in this managed library. Your ROM files will stay where they are.</p>
     @if (hasUnsavedEdits) { <p>Unsaved edits to this list will be discarded.</p> }
     <div class="actions">
       <button type="submit" value="cancel" autofocus>Cancel</button>

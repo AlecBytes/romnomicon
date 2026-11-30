@@ -6,9 +6,10 @@ use core::{
     RemovalPreview, RemovalReport,
 };
 mod artwork;
+mod managed;
 #[cfg(windows)]
 mod scrape;
-use artwork::{ArtworkRegistry, CompareResults, ListPreview, ListRow};
+use artwork::{ArtworkRegistry, CompareResults, ListRow};
 use core::bios::{self, BiosInputs, BiosInventory, BiosOptions, BiosPreview};
 #[cfg(windows)]
 
@@ -75,6 +76,10 @@ struct Settings {
     #[serde(default, alias = "library")]
     left: Option<PathBuf>,
     #[serde(default)]
+    managed: Option<core::managed::Binding>,
+    #[serde(default)]
+    scanned:u64,
+    #[serde(default)]
     menu_position: MenuPosition,
     #[serde(default)]
     theme: Theme,
@@ -127,6 +132,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             left: None,
+            managed: None,scanned:0,
             menu_position: MenuPosition::default(),
             theme: Theme::default(),
             systems_sidebar_width: DEFAULT_SYSTEMS_SIDEBAR_WIDTH,
@@ -276,6 +282,7 @@ impl State {
         Ok(next)
     }
 
+    #[cfg(test)]
     fn delete_profile(&self, id: &str) -> Outcome<()> {
         let mut archive = None;
         let mut _directory_guards = None;
@@ -447,21 +454,6 @@ fn reset_window_size(
 }
 
 #[tauri::command]
-fn set_library(state: tauri::State<'_, State>, folder: PathBuf) -> Outcome<()> {
-    let _access = state.card_access()?;
-    let _guard = native::lock_path(&folder)?;
-    state.update(|settings| {
-        if let Some(bios_folder) = &settings.bios_folder {
-            if bios_folder.exists() {
-                bios::check_local_folder(bios_folder, &folder)?;
-            }
-        }
-        settings.left = Some(folder);
-        Ok(())
-    })
-}
-
-#[tauri::command]
 async fn scan_bios(app: AppHandle, folder: Option<PathBuf>) -> Outcome<BiosScan> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
@@ -479,7 +471,7 @@ fn scan_bios_folder(state: &State, folder: Option<PathBuf>) -> Outcome<BiosScan>
         .or(snapshot.bios_folder.as_ref())
         .ok_or("Choose the local BIOS folder.")?;
     if let Some(roms) = snapshot.left.as_deref().filter(|path| path.exists()) {
-        bios::check_local_folder(root, roms)?;
+        bios::check_local_folder(root, roms.parent().ok_or("Missing library root")?)?;
     }
     let inventory = bios::scan(root)?;
     let elapsed = std::time::SystemTime::now()
@@ -495,7 +487,7 @@ fn scan_bios_folder(state: &State, folder: Option<PathBuf>) -> Outcome<BiosScan>
         }
         if settings.left != snapshot.left {
             if let Some(roms) = settings.left.as_deref().filter(|path| path.exists()) {
-                bios::check_local_folder(root, roms)?;
+                bios::check_local_folder(root, roms.parent().ok_or("Missing library root")?)?;
             }
         }
         settings.bios_folder = Some(root.to_owned());
@@ -904,20 +896,21 @@ fn save_profile(
         entries: Vec::new(),
     };
     core::validate_profile(&profile)?;
-    state.update(|settings| {
-        if let Some(existing) = settings.profiles.iter_mut().find(|item| item.id == id) {
-            *existing = profile;
-        } else {
-            settings.profiles.push(profile);
-        }
-        Ok(())
-    })?;
+    let _access=state.card_access()?;
+    let mut lib=managed::active(&state.snapshot()?)?;
+    lib.save_list(&profile)?;
+    let profiles=lib.lists()?;
+    state.update(|s|{s.profiles=profiles;Ok(())})?;
     Ok(id)
 }
 
 #[tauri::command]
 fn delete_profile(state: tauri::State<'_, State>, id: String) -> Outcome<()> {
-    state.delete_profile(&id)
+    let _access=state.card_access()?;
+    let lib=managed::active(&state.snapshot()?)?;
+    lib.archive_list(&id)?;
+    let profiles=lib.lists()?;
+    state.update(|s|{s.profiles=profiles;Ok(())})
 }
 
 #[tauri::command]
@@ -935,49 +928,23 @@ fn system_options() -> Vec<(String, String, Vec<String>)> {
 }
 
 #[tauri::command]
-async fn folder_preview(
-    app: AppHandle,
-    folder: PathBuf,
-    system: Option<String>,
-) -> Outcome<ListPreview> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<State>();
-        let _access = state.card_access()?;
-        let preview = core::preview_folder(&folder, system.as_deref())?;
-        let is_library = state.snapshot()?.left.as_deref() == Some(&folder);
-        let entries = preview
-            .items
-            .into_iter()
-            .zip(preview.artwork_sources)
-            .collect();
-        let items = state.artworks()?.list_rows(entries, is_library);
-        Ok(ListPreview {
-            items,
-            issues: preview.issues,
-            needs_system: preview.needs_system,
-        })
-    })
-    .await
-    .map_err(describe)?
-}
-
-#[tauri::command]
 async fn catalogue(app: AppHandle, folder: PathBuf) -> Outcome<Vec<ListRow>> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
         let _access = state.card_access()?;
-        let entries = catalogue_entries(&folder)?;
-        let is_library = state.snapshot()?.left.as_deref() == Some(&folder);
-        let rows = state.artworks()?.list_rows(entries, is_library);
-        Ok(rows)
+        let lib=managed::active(&state.snapshot()?)?;
+        if lib.roms()!=folder{return Err("Select the active managed library.".into())}
+        artwork::library_rows(&state,&folder,core::ArtworkKind::BoxArt)
     })
     .await
     .map_err(describe)?
 }
 
 fn catalogue_entries(folder: &Path) -> Outcome<Vec<(ListItem, Option<ArtworkSource>)>> {
+    #[cfg(test)]
+    if !folder.parent().is_some_and(|p|p.join(".romnomicon").exists()) {
     let single = core::catalogue_single_system(folder).is_some();
-    core::catalogue(folder)?
+    return core::catalogue(folder)?
         .iter()
         .map(|path| {
             let item = ListItem::from_library(path)?;
@@ -988,7 +955,11 @@ fn catalogue_entries(folder: &Path) -> Outcome<Vec<(ListItem, Option<ArtworkSour
             };
             Ok((item, source))
         })
-        .collect()
+        .collect();
+    }
+    let lib=core::managed::Library::open(folder.parent().ok_or("Missing library root")?,None)?;
+    if lib.roms()!=folder{return Err("Choose managed Roms.".into())}
+    lib.records()?.into_iter().filter(|r|r.available).map(|r|Ok((ListItem::from_library(&r.path)?,None))).collect()
 }
 
 #[tauri::command]
@@ -1002,10 +973,10 @@ async fn compare_folders(
     progress: Channel<ComparisonProgress>,
     artwork_firmware: Option<core::bios::Firmware>,
 ) -> Outcome<CompareResults> {
-    let settings = app.state::<State>().snapshot()?;
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
         let _access = state.card_access()?;
+        let settings=state.snapshot()?;
         let left = settings
             .left
             .as_deref()
@@ -1015,7 +986,8 @@ async fn compare_folders(
         if right != sd_folder {
             return Err("The SD card ROM folder changed. Refresh the drive list.".into());
         }
-        let items = profile_items(&settings.profiles, &profile_id)?;
+        let lib=managed::card_library(&settings,&identity)?;
+        let items = profile_items(&lib.lists()?, &profile_id)?;
         let report_progress = |update| {
             let _ = progress.send(update);
         };
@@ -1162,7 +1134,9 @@ async fn preview_copy_folders(
         let state = app.state::<State>();
         let _access = state.card_access()?;
         let settings = state.snapshot()?;
-        let items = profile_items(&settings.profiles, &request.profile_id)?;
+        let lib=managed::card_library(&settings,&request.identity)?;
+        let items = profile_items(&lib.lists()?, &request.profile_id)?;
+        lib.check_list(&items)?;
         let library = settings.left.ok_or("Choose the Local ROM Library.")?;
         let card = checked_sd_folder(
             &request.root,
@@ -1229,7 +1203,9 @@ async fn preview_bios(app: AppHandle, request: CopyRequest) -> Outcome<BiosPrevi
         let state = app.state::<State>();
         let _access = state.card_access()?;
         let settings = state.snapshot()?;
-        let items = profile_items(&settings.profiles, &request.profile_id)?;
+        let lib=managed::card_library(&settings,&request.identity)?;
+        let items = profile_items(&lib.lists()?, &request.profile_id)?;
+        lib.check_list(&items)?;
         let right = checked_sd_folder(
             &request.root,
             &request.identity,
@@ -1283,6 +1259,7 @@ async fn copy_roms(
     job_id: u32,
     progress: Channel<CopyProgress>,
 ) -> Outcome<CopyReport> {
+    if request.selections.iter().any(|s|s.direction==core::CopyDirection::ToLibrary){return Err("Use Import from SD in Library.".into())}
     #[cfg(not(windows))]
     return Err("ROM copying is available on Windows.".into());
     #[cfg(windows)]
@@ -1319,7 +1296,9 @@ async fn copy_roms(
             {
                 state.check_metadata_write(&request.root, &request.identity)?;
             }
-            let items = profile_items(&settings.profiles, &request.profile_id)?;
+            let lib=managed::card_library(&settings,&request.identity)?;
+        let items = profile_items(&lib.lists()?, &request.profile_id)?;
+        lib.check_list(&items)?;
             let left = settings
                 .left
                 .as_deref()
@@ -1455,7 +1434,9 @@ fn removal_inputs(
     request: &RemovalRequest,
 ) -> Outcome<(PathBuf, PathBuf, Vec<ListItem>)> {
     let settings = state.snapshot()?;
-    let items = profile_items(&settings.profiles, &request.profile_id)?;
+    let lib=managed::card_library(&settings,&request.identity)?;
+        let items = profile_items(&lib.lists()?, &request.profile_id)?;
+        lib.check_list(&items)?;
     let library = settings
         .left
         .clone()
@@ -1780,6 +1761,7 @@ mod tests {
             path,
             data: Mutex::new(Settings {
                 left: None,
+            managed: None,scanned:0,
                 menu_position: MenuPosition::Top,
                 theme: Theme::RetroVibes,
                 systems_sidebar_width: DEFAULT_SYSTEMS_SIDEBAR_WIDTH,
@@ -1852,11 +1834,8 @@ fn main() {
                 writer.share_mode(0);
             }
             let instance = writer.open(directory.join("compare-instance.lock"))?;
-            let path = directory.join("compare-settings.json");
-            let settings = match read_settings(&path)? {
-                Some(settings) => settings,
-                None => read_settings(&directory.join("settings.json"))?.unwrap_or_default(),
-            };
+            let path=directory.join("managed-settings.json");
+            let settings=read_settings(&path)?.unwrap_or_default();
             let window = app
                 .get_webview_window("main")
                 .ok_or_else(|| std::io::Error::other("Main window is unavailable."))?;
@@ -1876,6 +1855,7 @@ fn main() {
             core::set_active_mappings(mappings.clone()).map_err(std::io::Error::other)?;
             #[cfg(windows)]
             app.manage(scrape::ScrapeState::default());
+            app.manage(managed::Jobs::default());
             app.manage(State {
                 data: Mutex::new(settings),
                 path,
@@ -1896,7 +1876,7 @@ fn main() {
             save_window_size,
             apply_window_size,
             reset_window_size,
-            set_library,
+            managed::activate_library,managed::library_status,managed::preview_library_import,managed::execute_library_import,managed::library_maintenance,managed::cancel_library_job,
             scan_bios,
             list_drives,
             inspect_card,
@@ -1910,7 +1890,7 @@ fn main() {
             save_profile,
             delete_profile,
             system_options,
-            folder_preview,
+
             catalogue,
             read_rom_artwork,
             #[cfg(windows)]

@@ -1,5 +1,8 @@
 #[cfg(windows)]
 pub mod art_library;
+pub mod fingerprint;
+#[cfg(windows)]
+pub mod managed;
 mod artwork;
 pub mod bios;
 pub mod cards;
@@ -294,6 +297,10 @@ fn scan_mapped(
     to_pc: impl Fn(&str) -> Outcome<String>,
     selected: Option<&BTreeMap<String, String>>,
 ) -> Outcome<Inventory> {
+    scan_mapped_with(root,to_pc,selected,&||Ok(()))
+}
+
+fn scan_mapped_with(root:&Path,to_pc:impl Fn(&str)->Outcome<String>,selected:Option<&BTreeMap<String,String>>,check:&dyn Fn()->Outcome<()>)->Outcome<Inventory>{
     let _parents = native::lock_path(root)?;
     let mut inventory = Inventory::default();
     if let Some(selected) = selected {
@@ -302,7 +309,7 @@ fn scan_mapped(
             let path = root.join(folder);
             match fs::symlink_metadata(&path) {
                 Ok(meta) if meta.is_dir() && !native::is_link(&meta) => {
-                    walk(root, folder, &mut inventory, 1)?
+                    walk_with(root, folder, &mut inventory, 1,check)?
                 }
                 Ok(_) => {
                     inventory.blocked.insert(folder.clone());
@@ -315,10 +322,11 @@ fn scan_mapped(
             }
         }
     } else {
-        walk(root, "", &mut inventory, 0)?;
+        walk_with(root, "", &mut inventory, 0,check)?;
     }
     let mut components = BTreeSet::new();
     for (key, name) in &inventory.files {
+        check()?;
         let logical = match to_pc(name) {
             Ok(p) => p,
             Err(e) => {
@@ -372,10 +380,6 @@ fn scan_mapped(
     }
     inventory.entries.retain(|key, _| !components.contains(key));
     Ok(inventory)
-}
-
-fn walk(root: &Path, prefix: &str, inventory: &mut Inventory, depth: usize) -> Outcome<()> {
-    walk_with(root, prefix, inventory, depth, &|| Ok(()))
 }
 
 fn walk_with(

@@ -7,6 +7,8 @@ pub(crate) use copy::copy_reviewed_bios;
 #[cfg(windows)]
 mod remove;
 #[cfg(windows)]
+pub(crate) use copy::same_spelling;
+#[cfg(windows)]
 pub use copy::{art_upload_targets, copy_missing, copy_missing_with, copy_with_bios, CopyControl};
 #[cfg(windows)]
 pub use remove::{preview_removal, remove_unlisted};

@@ -476,7 +476,7 @@ fn check_parent_spelling(parent: &Path, tail: &str) -> Outcome<()> {
     Ok(())
 }
 
-fn same_spelling(path: &Path, tail: &str) -> Outcome<bool> {
+pub(crate) fn same_spelling(path: &Path, tail: &str) -> Outcome<bool> {
     let actual = fs::canonicalize(path).map_err(describe)?;
     // Match spelling within the system folder, including nested components.
     Ok(actual
@@ -514,26 +514,10 @@ fn destination_directories(root: &Path, parent: &Path, create: bool) -> Outcome<
     Ok((true, guards))
 }
 
-fn transfer(from: &mut File, to: &mut impl Write, control: &CopyControl<'_>) -> Outcome<()> {
-    let mut buffer = vec![0; 256 * 1024];
-    loop {
-        control.check()?;
-        match from.read(&mut buffer) {
-            Ok(0) => return Ok(()),
-            Ok(bytes) => {
-                control.check()?;
-                to.write_all(&buffer[..bytes]).map_err(describe)?;
-            }
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => (),
-            Err(error) => return Err(describe(error)),
-        }
-    }
-}
-
 fn digest(file: &mut File, control: &CopyControl<'_>) -> Outcome<[u8; 32]> {
     file.rewind().map_err(describe)?;
     let mut hash = Sha256::new();
-    transfer(file, &mut hash, control)?;
+    crate::fingerprint::transfer(file, &mut hash, &||control.check())?;
     Ok(hash.finalize().into())
 }
 
@@ -549,7 +533,7 @@ fn checked_copy(
     let temp = parent.join(format!(".{}.romcurator-part", uuid::Uuid::new_v4()));
     let mut staged = native::stage(&temp)?;
     let result = (|| {
-        transfer(from, &mut staged, control)?;
+        crate::fingerprint::transfer(from, &mut staged, &||control.check())?;
         control.check()?;
         staged.flush().map_err(describe)?;
         staged.sync_all().map_err(describe)?;

@@ -2,12 +2,13 @@
 
 *The Grimoire of Retro Gaming*
 
-ROMnomicon is a local Windows desktop app for organizing ROM lists and filling gaps between your PC game library and a retro handheld SD card. Choose the games you want on a card, compare what is available, and review the files to add.
+ROMnomicon is a local Windows desktop app for organizing ROM lists and maintaining a portable master ROM collection for your retro handhelds. Choose the games you want on a card, compare what is available, and review the files to add.
 
 ## Features
 
+- **Managed Library:** Import copies from several sources, identify raw cartridges with local DATs, review naming and duplicates, and verify the collection offline.
 - **ROM lists:** Create reusable selections from a library or card, organize games by system, and choose artwork for each list.
-- **Compare and transfer:** Find missing listed ROMs, copy individual games or a whole list in either direction, and include required disc dependencies.
+- **Compare and transfer:** Find missing listed ROMs, upload individual games or a whole list to an SD card, and include required disc dependencies.
 - **System folder recognition:** Match firmware folder aliases and remember your choices for unfamiliar folders.
 - **Artwork:** Scrape with Libretro or ScreenScraper, import existing images, and upload stored artwork offline, including MinUI layouts.
 - **BIOS management:** Identify local BIOS files by content hash and review additions for supported firmware layouts.
@@ -21,8 +22,8 @@ See the [feature reference](docs/FEATURES.md) for detailed workflows, supported 
 
 Use the Windows x64 `ROMnomicon.exe` produced by the [developer guide](docs/DEVELOPMENT.md#build-a-windows-x64-release). The app requires the WebView2 Runtime. Have your local ROM library and a mounted handheld SD card ready.
 
-1. Open ROMnomicon and choose your **Local ROM Library**.
-2. Create a ROM list from a folder and select the games to include.
+1. In **Library**, create a collection in an empty folder or open an existing managed library. Add source folders, choose whether to include artwork, then scan, review, and approve the copies. You can also begin with an empty collection.
+2. In **ROM Lists**, create a list and select managed games by system.
 3. In **Compare**, select the list and SD card. Use **Refresh** after inserting a card and resolve any unfamiliar system folders.
 4. Select **Compare**, inspect the results, and use **Upload ROMs** to add missing games to the card. Review destination choices when prompted.
 5. When card activity finishes, choose **Eject SD card** and wait for confirmation before removing it.

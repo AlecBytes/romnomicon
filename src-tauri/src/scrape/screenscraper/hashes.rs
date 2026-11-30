@@ -1,15 +1,12 @@
 use std::{
     collections::HashMap,
     fs::File,
-    io::Read,
     path::{Path, PathBuf},
     sync::{atomic::AtomicBool, LazyLock, Mutex},
     time::SystemTime,
 };
 
-use md5::{Digest, Md5};
 use serde_json::Value;
-use sha1::Sha1;
 
 use super::{fail, number, ProviderResult, Rom, CACHE_LIMIT};
 use crate::scrape::check_cancelled;
@@ -62,29 +59,7 @@ fn hash_field<'a>(dump: &'a Value, field: &str) -> Option<&'a str> {
 }
 
 pub(super) fn lookup_format(rom: &Rom) -> Option<&'static str> {
-    let ext = rom.path.extension()?.to_str()?.to_ascii_lowercase();
-    let raw: &[&str] = match rom.system.as_str() {
-        "megadrive" => &["md", "gen", "smd", "bin"],
-        "sms" => &["sms", "bin"],
-        "nes" => &["nes", "unf", "unif"],
-        "snes" => &["sfc", "smc", "fig"],
-        "gb" => &["gb"],
-        "gbc" => &["gbc"],
-        "gba" => &["gba"],
-        "virtualboy" => &["vb", "vboy"],
-        "gg" => &["gg"],
-        "n64" => &["z64", "n64", "v64"],
-        "nds" => &["nds"],
-        "sega32x" => &["32x", "bin"],
-        "atari2600" => &["a26", "bin"],
-        "lynx" => &["lnx"],
-        "atari5200" => &["a52", "bin"],
-        "atari7800" => &["a78", "bin"],
-        "pce" => &["pce", "sgx"],
-        "psx" | "psp" | "saturn" | "segacd" if ext == "iso" => return Some("iso"),
-        _ => return None,
-    };
-    raw.contains(&ext.as_str()).then_some("rom")
+    rom_curator_core::fingerprint::lookup_format(&rom.system,&rom.path)
 }
 
 pub(super) fn hashes(path: &Path, cancelled: &AtomicBool) -> ProviderResult<Fingerprints> {
@@ -101,36 +76,15 @@ pub(super) fn hashes(path: &Path, cancelled: &AtomicBool) -> ProviderResult<Fing
         return Ok(cached);
     }
 
-    let mut crc = crc32fast::Hasher::new();
-    let mut md5 = Md5::new();
-    let mut sha1 = Sha1::new();
-    let mut buffer = vec![0u8; 128 * 1024];
-    let mut size = 0u64;
-    loop {
-        check_cancelled(cancelled)?;
-        let count = file.read(&mut buffer).map_err(|_| read_error())?;
-        if count == 0 {
-            break;
-        }
-        size += count as u64;
-        crc.update(&buffer[..count]);
-        md5.update(&buffer[..count]);
-        sha1.update(&buffer[..count]);
+    let raw = rom_curator_core::fingerprint::read(&mut file, &|| {
+        check_cancelled(cancelled).map_err(|_| "Cancelled".to_string())
+    }).map_err(|_| if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
+        crate::scrape::ProviderError::Cancelled
+    } else { read_error() })?;
+    if raw.size == 0 || file_info(&file).map_err(|_| read_error())? != state {
+        return Err(fail("Empty or changed ROM."));
     }
-    if size != state.size || file_info(&file).map_err(|_| read_error())? != state {
-        return Err(fail(
-            "The ROM changed during ScreenScraper hashing. Try again.",
-        ));
-    }
-    if size == 0 {
-        return Err(fail("The ROM is empty."));
-    }
-    let fingerprints = Fingerprints {
-        size,
-        crc: format!("{:08x}", crc.finalize()),
-        md5: format!("{:x}", md5.finalize()),
-        sha1: format!("{:x}", sha1.finalize()),
-    };
+    let fingerprints = Fingerprints { size: raw.size, crc: raw.crc, md5: raw.md5, sha1: raw.sha1 };
     if let Ok(mut cache) = FILE_HASHES.lock() {
         if cache.len() >= CACHE_LIMIT {
             cache.clear();
