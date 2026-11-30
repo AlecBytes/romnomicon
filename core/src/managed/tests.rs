@@ -35,6 +35,103 @@ fn use_dat(lib: &mut Library, dir: &Path, system: &str, roms: &str) {
 fn mkdir(p: &Path) {
     fs::create_dir_all(p).unwrap();
 }
+
+#[test]
+fn creates_a_named_child_and_imports_from_its_sibling() {
+    let t = tempdir().unwrap();
+    let parent = t.path();
+    let source = parent.join("gb");
+    mkdir(&source);
+    let original = source.join("Example.gb");
+    fs::write(&original, b"synthetic ROM").unwrap();
+    fs::write(parent.join("keep.txt"), b"unrelated file").unwrap();
+
+    let drive_root = parent.ancestors().last().unwrap();
+    let drive_preview = LibraryCreation::resolve(drive_root, &format!("Library-{}", uid())).unwrap();
+    assert_eq!(drive_preview.location.root.parent(), Some(drive_root));
+
+    let creation = LibraryCreation::resolve(parent, "ROMnomicon-Library").unwrap();
+    assert_eq!(creation.location.root, parent.join("ROMnomicon-Library"));
+    creation.separate_from(&source, "another folder").unwrap();
+    assert!(creation.separate_from(parent, "another folder").is_err());
+    assert!(!creation.location.root.exists());
+
+    let mut expected = LibraryCreation::resolve(parent, "My Games").unwrap().location;
+    expected.volume.push_str("-changed");
+    let creation = LibraryCreation::resolve(parent, "My Games").unwrap();
+    assert!(creation.create(&expected).err().unwrap().contains("changed"));
+    assert!(!expected.root.exists());
+
+    let expected = LibraryCreation::resolve(parent, "My Games").unwrap().location;
+    let mut lib = LibraryCreation::resolve(parent, "My Games").unwrap().create(&expected).unwrap();
+    for overlap in [parent.to_owned(), lib.binding.root.clone(), lib.roms()] {
+        let error = lib.preview(vec![overlap.clone()], false, &|| Ok(()), &|_| {}).err().unwrap();
+        assert!(error.contains("overlaps the library"));
+        assert!(error.contains(overlap.to_str().unwrap()));
+        assert!(error.contains(expected.root.to_str().unwrap()));
+    }
+    let plan = lib.preview(vec![source.clone()], false, &|| Ok(()), &|_| {}).unwrap();
+    let result = lib.execute(&plan, &[0], &|| Ok(()), &|_| {}).unwrap();
+    assert_eq!(result.imported, 1);
+    assert_eq!(fs::read(&original).unwrap(), b"synthetic ROM");
+    assert_eq!(fs::read_dir(&source).unwrap().count(), 1);
+    assert_eq!(fs::read(parent.join("keep.txt")).unwrap(), b"unrelated file");
+
+    let binding = lib.binding.clone();
+    drop(lib);
+    assert_eq!(Library::open(&expected.root, Some(&binding)).unwrap().binding, binding);
+    assert!(LibraryCreation::resolve(parent, "My Games").is_err());
+}
+
+#[test]
+fn rejects_invalid_names_and_preserves_occupied_destinations() {
+    let t = tempdir().unwrap();
+    let parent = t.path();
+    for name in ["", "  ", ".", "..", "sub/folder", r"sub\folder", "game ", "game.", "NUL.txt", "game?"] {
+        assert!(LibraryCreation::resolve(parent, name).is_err(), "{name:?}");
+    }
+    let empty = parent.join("Empty");
+    mkdir(&empty);
+    let nonempty = parent.join("Occupied");
+    mkdir(&nonempty);
+    let kept = nonempty.join("keep.txt");
+    fs::write(&kept, b"keep me").unwrap();
+    fs::write(parent.join("File"), b"already here").unwrap();
+    for name in ["Empty", "Occupied", "File"] {
+        let error = LibraryCreation::resolve(parent, name).err().unwrap();
+        assert!(error.contains("already in use"));
+        assert!(error.contains(parent.join(name).to_str().unwrap()));
+    }
+    assert_eq!(fs::read_dir(&empty).unwrap().count(), 0);
+    assert_eq!(fs::read(kept).unwrap(), b"keep me");
+    assert_eq!(fs::read(parent.join("File")).unwrap(), b"already here");
+
+    let expected = LibraryCreation::resolve(parent, "Late").unwrap().location;
+    let creation = LibraryCreation::resolve(parent, "Late").unwrap();
+    mkdir(&expected.root);
+    let error = creation.create(&expected).err().unwrap();
+    assert!(error.contains("already in use"));
+    assert_eq!(fs::read_dir(&expected.root).unwrap().count(), 0);
+}
+
+#[test]
+fn library_creation_refuses_junctions() {
+    let t = tempdir().unwrap();
+    let target = t.path().join("Target");
+    let junction = t.path().join("Redirect");
+    mkdir(&target);
+    let output = std::process::Command::new("cmd.exe")
+        .args(["/D", "/C", "mklink", "/J"])
+        .arg(junction.to_str().unwrap().replace('/', "\\"))
+        .arg(target.to_str().unwrap().replace('/', "\\"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(LibraryCreation::resolve(&junction, "Library").is_err());
+    assert!(LibraryCreation::resolve(t.path(), "Redirect").err().unwrap().contains("already in use"));
+    assert_eq!(fs::read_dir(&target).unwrap().count(), 0);
+}
+
 #[test]
 fn reviewed_import_preserves_sources_and_resolves_lists_after_rename() {
     let t = tempdir().unwrap();

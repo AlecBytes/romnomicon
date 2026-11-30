@@ -12,6 +12,15 @@ interface DeletePreview { root:string; rom_files:number; metadata_files:number; 
 interface ReviewGroup { id:string; name:string; dat:string|null; indices:number[]; counts:Partial<Record<string,number>>; duplicates:number; }
 interface ResultRow { id:string; name:string; selected:number; copied:number; duplicates:number; failed:number; }
 interface ImportResults { imported:number; duplicates:number; failed:string[]; notes:string[]; systems:ResultRow[]; }
+interface LibraryLocation { root: string; volume: string; }
+interface CreateLocation {
+  kind: 'create';
+  parent: string;
+  name: string;
+  preview: LibraryLocation | null;
+  error: string;
+}
+const DEFAULT_LIBRARY_FOLDER = 'ROMnomicon-Library';
 
 /** Setup page: library location, the reviewed import flow and its results. */
 @Component({selector:'managed-library',imports:[LibraryProgress],templateUrl:'./library.html'})
@@ -30,7 +39,7 @@ export class ManagedLibrary implements OnInit {
   roots:string[]=[];
   plan:Plan|null=null;
   results:ImportResults|null=null;
-  location:{folder:string;create:boolean}|null=null;
+  location: CreateLocation | { kind: 'open'; folder: string } | null = null;
   busy=''; error=''; notes:string[]=[]; art=false; rebuildReview=false;
   review:ReviewGroup[]=[];
   /** Import stepper position; `view` falls back when the step's data is gone. */
@@ -68,8 +77,62 @@ export class ManagedLibrary implements OnInit {
     try{await task();}catch(e){this.error=String(e);}finally{this.busy='';this.activity.emit('');this.cd.markForCheck();}
   }
   channel(){return this.tracker.channel(()=>this.cd.markForCheck());}
-  async choose(create:boolean){await this.run('Choosing library',async()=>{const folder=await open({directory:true,multiple:false,title:create?'Select an empty library directory':'Open an existing managed library'});if(folder)this.location={folder,create};});}
-  activate(){const location=this.location;if(!location)return;return this.run('Opening library',async()=>{await invoke('activate_library',location);this.location=null;this.plan=null;this.results=null;this.roots=[];await this.refresh();this.changed.emit();});}
+  async choose(create: boolean) {
+    await this.run('Choosing library', async () => {
+      const folder = await open({
+        directory: true,
+        multiple: false,
+        title: create ? 'Choose where to create the library' : 'Open an existing managed library',
+      });
+      if (!folder) return;
+      if (create) {
+        const name = this.location?.kind === 'create' ? this.location.name : DEFAULT_LIBRARY_FOLDER;
+        void this.updateLibraryLocation(folder, name);
+      } else {
+        this.location = { kind: 'open', folder };
+      }
+    });
+  }
+  async updateLibraryLocation(parent: string, name: string) {
+    const location: CreateLocation = { kind: 'create', parent, name, preview: null, error: '' };
+    this.location = location;
+    this.error = '';
+    try {
+      const preview = await invoke<LibraryLocation>('preview_library_creation', { parent, name });
+      if (this.location === location) location.preview = preview;
+    } catch (e) {
+      if (this.location === location) location.error = String(e);
+    } finally {
+      this.cd.markForCheck();
+    }
+  }
+  cancelLocation() {
+    this.location = null;
+    this.error = '';
+  }
+  activate() {
+    const location = this.location;
+    if (!location || (location.kind === 'create' && (!location.preview || location.error))) return;
+    return this.run(location.kind === 'create' ? 'Creating library' : 'Opening library', async () => {
+      if (location.kind === 'create') {
+        const { parent, name, preview } = location;
+        try {
+          await invoke('create_library', { parent, name, expected: preview });
+        } catch (e) {
+          location.error = String(e);
+          return;
+        }
+      } else {
+        await invoke('activate_library', { folder: location.folder });
+      }
+      this.location = null;
+      this.plan = null;
+      this.results = null;
+      this.roots = [];
+      await this.refresh();
+      this.changed.emit();
+    });
+  }
   addSources(){return this.run('Choosing source folders',async()=>{const roots=await open({directory:true,multiple:true,title:'Choose ROM source folders'});if(roots){this.roots=[...new Set([...this.roots,...roots])];this.plan=null;}});}
   preview(){return this.run('Scanning and identifying',async()=>{this.plan=null;this.results=null;this.adjusting=null;this.selection.clear();this.plan=await invoke<Plan>('preview_library_import',{roots:this.roots,art:this.art,progress:this.channel()});this.buildReview(this.plan);const preferred=this.preferred?.replaceAll('\\','/').toLowerCase();
     this.plan.items.forEach((v,i)=>{if(preferred?v.source.replaceAll('\\','/').toLowerCase().endsWith('/'+preferred):v.status==='identified')this.selection.add(i);});this.stage='review';});}

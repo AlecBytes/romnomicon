@@ -69,21 +69,30 @@ pub struct Record {
     pub available: bool,
     pub evidence: String,
 }
+fn paths_overlap(a: &Path, b: &Path) -> Outcome<bool> {
+    let a = fold(a.to_str().ok_or("Invalid path")?);
+    let b = fold(b.to_str().ok_or("Invalid path")?);
+    Ok(Path::new(&a).starts_with(&b) || Path::new(&b).starts_with(&a))
+}
+fn existing_paths_overlap(a: &Path, b: &Path) -> Outcome<bool> {
+    paths_overlap(
+        &fs::canonicalize(a).map_err(describe)?,
+        &fs::canonicalize(b).map_err(describe)?,
+    )
+}
 pub fn separate(a: &Path, b: &Path) -> Outcome<()> {
-    let a = fold(
-        fs::canonicalize(a)
-            .map_err(describe)?
-            .to_str()
-            .ok_or("Invalid path")?,
-    );
-    let b = fold(
-        fs::canonicalize(b)
-            .map_err(describe)?
-            .to_str()
-            .ok_or("Invalid path")?,
-    );
-    if Path::new(&a).starts_with(&b) || Path::new(&b).starts_with(&a) {
+    if existing_paths_overlap(a, b)? {
         return Err("Folders must be separate and cannot contain one another.".into());
+    }
+    Ok(())
+}
+fn separate_source(source: &Path, library: &Path) -> Outcome<()> {
+    if existing_paths_overlap(source, library)? {
+        return Err(format!(
+            "ROM source {} overlaps the library at {}. Choose a source folder that neither contains nor is inside the library.",
+            source.display(),
+            library.display(),
+        ));
     }
     Ok(())
 }
@@ -133,6 +142,88 @@ fn modified(path: &Path) -> Outcome<String> {
         .as_nanos()
         .to_string())
 }
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LibraryLocation {
+    pub root: PathBuf,
+    pub volume: String,
+}
+
+pub struct LibraryCreation {
+    pub location: LibraryLocation,
+    canonical_root: PathBuf,
+    _parent_guards: Vec<File>,
+}
+
+fn destination_exists(root: &Path) -> String {
+    format!(
+        "The library path {} is already in use. Choose a different library folder name, or use Open existing library for a completed library.",
+        root.display(),
+    )
+}
+
+impl LibraryCreation {
+    pub fn resolve(parent: &Path, name: &str) -> Outcome<Self> {
+        if name.trim().is_empty() {
+            return Err("Enter a library folder name.".into());
+        }
+        if name.contains('/') || relative(name).is_err() {
+            return Err("Enter one valid Windows folder name. Avoid reserved names, path separators, invalid characters, and trailing spaces or periods.".into());
+        }
+
+        let parent_guards = native::lock_path(parent)
+            .map_err(|e| format!("Choose a valid parent folder on a mounted local drive. {e}"))?;
+        let identity = volume(parent)?;
+        let root = parent.join(name);
+        match fs::symlink_metadata(&root) {
+            Ok(_) => return Err(destination_exists(&root)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+            Err(e) => {
+                return Err(format!("Cannot check the library path {}. {e}", root.display()));
+            }
+        }
+        Ok(Self {
+            location: LibraryLocation {
+                root,
+                volume: identity,
+            },
+            canonical_root: fs::canonicalize(parent).map_err(describe)?.join(name),
+            _parent_guards: parent_guards,
+        })
+    }
+
+    pub fn separate_from(&self, folder: &Path, description: &str) -> Outcome<()> {
+        if paths_overlap(&self.canonical_root, &fs::canonicalize(folder).map_err(describe)?)? {
+            return Err(format!(
+                "The library path {} must be separate from {description} at {}.",
+                self.location.root.display(),
+                folder.display(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn create(self, expected: &LibraryLocation) -> Outcome<Library> {
+        let root = &self.location.root;
+        if &self.location != expected || volume(root)? != expected.volume {
+            return Err("The library path or drive changed. Review the location again.".into());
+        }
+        match fs::create_dir(root) {
+            Ok(()) => (),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(destination_exists(root)),
+            Err(e) => {
+                return Err(format!("Could not create the library folder {}. {e}", root.display()));
+            }
+        }
+        Library::initialize(root, true).map_err(|e| {
+            format!(
+                "Could not finish initializing the library at {}. The folder was kept. Choose another name to retry. {e}",
+                root.display(),
+            )
+        })
+    }
+}
+
 impl Library {
     pub fn volume_present(binding: &Binding) -> bool {
         native::lock_path(&metadata_dir(&binding.root)).is_ok()
@@ -140,6 +231,9 @@ impl Library {
             && read_manifest(&binding.root).is_ok_and(|m| m.id == binding.id)
     }
     pub fn create(root: &Path) -> Outcome<Self> {
+        Self::initialize(root, false)
+    }
+    fn initialize(root: &Path, fresh: bool) -> Outcome<Self> {
         let _root = native::lock_path(root)?;
         volume(root)?;
         let marker = root.join(".romnomicon-initializing");
@@ -150,6 +244,8 @@ impl Library {
             stage.sync_all().map_err(describe)?;
             native::publish(&stage, &marker)?;
             id
+        } else if fresh {
+            return Err("The new library folder already contains files.".into());
         } else {
             let mut value = String::new();
             native::open_regular(&marker)
@@ -172,14 +268,14 @@ impl Library {
             value
         };
         let meta = metadata_dir(root);
-        fn ensure(path: &Path) -> Outcome<File> {
+        let ensure = |path: &Path| -> Outcome<File> {
             match fs::create_dir(path) {
                 Ok(()) => (),
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
+                Err(e) if !fresh && e.kind() == io::ErrorKind::AlreadyExists => (),
                 Err(e) => return Err(describe(e)),
             }
             native::lock_dir(path)
-        }
+        };
         let _meta = ensure(&meta)?;
         let _writer = Self::writer_at(root)?;
         let _roms = ensure(&root.join("Roms"))?;
@@ -191,7 +287,7 @@ impl Library {
         {
             return Err("The initialization ROM folder must be empty.".into());
         }
-        if meta.join("library.json").try_exists().map_err(describe)? {
+        if !fresh && meta.join("library.json").try_exists().map_err(describe)? {
             let lib = Self::open(root, None)?;
             if lib.binding.id != id {
                 return Err("Library initialization identity changed.".into());
@@ -201,7 +297,7 @@ impl Library {
         }
         // A previous attempt may have left an incomplete database. Preserve that
         // file and use a new name until the manifest commits the active index.
-        let database = if meta.join("library.db").try_exists().map_err(describe)? {
+        let database = if !fresh && meta.join("library.db").try_exists().map_err(describe)? {
             format!("index-{}.db", uid())
         } else {
             "library.db".into()

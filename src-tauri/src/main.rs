@@ -1906,6 +1906,8 @@ fn main() {
             save_window_size,
             apply_window_size,
             reset_window_size,
+            managed::preview_library_creation,
+            managed::create_library,
             managed::activate_library,managed::library_status,managed::preview_library_import,managed::execute_library_import,managed::library_maintenance,
             managed::reference_status,managed::library_delete_preview,managed::delete_library,managed::cancel_library_job,
             scan_bios,

@@ -1,5 +1,8 @@
 use super::*;
-use rom_curator_core::managed::{Binding, DeletePreview, ImportPlan, ImportResult, Library, Progress, Record};
+use rom_curator_core::managed::{
+    Binding, DeletePreview, ImportPlan, ImportResult, Library, LibraryCreation, LibraryLocation,
+    Progress, Record,
+};
 use rom_curator_core::reference::{self, Reference, ReferenceInfo};
 use std::sync::OnceLock;
 
@@ -191,11 +194,62 @@ pub async fn delete_library(app: AppHandle, token: String) -> Outcome<DeletePrev
     .map_err(describe)?
 }
 #[tauri::command]
+pub fn preview_library_creation(
+    state: tauri::State<'_, State>,
+    parent: PathBuf,
+    name: String,
+) -> Outcome<LibraryLocation> {
+    Ok(library_creation(&state, &parent, &name)?.location)
+}
+
+fn library_creation(state: &State, parent: &Path, name: &str) -> Outcome<LibraryCreation> {
+    let creation = LibraryCreation::resolve(parent, name)?;
+    let exe = std::env::current_exe().map_err(describe)?;
+    creation.separate_from(
+        exe.parent().ok_or("Missing installation folder")?,
+        "the app installation",
+    )?;
+    creation.separate_from(state.path.parent().ok_or("Missing app data")?, "app data")?;
+    if let Some(bios) = state.snapshot()?.bios_folder {
+        creation.separate_from(&bios, "the BIOS folder")?;
+    }
+    Ok(creation)
+}
+
+#[tauri::command]
+pub fn create_library(
+    state: tauri::State<'_, State>,
+    jobs: tauri::State<'_, Jobs>,
+    parent: PathBuf,
+    name: String,
+    expected: LibraryLocation,
+) -> Outcome<()> {
+    let _exclusive = state
+        .card_access
+        .try_write()
+        .map_err(|_| "Finish active jobs first.")?;
+    let mut plan = jobs.plan.lock().map_err(describe)?;
+    let lib = library_creation(&state, &parent, &name)?.create(&expected)?;
+    let activate = || {
+        let _writer = lib.writer()?;
+        refresh(&state, &lib)?;
+        Ok::<_, String>(())
+    };
+    activate().map_err(|e| {
+        format!(
+            "The library was created at {} but could not be activated. Use Open existing library to retry. {e}",
+            lib.binding.root.display(),
+        )
+    })?;
+    *plan = None;
+    Ok(())
+}
+
+#[tauri::command]
 pub fn activate_library(
     state: tauri::State<'_, State>,
     jobs: tauri::State<'_, Jobs>,
     folder: PathBuf,
-    create: bool,
 ) -> Outcome<()> {
     let _exclusive = state
         .card_access
@@ -207,11 +261,7 @@ pub fn activate_library(
     if let Some(bios) = state.snapshot()?.bios_folder {
         core::managed::separate(&folder, &bios)?;
     }
-    let lib = if create {
-        Library::create(&folder)?
-    } else {
-        Library::open(&folder, None)?
-    };
+    let lib = Library::open(&folder, None)?;
     let _writer = lib.writer()?;
     refresh(&state, &lib)?;
     *jobs.plan.lock().map_err(describe)? = None;

@@ -26,7 +26,7 @@
     <div class="setup-choice">
       <div class="setup-option">
         <h3>Create a new library</h3>
-        <p class="muted">Pick an empty folder on a drive with room for copies of your ROMs.</p>
+        <p class="muted">Choose a drive or folder. ROMnomicon creates a new library folder there for copies of your ROMs.</p>
         <button type="button" class="primary" [disabled]="!!busy" (click)="choose(true)">Create library…</button>
       </div>
       <div class="setup-option">
@@ -36,10 +36,35 @@
       </div>
     </div>
   }
-  @if(location){
+  @if(location; as selected){
     <div class="message setup-confirm">
-      <p>{{location.create?'Create a new managed library in':'Use the managed library at'}} <strong class="folder-path">{{location.folder}}</strong>?</p>
-      <div class="actions"><button type="button" class="primary" [disabled]="!!busy" (click)="activate()">Confirm</button><button type="button" [disabled]="!!busy" (click)="location=null">Cancel</button></div>
+      @if(selected.kind === 'create'){
+        <form class="setup-confirm" (submit)="$event.preventDefault(); activate()">
+          <div>
+            <p>Parent folder</p>
+            <p class="folder-path"><strong>{{selected.parent}}</strong></p>
+            <button type="button" class="quiet" [disabled]="!!busy" (click)="choose(true)">Change parent folder…</button>
+          </div>
+          <div>
+            <label for="library-folder-name">Library folder name</label>
+            <input id="library-folder-name" type="text" [value]="selected.name" [disabled]="!!busy"
+              [attr.aria-invalid]="selected.error ? 'true' : null"
+              [attr.aria-describedby]="selected.error ? 'library-creation-error' : 'library-path-preview'"
+              (input)="updateLibraryLocation(selected.parent, $any($event.target).value)">
+          </div>
+          <p id="library-path-preview" class="folder-path" aria-live="polite">
+            Library path <strong>{{selected.preview?.root ?? '—'}}</strong>
+          </p>
+          @if(selected.error){<p id="library-creation-error" class="message error folder-path" role="alert">{{selected.error}}</p>}
+          <div class="actions">
+            <button type="submit" class="primary" [disabled]="!!busy || !selected.preview || !!selected.error">Create library</button>
+            <button type="button" [disabled]="!!busy" (click)="cancelLocation()">Cancel</button>
+          </div>
+        </form>
+      } @else {
+        <p>Use the managed library at <strong class="folder-path">{{selected.folder}}</strong>?</p>
+        <div class="actions"><button type="button" class="primary" [disabled]="!!busy" (click)="activate()">Open library</button><button type="button" [disabled]="!!busy" (click)="cancelLocation()">Cancel</button></div>
+      }
     </div>
   }
   @if(deletion;as d){
@@ -59,7 +84,7 @@
 <section class="panel settings-section setup-card import-card" aria-labelledby="setup-import-title">
   <header class="settings-section-header">
     <h2 id="setup-import-title">Import ROMs</h2>
-    <p class="muted">Copies the ROMs you approve into your library. Your source folders are never changed.</p>
+    <p class="muted">Copies the ROMs you approve into your library and leaves the originals in place. Choose source folders outside the library that do not contain it.</p>
   </header>
 
   <ol class="stepper" aria-label="Import steps">

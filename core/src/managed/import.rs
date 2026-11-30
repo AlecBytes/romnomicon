@@ -155,7 +155,7 @@ impl Library {
         roots.dedup();
         for root in roots {
             check()?;
-            separate(&root, &self.binding.root)?;
+            separate_source(&root, &self.binding.root)?;
             let _guards = native::lock_path(&root)?;
             if root
                 .components()
@@ -559,7 +559,7 @@ impl Library {
             if volume(root)? != *identity {
                 return Err("Source volume changed.".into());
             }
-            separate(root, &self.binding.root)?;
+            separate_source(root, &self.binding.root)?;
         }
         let selected = indices
             .iter()
