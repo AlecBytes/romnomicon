@@ -238,7 +238,14 @@ pub fn managed_store(state: &State, library: &Path) -> Outcome<core::art_library
 }
 
 #[cfg(windows)]
-pub(crate) fn library_rows(state: &State, library: &Path, media: ArtworkKind) -> Outcome<Vec<ListRow>> {
+/// Catalogue rows with thumbnail references. `with_kinds` also reports which artwork
+/// kinds each ROM has stored; that probes the artwork store, so only the Art page asks.
+pub(crate) fn library_rows(
+    state: &State,
+    library: &Path,
+    media: ArtworkKind,
+    with_kinds: bool,
+) -> Outcome<Vec<ListRow>> {
     let store = managed_store(state, library)?;
     let single = core::catalogue_single_system(library).is_some();
     let mut rows = Vec::new();
@@ -246,7 +253,7 @@ pub(crate) fn library_rows(state: &State, library: &Path, media: ArtworkKind) ->
     for (item, _) in catalogue_entries(library)? {
         let relative = rom_relative(&item, single);
         sources.push(store.source(relative, media).into_iter().collect());
-        let artwork_types = Some(store.kinds(relative));
+        let artwork_types = with_kinds.then(|| store.kinds(relative));
         rows.push(ListRow {
             item,
             artwork: None,
@@ -279,7 +286,7 @@ pub(crate) async fn art_catalogue(app: AppHandle, media: ArtworkKind) -> Outcome
             .left
             .as_deref()
             .ok_or("Choose the Local ROM Library.")?;
-        library_rows(&state, library, media)
+        library_rows(&state, library, media, true)
     })
     .await
     .map_err(describe)?
