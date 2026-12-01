@@ -332,6 +332,11 @@ export class SdCards implements OnInit, OnDestroy {
     this.detected.delete(field);
   }
 
+  /** A card-relative folder as a Windows path from the card root, e.g. `\Roms`. */
+  cardPath(relative: string) {
+    return '\\' + relative.replace(/\//g, '\\');
+  }
+
   profileLabel(profile: string | null) {
     return firmwareOptions.find(option => option.id === profile)?.label ?? 'Not set';
   }

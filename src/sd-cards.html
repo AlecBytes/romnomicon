@@ -191,7 +191,7 @@
             <dl class="card-details-list scan-found" aria-label="Found on the card">
               <div><dt>Firmware:</dt><dd>{{profileLabel(result.profile)}}</dd></div>
               <div><dt>Version:</dt><dd>{{result.firmwareVersion ?? 'Not found'}}</dd></div>
-              <div><dt>ROM folder:</dt><dd>@if (result.romRoot) { <code>{{result.romRoot}}</code> } @else { Not found }</dd></div>
+              <div><dt>ROM folder:</dt><dd>@if (result.romRoot) { <code>{{cardPath(result.romRoot)}}</code> } @else { Not found }</dd></div>
             </dl>
           }
           @for (candidate of result.candidates; track candidate.id) {

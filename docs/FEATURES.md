@@ -66,7 +66,7 @@ The scan reads a few known firmware files below the card root, refuses links and
 
 The ROM folder is filled in only when it exists. A version file in an unexpected format is ignored. RedOnion and other Onion-based forks use the same version file as OnionOS, so they are reported as OnionOS with a note; a volume label such as `RedOnion-v4.5.0` is shown only as a hint. NextUI and MyMinUI are named but have no ROMnomicon profile. MinUI-style folders without a recognized version file, or markers of several firmwares on one card, are shown without selecting anything. The handheld model is never detected.
 
-For a match, the scan result lists what it found: the firmware, its version and the ROM folder, each shown as **Not found** when absent. Every filled-in field is marked **Detected** and stays editable. Cancelling the scan, closing the dialog, or a failed scan registers nothing; choose **Manual Registration** or continue in the form. Only the details you confirm with **Register card** are saved, and scan results are not kept.
+For a match, the scan result lists what it found: the firmware, its version and the ROM folder as a path from the card root (such as `\Roms`), each shown as **Not found** when absent. Every filled-in field is marked **Detected** and stays editable. Cancelling the scan, closing the dialog, or a failed scan registers nothing; choose **Manual Registration** or continue in the form. Only the details you confirm with **Register card** are saved, and scan results are not kept.
 
 ## Compare and copy
 
