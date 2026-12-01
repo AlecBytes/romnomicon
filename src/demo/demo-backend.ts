@@ -1,7 +1,8 @@
 import { Backend } from '../backend/backend';
 import type { ArgsOf, CallArgs, CommandName, ResultOf } from '../backend/commands';
+import type { ScrapeResult } from '../artwork-scraper';
 import type {
-  ArtUploadRow, Comparison, EndpointRequest, ListItem, ResolvedTransferArtwork, Settings,
+  ArtUploadRow, BiosPreviewRow, Comparison, DeletePreview, EndpointRequest, ImportPlan, LibraryLocation, ListItem, ResolvedTransferArtwork, Settings,
   TransferArtwork,
 } from '../backend/contracts';
 import type { CardFile, CardRecord, CardView, Drive, Firmware, FirmwareDetection } from '../cards-shared';
@@ -12,12 +13,14 @@ import { libraryDisplayDefaults } from '../library-display';
 import { artReference, artworkPacket, fetchArt, referenceEntry } from './demo-artwork';
 import { compareInventories, compareList, Inventory, type CompareOutcome, type SideItem } from './demo-compare';
 import {
-  DemoState, nameKey, nowIso, systemById, systemCatalogue,
+  DemoState, nameKey, nowIso, systemById, systemCatalogue, systemIds,
   type DemoCard, type DemoDirectory, type DemoEntry, type DemoFile,
 } from './demo-state';
+import type { SeedImportFile } from './seed-types';
 
 type Handler<K extends CommandName> = (args: ArgsOf<K>) => ResultOf<K> | Promise<ResultOf<K>>;
-type Handlers = { [K in CommandName]?: Handler<K> };
+/** Every command must have a simulation; a missing one is a compile error. */
+type Handlers = { [K in CommandName]: Handler<K> };
 
 export interface DemoTiming {
   /** Delay before every command resolves, so busy states are visible. */
@@ -30,6 +33,37 @@ export const defaultTiming: DemoTiming = { latencyMs: 120, stepMs: 45 };
 /** Same allowed range as the desktop window settings. */
 const WINDOW = { minWidth: 760, minHeight: 560, maxWidth: 7680, maxHeight: 4320, width: 1050, height: 760 };
 const FIRMWARE_ARTWORK_DEFAULTS: [Firmware, 'boxArt'][] = [['allium', 'boxArt'], ['tortos', 'boxArt']];
+/** The local BIOS folder the scenario's picker answers with. */
+const BIOS_FOLDER = 'C:\\Demo\\BIOS';
+
+// BIOS placement, ported from rules() and system_bios_folder() in core/src/bios.rs.
+type Choice = [reference: string, filename: string];
+const BIOS_FOLDERS: Record<Exclude<Firmware, 'generic'>, string> = { onion: 'BIOS', allium: 'BIOS', minui: 'Bios', tortos: 'Bios', adam: 'bios' };
+const ONE = (name: string, filename = name): Choice[] => [[name, filename]];
+function biosRules(firmware: Firmware, system: string): Choice[][] {
+  if (firmware === 'tortos') return system === 'gba' ? [ONE('gba_bios.bin')] : system === 'pcecd' ? [ONE('syscard3.pce')] : [];
+  switch (system) {
+    case 'fds': return firmware === 'minui' ? [ONE('disksys.rom')] : [];
+    case 'pokemini': return firmware === 'minui' ? [ONE('bios.min')] : [];
+    case 'sgb': return firmware === 'minui' ? [ONE('sgb_bios.bin', 'sgb.bios')] : [];
+    case 'gb': return [ONE('gb_bios.bin')];
+    case 'gbc': return [ONE('gbc_bios.bin')];
+    case 'gba': return [ONE('gba_bios.bin')];
+    case 'pcecd': return [ONE('syscard3.pce')];
+    case 'segacd': return [ONE('bios_CD_U.bin'), ONE('bios_CD_E.bin'), ONE('bios_CD_J.bin')];
+    case 'psx':
+      if (firmware === 'onion') return [[['psxonpsp660.bin', 'PSXONPSP660.bin'], ['scph101.bin', 'scph101.bin'], ['scph7001.bin', 'scph7001.bin'], ['scph5501.bin', 'scph5501.bin'], ['scph1001.bin', 'scph1001.bin']]];
+      if (firmware === 'adam') return [ONE('scph1001.bin', 'SCPH1001.BIN')];
+      if (firmware === 'minui') return [ONE('psxonpsp660.bin')];
+      return [[['psxonpsp660.bin', 'psxonpsp660.bin'], ['scph5501.bin', 'scph5501.bin'], ['scph5500.bin', 'scph5500.bin'], ['scph5502.bin', 'scph5502.bin']]];
+    default: return [];
+  }
+}
+const MINUI_BIOS_SUBFOLDERS: Record<string, string> = { gb: 'GB', gbc: 'GBC', gba: 'GBA', segacd: 'MD', psx: 'PS', pcecd: 'PCE', fds: 'FC', pokemini: 'PKM', sgb: 'SGB' };
+function systemBiosFolder(firmware: Firmware, root: string, system: string) {
+  const subfolder = firmware === 'minui' ? MINUI_BIOS_SUBFOLDERS[system] : undefined;
+  return subfolder ? `${root}/${subfolder}` : root;
+}
 
 /** The active comparison. Copy, artwork and removal refer to it by ID and row index. */
 interface Session {
@@ -68,6 +102,9 @@ const stem = (item: string) => {
 export class DemoBackend extends Backend {
   private session: Session | null = null;
   private readonly jobs = new Map<string, Job>();
+  private importPlan: { plan: ImportPlan; files: { root: string; file: SeedImportFile }[] } | null = null;
+  private deleteToken: string | null = null;
+  private readonly biosPlans = new Map<string, { session: string; card: DemoCard; rows: BiosPreviewRow[] }>();
 
   constructor(
     readonly state = new DemoState(),
@@ -82,6 +119,9 @@ export class DemoBackend extends Backend {
     for (const job of this.jobs.values()) job.cancelled = true;
     this.jobs.clear();
     this.session = null;
+    this.importPlan = null;
+    this.deleteToken = null;
+    this.biosPlans.clear();
     this.state.reset();
   }
 
@@ -158,7 +198,9 @@ export class DemoBackend extends Backend {
   }
 
   private cardView(card: DemoCard, mounted: boolean): CardView {
-    const list = card.defaultList ? this.state.lists.find(item => item.id === card.defaultList) : null;
+    const libraryId = this.state.library?.id;
+    const defaultId = libraryId ? card.defaultLists[libraryId] ?? null : null;
+    const list = defaultId ? this.state.lists.find(item => item.id === defaultId) : null;
     const status = mounted ? (card.record && card.registered ? 'connected' : 'unregistered') : 'disconnected';
     return {
       key: card.record && (card.registered || !mounted) ? card.record.cardId : `volume:${card.volume?.identity}`,
@@ -174,8 +216,8 @@ export class DemoBackend extends Backend {
         ? { total: card.capacity, available: this.state.available(card), live: true }
         : { total: card.capacity, available: card.lastAvailable, live: false },
       romRootState: !mounted || !card.record ? 'unknown' : card.record.romRoot ? 'ok' : 'none',
-      defaultList: card.registered && card.defaultList
-        ? list ? { id: list.id, name: list.name, state: 'ok' } : { id: card.defaultList, name: null, state: 'missing' }
+      defaultList: card.registered && defaultId
+        ? list ? { id: list.id, name: list.name, state: 'ok' } : { id: defaultId, name: null, state: 'missing' }
         : null,
     };
   }
@@ -252,7 +294,7 @@ export class DemoBackend extends Backend {
     const entry = session.entries[index];
     const row = session.rows[index];
     if (!card || !session.resolved.kind || !entry) return undefined;
-    if (session.resolved.kind !== 'boxArt' || !entry.boxArt) return { status: 'missing-local', destination: null };
+    if (session.resolved.kind !== 'boxArt' || !entry.artStored) return { status: 'missing-local', destination: null };
     if (row.status === 'matching') {
       const file = card.files.find(item => nameKey(item.system, item.item) === nameKey(row.system, row.path));
       return file?.art
@@ -309,7 +351,7 @@ export class DemoBackend extends Backend {
       const library = this.state.library;
       return {
         recoverable: false, retry: [], binding: library ? { root: library.root, id: library.id } : null,
-        online: !!library, message: library ? '' : 'No managed library is selected.',
+        online: !!library, message: library ? 'Online' : 'Create or open a managed library first.',
         records: library ? this.state.entries.map(entry => ({
           id: entry.id, path: entry.path, status: entry.status, evidence: entry.evidence, available: true,
           sources: entry.sources, hashes: entry.hashes,
@@ -325,14 +367,14 @@ export class DemoBackend extends Backend {
       const display = this.state.settings.library_display;
       const shows = (kind: string) => kind === 'boxArt' || (display.artworkFallback && kind !== 'none');
       return this.state.entries.map(entry => {
-        const reference = entry.boxArt ? artReference(entry.id) : null;
+        const reference = entry.artStored ? artReference(entry.id) : null;
         return { id: entry.id, listing: shows(display.listingArt) ? reference : null, details: shows(display.detailsArt) ? reference : null };
       });
     },
     read_rom_artwork: async ({ reference, cursor }) => {
       const id = referenceEntry(reference);
       const entry = id ? this.state.entriesById.get(id) : undefined;
-      if (!entry?.boxArt || cursor > 0) return artworkPacket(null);
+      if (!entry?.boxArt || !entry.artStored || cursor > 0) return artworkPacket(null);
       return artworkPacket(await fetchArt(entry.boxArt, this.fetcher));
     },
     catalogue: ({ folder }) => {
@@ -340,8 +382,8 @@ export class DemoBackend extends Backend {
       if (folder !== `${library.root}\\Roms`) fail('Select the active managed library.');
       return this.state.entries.map(entry => ({
         system: entry.system, path: entry.item, pcHint: entry.path,
-        artwork: entry.boxArt ? artReference(entry.id) : undefined,
-        artworkTypes: entry.boxArt ? ['boxArt' as const] : [],
+        artwork: entry.artStored ? artReference(entry.id) : undefined,
+        artworkTypes: entry.artStored ? ['boxArt' as const] : [],
       }));
     },
     cancel_library_job: () => { this.cancelJob('library', 'active'); },
@@ -421,13 +463,15 @@ export class DemoBackend extends Backend {
     set_card_default_list: ({ cardId, listId }) => {
       const card = this.state.cardById(cardId);
       if (!card?.registered) fail('Register this card on this PC first.');
+      const library = this.requireLibrary();
       if (listId && !this.state.lists.some(list => list.id === listId)) fail('That ROM list no longer exists.');
-      card.defaultList = listId;
+      if (listId) card.defaultLists[library.id] = listId;
+      else delete card.defaultLists[library.id];
     },
     forget_card: ({ cardId }) => {
       const card = this.state.cardById(cardId);
       if (!card?.registered) fail('That card is not in this PC\'s card list.');
-      Object.assign(card, { registered: false, registeredAt: null, lastSeenAt: null, defaultList: null });
+      Object.assign(card, { registered: false, registeredAt: null, lastSeenAt: null, defaultLists: {} });
     },
     detect_card_firmware: async ({ root, identity, jobId }) => {
       const card = this.state.mountedCard(root, identity);
@@ -493,7 +537,7 @@ export class DemoBackend extends Backend {
           const art = this.cardArt(session, index);
           return {
             ...row,
-            ...((source.kind === 'list' || source.kind === 'library') && entry?.boxArt ? { artwork: artReference(entry.id) } : {}),
+            ...((source.kind === 'list' || source.kind === 'library') && entry?.artStored ? { artwork: artReference(entry.id) } : {}),
             ...(art ? { cardArt: art } : {}),
           };
         });
@@ -545,7 +589,7 @@ export class DemoBackend extends Backend {
         if (!included || !entry) return;
         const file = card.files.find(item => nameKey(item.system, item.item) === nameKey(row.system, row.path));
         if (file?.art) return;
-        if (resolved.kind !== 'boxArt' || !entry.boxArt) {
+        if (resolved.kind !== 'boxArt' || !entry.artStored) {
           rows.push({ index, rom: row.path, status: 'missing-local', destination: null, approval: null });
           return;
         }
@@ -562,8 +606,9 @@ export class DemoBackend extends Backend {
       const target = this.destinationTarget(session);
       const indexes = request.selections.map(selection => selection.index);
       this.checkSelections(session, indexes);
-      if (request.bios) fail('BIOS uploads are not simulated in this demo build yet.');
       const card = session.destination.kind === 'card' ? target as DemoCard : null;
+      const biosPlan = request.bios ? this.biosPlans.get(request.biosPlanId ?? '') : undefined;
+      if (request.bios && (!card || !biosPlan || biosPlan.session !== session.id || biosPlan.card !== card)) fail('Review the BIOS files again before copying.');
       const sourceFiles = indexes.map(index => this.sourceFile(session, index));
       const needed = sourceFiles.reduce((sum, file) => sum + file.bytes, 0);
       if (card && needed > this.state.available(card)) {
@@ -597,13 +642,22 @@ export class DemoBackend extends Backend {
             if (file && !file.art) { file.art = true; artworkCopied++; }
           }
         }
+        let biosCopied = 0;
+        for (const row of biosPlan && !cancelled ? biosPlan.rows : []) {
+          if (row.status !== 'ready' || !row.destination || card!.bios.includes(row.destination)) continue;
+          progress({ checked: copied, total: indexes.length, current: row.destination });
+          await this.pause(this.timing.stepMs * 2);
+          card!.bios.push(row.destination);
+          biosCopied++;
+        }
+        if (biosPlan) this.biosPlans.delete(request.biosPlanId!);
         progress({ checked: copied, total: indexes.length, current: '' });
-        if (card && !cancelled && card.record && (copied || artworkCopied)) {
+        if (card && !cancelled && card.record && (copied || artworkCopied || biosCopied)) {
           card.record = { ...card.record, lastSyncedAt: nowIso() };
           card.revision = this.state.nextRevision();
         }
         return {
-          copied, bios_copied: 0, artwork_copied: artworkCopied, artwork_issues: [], issues: [], cancelled, cardWarning: null,
+          copied, bios_copied: biosCopied, artwork_copied: artworkCopied, artwork_issues: [], issues: [], cancelled, cardWarning: null,
         };
       } finally {
         done();
@@ -628,10 +682,407 @@ export class DemoBackend extends Backend {
       this.session = null;
       return { removed: remove.size, issues: [] };
     },
+
+    // ----- Setup: library location, import, maintenance and deletion -----
+    preview_library_creation: ({ parent, name }) => this.libraryLocation(parent, name),
+    create_library: ({ parent, name, expected }) => {
+      const location = this.libraryLocation(parent, name);
+      if (!expected || expected.root !== location.root) fail('The library location changed. Review it again.');
+      this.state.shelveLibrary();
+      this.state.library = { id: crypto.randomUUID(), root: location.root, scannedAt: Math.floor(Date.now() / 1000) };
+      this.session = null;
+      this.importPlan = null;
+    },
+    activate_library: ({ folder }) => {
+      const key = folder.replace(/[\\/]+$/, '').toLowerCase();
+      if (this.state.library?.root.toLowerCase() === key) return;
+      const shelved = this.state.shelf.get(key) ?? fail(`No managed library was found in ${folder}.`);
+      this.state.shelveLibrary();
+      this.state.shelf.delete(key);
+      this.state.library = shelved.library;
+      this.state.lists = shelved.lists;
+      this.state.setEntries(shelved.entries);
+      this.session = null;
+      this.importPlan = null;
+    },
+    preview_library_import: async ({ roots, art, progress }) => {
+      const library = this.requireLibrary();
+      if (!roots.length) fail('Add at least one source folder.');
+      const libraryRoot = library.root.toLowerCase();
+      const files = roots.flatMap(root => {
+        const key = root.replace(/[\\/]+$/, '').toLowerCase();
+        if (key === libraryRoot || key.startsWith(`${libraryRoot}\\`) || libraryRoot.startsWith(`${key}\\`)) {
+          fail(`${root} overlaps the managed library at ${library.root}. Choose a source outside the library.`);
+        }
+        const source = this.state.importSources.find(item => item.root.toLowerCase() === key);
+        return (source?.files ?? []).map(file => ({ root: source!.root, file }));
+      });
+      const { job, done } = this.startJob('library', 'active');
+      const check = () => { if (job.cancelled) fail('Job cancelled. Completed files are preserved.'); };
+      try {
+        for (const [index, { root, file }] of files.entries()) {
+          progress({ phase: 'discover', current: `${root}\\${file.source}`, items_done: index + 1, items_total: 0, bytes_done: 0, bytes_total: 0 });
+          await this.pause(this.timing.stepMs * 2);
+          check();
+        }
+        const total = files.reduce((sum, { file }) => sum + file.bytes, 0);
+        let hashed = 0;
+        for (const [index, { root, file }] of files.entries()) {
+          progress({ phase: 'fingerprint', current: `${root}\\${file.source}`, items_done: index, items_total: files.length, bytes_done: hashed, bytes_total: total });
+          await this.pause(this.timing.stepMs * 3);
+          check();
+          hashed += file.bytes;
+        }
+        const unmapped = [...new Set(files.map(({ file }) => file.folder)
+          .filter(folder => !systemIds.has(folder) && !this.state.mappings.has(folder.toLowerCase())))];
+        const planned = files.flatMap(({ root, file }) => {
+          const system = systemIds.has(file.folder) ? file.folder : this.state.mappings.get(file.folder.toLowerCase());
+          if (!system) return [];
+          const path = `${system}/${file.name}`;
+          const duplicate = this.state.entriesByPath.has(path.toLowerCase());
+          const folder = file.source.slice(0, file.source.lastIndexOf('\\'));
+          return [{ root, file, item: {
+            source: `${root}\\${file.source}`, path, system, status: file.status, duplicate, detected: file.detected,
+            parts: [{ path, hashes: { size: file.bytes }, existing: duplicate }],
+            artwork: art && file.boxArt ? [{ source: `${root}\\${folder}\\Imgs\\${stem(file.name)}.png`, kind: 'boxArt', size: 184320 }] : [],
+          } }];
+        });
+        const fresh = planned.filter(entry => !entry.item.duplicate);
+        const datasets: Record<string, string> = {};
+        for (const entry of this.state.entries) {
+          if (datasets[entry.system]) continue;
+          const dataset = this.evidenceOf(entry).dataset;
+          if (typeof dataset === 'string') datasets[entry.system] = dataset;
+        }
+        const libraryBytes = this.state.entries.reduce((sum, entry) => sum + entry.bytes, 0);
+        const plan = {
+          id: crypto.randomUUID(), items: planned.map(entry => entry.item), issues: [], unmapped,
+          bytes: fresh.reduce((sum, entry) => sum + entry.file.bytes, 0),
+          largest: fresh.reduce((max, entry) => Math.max(max, entry.file.bytes), 0),
+          free: Math.max(0, 1_000_204_886_016 - libraryBytes), datasets,
+        };
+        this.importPlan = { plan, files: planned.map(({ root, file }) => ({ root, file })) };
+        return plan;
+      } finally {
+        done();
+      }
+    },
+    execute_library_import: async ({ id, selected, progress }) => {
+      const library = this.requireLibrary();
+      const pending = this.importPlan;
+      if (!pending || pending.plan.id !== id) fail('Review the import again.');
+      const indexes = [...new Set(selected)].sort((a, b) => a - b);
+      if (indexes.some(index => !pending.plan.items[index])) fail('Review the import again.');
+      const { job, done } = this.startJob('library', 'active');
+      const total = indexes.reduce((sum, index) => sum + pending.files[index].file.bytes, 0);
+      let imported = 0;
+      let duplicates = 0;
+      let copiedBytes = 0;
+      try {
+        for (const [position, index] of indexes.entries()) {
+          const item = pending.plan.items[index];
+          const { file } = pending.files[index];
+          progress({ phase: 'import', current: item.path, items_done: position, items_total: indexes.length, bytes_done: copiedBytes, bytes_total: total });
+          await this.pause(this.timing.stepMs * 4);
+          if (job.cancelled) fail('Job cancelled. Completed files are preserved.');
+          copiedBytes += file.bytes;
+          if (item.duplicate) { duplicates++; continue; }
+          this.state.setEntries([...this.state.entries, this.importedEntry(item.path, item.source, file, item.artwork.length > 0)]
+            .sort((a, b) => a.path.localeCompare(b.path)));
+          imported++;
+        }
+        progress({ phase: 'import', current: '', items_done: indexes.length, items_total: indexes.length, bytes_done: total, bytes_total: total });
+        library.scannedAt = Math.floor(Date.now() / 1000);
+        this.importPlan = null;
+        return { imported, duplicates, issues: [] };
+      } finally {
+        done();
+      }
+    },
+    library_maintenance: async ({ action, progress }) => {
+      const library = this.requireLibrary();
+      this.importPlan = null;
+      const { job, done } = this.startJob('library', 'active');
+      try {
+        if (action === 'backup') {
+          await this.pause(this.timing.stepMs * 6);
+          const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+          return [`Snapshot saved to ${library.root}\\.romnomicon\\backups\\library-${stamp}.db`];
+        }
+        const verb = action === 'verify' ? 'Verifying' : action === 'rebuild' ? 'Indexing' : 'Checking';
+        for (const [index, entry] of this.state.entries.entries()) {
+          if (index % 12 === 0) {
+            progress(`${verb} ${entry.path}`);
+            await this.pause(this.timing.stepMs);
+          }
+          if (job.cancelled) fail('Job cancelled. Completed files are preserved.');
+        }
+        library.scannedAt = Math.floor(Date.now() / 1000);
+        if (action === 'rebuild') {
+          // A rebuilt index starts without saved lists or artwork associations, as on the desktop.
+          this.state.lists = [];
+          for (const entry of this.state.entries) entry.artStored = false;
+          this.session = null;
+          return ['Index rebuilt from managed ROM files. The previous database is preserved.'];
+        }
+        return [];
+      } finally {
+        done();
+      }
+    },
+    library_delete_preview: () => {
+      const library = this.requireLibrary();
+      this.deleteToken = crypto.randomUUID();
+      return this.deletePreview(library, this.deleteToken);
+    },
+    delete_library: ({ token }) => {
+      const library = this.requireLibrary();
+      if (!this.deleteToken || token !== this.deleteToken) fail('Review what will be deleted again.');
+      const preview = this.deletePreview(library, token);
+      this.deleteToken = null;
+      this.state.lastSystems.delete(library.id);
+      this.state.library = null;
+      this.state.lists = [];
+      this.state.setEntries([]);
+      this.session = null;
+      this.importPlan = null;
+      return preview;
+    },
+    save_folder_mapping: ({ folder, system }) => {
+      if (system !== null && !systemIds.has(system)) fail(`Unknown system ${system}.`);
+      if (!folder.trim()) fail('Choose a folder to map.');
+      this.state.mappings.set(folder.trim().toLowerCase(), system);
+    },
+
+    // ----- Art -----
+    art_catalogue: ({ media }) => {
+      this.requireLibrary();
+      return this.state.entries.map(entry => ({
+        system: entry.system, path: entry.item, pcHint: entry.path,
+        artwork: media === 'boxArt' && entry.artStored ? artReference(entry.id) : undefined,
+        artworkTypes: entry.artStored ? ['boxArt' as const] : [],
+      }));
+    },
+    preview_art_import: ({ library }) => {
+      this.requireActiveRoms(library);
+      return this.state.entries.filter(entry => entry.localImages.length && !entry.artStored).map(entry => ({
+        item: { system: entry.system, path: entry.item }, kind: 'boxArt' as const, candidates: entry.localImages,
+        issue: entry.localImages.length > 1 ? 'Several images match this ROM. Choose one.' : null,
+      }));
+    },
+    import_artwork: ({ library, choices }) => {
+      this.requireActiveRoms(library);
+      const issues: string[] = [];
+      let imported = 0;
+      for (const choice of choices) {
+        const entry = this.state.entriesByPath.get(`${choice.item.system}/${choice.item.path}`.toLowerCase());
+        if (!entry || !entry.localImages.includes(choice.path)) {
+          issues.push(`${choice.item.path}: the image is no longer available.`);
+          continue;
+        }
+        entry.artStored = true;
+        entry.localImages = [];
+        imported++;
+      }
+      return { imported, issues };
+    },
+
+    // ----- Artwork scraping (simulated; no provider is contacted) -----
+    scrape_artwork: async ({ request, progress }) => {
+      this.requireActiveRoms(request.library);
+      if (this.running('scrape')) fail('An artwork scrape is already running.');
+      let targets: DemoEntry[];
+      if (request.scope === 'items') {
+        targets = request.items.flatMap(item => {
+          const entry = this.state.entriesByPath.get(`${item.system}/${item.path}`.toLowerCase());
+          return entry ? [entry] : [];
+        });
+      } else if (request.scope === 'system') {
+        targets = this.state.entries.filter(entry => entry.system === request.system);
+      } else if (request.scope === 'library') {
+        targets = [...this.state.entries];
+      } else {
+        fail('Choosing a match by hand is not simulated in the browser demo.');
+      }
+      const counts = { queued: targets.length, processed: 0, downloaded: 0, skipped: 0, unmatched: 0, failed: 0 };
+      const results: ScrapeResult[] = [];
+      const provider = this.state.settings.scraper?.provider ?? 'automatic';
+      const { job, done } = this.startJob('scrape', request.jobId);
+      let cancelled = false;
+      try {
+        for (const entry of targets) {
+          if (job.cancelled) { cancelled = true; break; }
+          progress({ jobId: request.jobId, ...counts, current: entry.path });
+          const item = { system: entry.system, path: entry.item };
+          let result: ScrapeResult;
+          if (provider === 'screenscraper') {
+            result = { item, status: 'failed', message: 'ScreenScraper is not available in the browser demo.' };
+          } else if (request.media !== 'boxArt') {
+            result = { item, status: 'unmatched', message: 'The demo simulates 2D box art only.' };
+          } else if (entry.artStored && !request.replace) {
+            result = { item, status: 'skipped', message: 'Artwork is already stored.' };
+          } else if (!entry.boxArt) {
+            result = { item, status: 'unmatched', message: 'No Libretro box art matches this ROM.' };
+          } else {
+            await this.pause(this.timing.stepMs * 2);
+            if (job.cancelled) { cancelled = true; break; }
+            entry.artStored = true;
+            entry.localImages = [];
+            result = { item, status: 'downloaded', message: 'Downloaded 2D box art.', provider: 'Libretro' };
+          }
+          results.push(result);
+          counts.processed++;
+          if (result.status === 'downloaded') counts.downloaded++;
+          else if (result.status === 'skipped') counts.skipped++;
+          else if (result.status === 'unmatched') counts.unmatched++;
+          else counts.failed++;
+        }
+        progress({ jobId: request.jobId, ...counts });
+        return {
+          jobId: request.jobId, ...counts, cancelled, results,
+          ...(provider === 'screenscraper' && !cancelled ? { screenScraperIssue: 'apiSetupMissing' as const } : {}),
+        };
+      } finally {
+        done();
+      }
+    },
+    cancel_scrape_artwork: ({ jobId }) => this.cancelJob('scrape', jobId),
+    update_scraper_settings: ({ scraper }) => {
+      this.state.settings.scraper = { ...scraper };
+      return this.settingsView();
+    },
+    open_screenscraper_registration: () =>
+      fail('The browser demo does not open other websites. Register at screenscraper.fr if you use the desktop app.'),
+    save_scraper_account: () => fail('ScreenScraper accounts are disabled in the browser demo. Nothing was sent or stored.'),
+    test_scraper_account: () => fail('No ScreenScraper account can be configured in the browser demo.'),
+    disconnect_scraper_account: () => ({ configured: false }),
+
+    // ----- BIOS -----
+    scan_bios: async ({ folder }) => {
+      const chosen = folder ?? this.state.settings.bios_folder ?? fail('Choose the local BIOS folder.');
+      const library = this.state.library?.root.toLowerCase();
+      const key = chosen.replace(/[\\/]+$/, '').toLowerCase();
+      if (library && (key === library || key.startsWith(`${library}\\`) || library.startsWith(`${key}\\`))) {
+        fail('Choose a local BIOS folder separate from the ROM library.');
+      }
+      await this.pause(this.timing.stepMs * 4);
+      const files = key === BIOS_FOLDER.toLowerCase() ? this.state.bios.files : [];
+      const scan = {
+        scanned_at_ms: Date.now(),
+        inventory: { files: files.map(file => ({ path: file.name, systems: file.systems })), issues: [] },
+      };
+      this.state.settings.bios_folder = chosen;
+      this.state.settings.bios_scan = scan;
+      return scan;
+    },
+    preview_bios: ({ request }) => {
+      const session = this.requireSession(request.session);
+      const card = session.managedCard ?? fail('BIOS uploads need a ROM list or library source and an SD card destination.');
+      this.state.mountedCard(card.volume?.root, card.volume?.identity);
+      const options = request.bios ?? fail('Choose the SD card firmware for BIOS placement.');
+      if (!options.firmware) fail('Choose the SD card firmware for BIOS placement.');
+      if (!this.state.settings.bios_scan) fail('Choose and scan your local BIOS folder on the BIOS page first.');
+      const root = card.volume!.root;
+      let folder: string;
+      if (options.firmware === 'generic') {
+        const chosen = options.genericFolder ?? fail('Choose the SD card BIOS folder.');
+        if (!chosen.toLowerCase().startsWith(root.toLowerCase())) fail(`Choose a folder on ${root}.`);
+        folder = chosen.slice(root.length).replaceAll('\\', '/').replace(/^\/+|\/+$/g, '');
+      } else {
+        folder = BIOS_FOLDERS[options.firmware];
+      }
+      const systems = [...new Set([
+        ...card.files.map(file => file.system),
+        ...request.selections.map(selection => session.items[selection.index]?.system).filter(Boolean),
+      ])].sort();
+      const local = this.state.settings.bios_scan.inventory.files;
+      const rows: BiosPreviewRow[] = [];
+      for (const system of systems) {
+        const groups = biosRules(options.firmware, system);
+        if (!groups.length) {
+          rows.push({ system, destination: null, source: null, status: 'no-mapping', detail: null });
+          continue;
+        }
+        const systemFolder = systemBiosFolder(options.firmware, folder, system);
+        for (const choices of groups) {
+          const present = choices.find(([, filename]) => card.bios.includes(`${systemFolder}/${filename}`));
+          const available = choices.find(([name]) => local.some(file => file.path === name && file.systems.includes(system)));
+          if (present) rows.push({ system, destination: `${systemFolder}/${present[1]}`, source: null, status: 'present', detail: null });
+          else if (available) rows.push({ system, destination: `${systemFolder}/${available[1]}`, source: `${this.state.settings.bios_folder}\\${available[0]}`, status: 'ready', detail: null });
+          else rows.push({ system, destination: `${systemFolder}/${choices[0][1]}`, source: null, status: 'missing', detail: null });
+        }
+      }
+      const preview = { id: crypto.randomUUID(), folder, rows, issues: [] };
+      this.biosPlans.set(preview.id, { session: session.id, card, rows });
+      return preview;
+    },
   };
 
   // ----- Helpers used by the handlers -----
 
+  private requireActiveRoms(folder: string) {
+    const library = this.requireLibrary();
+    if (folder !== `${library.root}\\Roms`) fail('Select the active managed library.');
+    return library;
+  }
+
+  /** Validates a new library location: a named child of the chosen parent folder. */
+  private libraryLocation(parent: string, name: string): LibraryLocation {
+    const trimmed = name.trim();
+    if (!trimmed || /[<>:"/\\|?*]/.test(trimmed) || /^\.+$/.test(trimmed)) {
+      fail('Enter a folder name without \\ / : * ? " < > |.');
+    }
+    if (!/^[A-Z]:\\/i.test(parent)) fail('Choose a folder on a local drive.');
+    const root = `${parent.replace(/[\\/]+$/, '')}\\${trimmed}`;
+    const key = root.toLowerCase();
+    if (this.state.library?.root.toLowerCase() === key || this.state.shelf.has(key)) {
+      fail(`${root} already exists. Choose a new folder name.`);
+    }
+    return { root, volume: 'demo-volume-library' };
+  }
+
+  private deletePreview(library: { root: string }, token: string): DeletePreview {
+    return {
+      root: library.root,
+      rom_files: this.state.entries.reduce((sum, entry) => sum + entry.files.length, 0),
+      metadata_files: 3 + this.state.lists.length + this.state.entries.filter(entry => entry.artStored).length,
+      bytes: this.state.entries.reduce((sum, entry) => sum + entry.bytes, 0),
+      kept: [`${library.root}\\README.txt`],
+      token,
+    };
+  }
+
+  private evidenceOf(entry: DemoEntry): Record<string, unknown> {
+    try { return JSON.parse(entry.evidence) as Record<string, unknown>; } catch { return {}; }
+  }
+
+  /** A library entry for an imported demo file. Hashes are simulated and marked as such in the evidence. */
+  private importedEntry(path: string, source: string, file: SeedImportFile, withArt: boolean): DemoEntry {
+    const digest = (seed: string, length: number) => {
+      let hash = 2166136261;
+      let out = '';
+      while (out.length < length) {
+        for (const char of seed + out.length) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
+        out += hash.toString(16).padStart(8, '0');
+      }
+      return out.slice(0, length);
+    };
+    const hashes = { size: file.bytes, crc: digest(path, 8), md5: digest(`md5${path}`, 32), sha1: digest(`sha1${path}`, 40), sha256: digest(`sha256${path}`, 64) };
+    const { system, item } = { system: path.slice(0, path.indexOf('/')), item: path.slice(path.indexOf('/') + 1) };
+    const reference = this.state.referenceStatus.info;
+    const evidence = {
+      candidates: file.status === 'identified' ? [{ filename: file.name, strongHash: true }] : [],
+      dataset: file.status === 'identified' ? `${reference?.provider ?? 'No-Intro'} (demo)` : null,
+      simulated: true,
+      reference: reference ? { provider: reference.provider, snapshot: reference.snapshot } : null,
+      system,
+    };
+    return {
+      id: crypto.randomUUID(), path, status: file.status, hashes, files: [{ path, hashes }], sources: [source],
+      evidence: JSON.stringify(evidence), boxArt: file.boxArt, system, item, bytes: file.bytes,
+      artStored: withArt && !!file.boxArt, localImages: [],
+    };
+  }
   private windowSize(width: number, height: number) {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < WINDOW.minWidth || height < WINDOW.minHeight
       || width > WINDOW.maxWidth || height > WINDOW.maxHeight) {

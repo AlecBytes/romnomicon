@@ -14,6 +14,7 @@ export class DemoPlatform extends NativePlatform {
 
   async chooseFolder({ title, defaultPath }: FolderPickerOptions) {
     if (/^Choose the ROM folder on (this|the SD) card$/.test(title) && defaultPath) return `${defaultPath}Roms`;
+    if (title === 'Choose the SD card BIOS folder' && defaultPath) return `${defaultPath}BIOS`;
     const answer = this.state.pickers[title];
     return typeof answer === 'string' ? answer : Array.isArray(answer) ? answer[0] ?? null : null;
   }

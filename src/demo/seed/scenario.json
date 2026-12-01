@@ -354,6 +354,9 @@
           "path": "gb/Tobu Tobu Girl (World).gb",
           "bytes": 262144
         }
+      ],
+      "bios": [
+        "BIOS/gba_bios.bin"
       ]
     },
     {
@@ -420,7 +423,8 @@
           "path": "gba/Banjo-Kazooie - Grunty's Revenge (USA, Europe).gba",
           "art": true
         }
-      ]
+      ],
+      "bios": []
     },
     {
       "key": "allium",
@@ -476,7 +480,8 @@
         {
           "path": "snes/Super Bomberman (USA).sfc"
         }
-      ]
+      ],
+      "bios": []
     },
     {
       "key": "retroid",
@@ -548,7 +553,8 @@
           "path": "psx/Final Fantasy VII (USA)/Final Fantasy VII (USA).m3u",
           "art": true
         }
-      ]
+      ],
+      "bios": []
     }
   ],
   "directories": [
@@ -644,5 +650,146 @@
       ]
     },
     "error": null
+  },
+  "importSources": [
+    {
+      "root": "C:\\Demo\\New Finds",
+      "files": [
+        {
+          "source": "gb\\Tetris.gb",
+          "folder": "gb",
+          "name": "Tetris (World) (Rev 1).gb",
+          "bytes": 65536,
+          "status": "identified",
+          "detected": "file type",
+          "boxArt": "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Game_Boy/master/Named_Boxarts/Tetris%20(World)%20(Rev%201).png"
+        },
+        {
+          "source": "gb\\Super Mario Land.gb",
+          "folder": "gb",
+          "name": "Super Mario Land (World) (Rev 1).gb",
+          "bytes": 65536,
+          "status": "identified",
+          "detected": "file type",
+          "boxArt": "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Game_Boy/master/Named_Boxarts/Super%20Mario%20Land%20(World).png"
+        },
+        {
+          "source": "gb\\Pocket Tennis Demo.gb",
+          "folder": "gb",
+          "name": "Pocket Tennis Demo.gb",
+          "bytes": 32768,
+          "status": "unidentified",
+          "detected": "file type",
+          "boxArt": null
+        },
+        {
+          "source": "Pocket Misc\\Shantae (USA).gbc",
+          "folder": "Pocket Misc",
+          "name": "Shantae (USA).gbc",
+          "bytes": 4194304,
+          "status": "identified",
+          "detected": "folder name",
+          "boxArt": "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Game_Boy_Color/master/Named_Boxarts/Shantae%20(USA).png"
+        },
+        {
+          "source": "genesis\\Streets of Rage 2.md",
+          "folder": "megadrive",
+          "name": "Streets of Rage 2 (USA).md",
+          "bytes": 2097152,
+          "status": "identified",
+          "detected": "reference match",
+          "boxArt": "https://raw.githubusercontent.com/libretro-thumbnails/Sega_-_Mega_Drive_-_Genesis/master/Named_Boxarts/Streets%20of%20Rage%202%20(USA).png"
+        },
+        {
+          "source": "snes\\Super Mario Kart (USA).sfc",
+          "folder": "snes",
+          "name": "Super Mario Kart (USA).sfc",
+          "bytes": 524288,
+          "status": "identified",
+          "detected": "file type",
+          "boxArt": "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Super_Nintendo_Entertainment_System/master/Named_Boxarts/Super%20Mario%20Kart%20(USA).png"
+        },
+        {
+          "source": "n64\\Mario Kart 64 (USA).z64",
+          "folder": "n64",
+          "name": "Mario Kart 64 (USA).z64",
+          "bytes": 12582912,
+          "status": "identified",
+          "detected": "file type",
+          "boxArt": "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_64/master/Named_Boxarts/Mario%20Kart%2064%20(USA).png"
+        }
+      ]
+    }
+  ],
+  "artwork": {
+    "missing": [
+      "n64"
+    ],
+    "localImages": [
+      {
+        "path": "megadrive/FIFA International Soccer (USA, Europe) (En,Fr,De,Es).md",
+        "images": [
+          "E:\\ROMnomicon Library\\Roms\\megadrive\\Imgs\\FIFA International Soccer (USA, Europe) (En,Fr,De,Es).png",
+          "E:\\ROMnomicon Library\\Roms\\megadrive\\.previews\\FIFA International Soccer (USA, Europe) (En,Fr,De,Es).png"
+        ]
+      },
+      {
+        "path": "megadrive/FIFA Soccer 97 (USA, Europe) (En,Fr,De,Es,It,Sv).md",
+        "images": [
+          "E:\\ROMnomicon Library\\Roms\\megadrive\\Imgs\\FIFA Soccer 97 (USA, Europe) (En,Fr,De,Es,It,Sv).png"
+        ]
+      },
+      {
+        "path": "megadrive/Golden Axe II (World).md",
+        "images": [
+          "E:\\ROMnomicon Library\\Roms\\megadrive\\Imgs\\Golden Axe II (World).png"
+        ]
+      },
+      {
+        "path": "megadrive/Gunstar Heroes (USA).md",
+        "images": [
+          "E:\\ROMnomicon Library\\Roms\\megadrive\\Imgs\\Gunstar Heroes (USA).png"
+        ]
+      }
+    ]
+  },
+  "bios": {
+    "files": [
+      {
+        "path": "C:\\Demo\\BIOS\\scph5501.bin",
+        "name": "scph5501.bin",
+        "systems": [
+          "psx"
+        ]
+      },
+      {
+        "path": "C:\\Demo\\BIOS\\psxonpsp660.bin",
+        "name": "psxonpsp660.bin",
+        "systems": [
+          "psx"
+        ]
+      },
+      {
+        "path": "C:\\Demo\\BIOS\\gba_bios.bin",
+        "name": "gba_bios.bin",
+        "systems": [
+          "gba"
+        ]
+      },
+      {
+        "path": "C:\\Demo\\BIOS\\gb_bios.bin",
+        "name": "gb_bios.bin",
+        "systems": [
+          "gb"
+        ]
+      },
+      {
+        "path": "C:\\Demo\\BIOS\\bios_CD_U.bin",
+        "name": "bios_CD_U.bin",
+        "systems": [
+          "segacd"
+        ]
+      }
+    ]
   }
 }
