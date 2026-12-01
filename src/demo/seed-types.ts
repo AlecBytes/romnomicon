@@ -63,9 +63,39 @@ export interface SeedCard {
   /** Result of an explicit Scan Card, for cards without details. */
   firmware: FirmwareDetection | null;
   files: SeedFile[];
+  /** BIOS files already on the card, relative to its root (e.g. `BIOS/gba_bios.bin`). */
+  bios?: string[];
 }
 
 export interface SeedDirectory { path: string; files: SeedFile[]; }
+
+/** A file in a virtual Setup import source. */
+export interface SeedImportFile {
+  /** Path below the source root, e.g. `gb\Tetris.gb`. */
+  source: string;
+  /** Folder that decides the system: a system ID, or a name that needs a mapping. */
+  folder: string;
+  /** Library filename after import (the verified name for identified files). */
+  name: string;
+  bytes: number;
+  status: 'identified' | 'unidentified';
+  detected: string;
+  boxArt: string | null;
+}
+
+export interface SeedImportSource { root: string; files: SeedImportFile[]; }
+
+export interface SeedArtwork {
+  /** Systems or `system/path` entries whose box art is not in the library yet (scraping reveals it). */
+  missing: string[];
+  /** Entries without stored art that have importable images in the library folders. */
+  localImages: { path: string; images: string[] }[];
+}
+
+export interface SeedBios {
+  /** Files in the local BIOS folder: on-disk path, reference filename and systems. Names only, no data. */
+  files: { path: string; name: string; systems: string[] }[];
+}
 
 export interface SeedList { id: string; name: string; artworkType: ListArt; items: string[]; }
 
@@ -81,6 +111,9 @@ export interface ScenarioSeed {
   lists: SeedList[];
   cards: SeedCard[];
   directories: SeedDirectory[];
+  importSources: SeedImportSource[];
+  artwork: SeedArtwork;
+  bios: SeedBios;
   /** Folder picker title → fictional answer. Card ROM folder pickers answer `<defaultPath>Roms`. */
   pickers: Record<string, string | string[]>;
   referenceStatus: ReferenceStatus;

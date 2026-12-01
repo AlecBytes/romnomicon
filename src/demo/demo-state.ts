@@ -4,7 +4,7 @@ import scenarioSeedJson from './seed/scenario.json';
 import type { CardRecord, DeviceProfile, FirmwareDetection } from '../cards-shared';
 import type { Profile, ReferenceStatus, Settings } from '../backend/contracts';
 import { assertValidSeed } from './seed-validate';
-import type { LibrarySeed, LibrarySeedEntry, ScenarioSeed, SeedFile, SeedVolume } from './seed-types';
+import type { LibrarySeed, LibrarySeedEntry, ScenarioSeed, SeedBios, SeedFile, SeedImportSource, SeedVolume } from './seed-types';
 
 export interface SystemDefinition {
   id: string; label: string; preferredFolder: string; aliases: string[]; tags?: string[]; extensions?: string[];
@@ -20,6 +20,10 @@ export interface DemoEntry extends LibrarySeedEntry {
   item: string;
   /** Total bytes of the entry's files. */
   bytes: number;
+  /** Box art is stored in the library (shown in Library, Lists and Art; uploadable to cards). */
+  artStored: boolean;
+  /** Loose images in the library folders that Art can import for this entry. */
+  localImages: string[];
 }
 
 /** A ROM on a virtual card or directory. */
@@ -41,9 +45,12 @@ export interface DemoCard {
   registeredAt: string | null;
   lastSeenAt: string | null;
   lastAvailable: number | null;
-  defaultList: string | null;
+  /** Library ID → default ROM list ID, like the desktop registry. */
+  defaultLists: Record<string, string>;
   firmware: FirmwareDetection | null;
   files: DemoFile[];
+  /** BIOS files on the card, relative to its root. */
+  bios: string[];
 }
 
 export interface DemoDirectory { path: string; folders: Record<string, string>; files: DemoFile[]; }
@@ -86,6 +93,12 @@ export class DemoState {
   pickers: Record<string, string | string[]> = {};
   referenceStatus!: ReferenceStatus;
   lastSystems = new Map<string, string>();
+  /** Libraries that are not active, by lower-case root; reopening one restores it. */
+  shelf = new Map<string, { library: { id: string; root: string; scannedAt: number }; entries: DemoEntry[]; lists: Profile[] }>();
+  /** Owner folder mappings: folder name (lower case) → system ID, or null to ignore. */
+  mappings = new Map<string, string | null>();
+  importSources: SeedImportSource[] = [];
+  bios!: SeedBios;
   private revisionCounter = 0;
 
   constructor(private readonly seed: DemoSeed = defaultSeed) {
@@ -96,13 +109,21 @@ export class DemoState {
   /** Restores the seed. Callers cancel running jobs first. */
   reset() {
     const { library, scenario } = structuredClone(this.seed);
-    this.entries = library.entries.map(entry => {
+    const missing = new Set(scenario.artwork.missing.map(item => item.toLowerCase()));
+    const localImages = new Map(scenario.artwork.localImages.map(local => [local.path.toLowerCase(), local.images]));
+    this.setEntries(library.entries.map(entry => {
       const { system, item } = splitPath(entry.path);
-      return { ...entry, system, item, bytes: entry.files.reduce((sum, file) => sum + file.hashes.size, 0) };
-    });
-    this.entriesById = new Map(this.entries.map(entry => [entry.id, entry]));
-    this.entriesByPath = new Map(this.entries.map(entry => [entry.path.toLowerCase(), entry]));
+      const images = localImages.get(entry.path.toLowerCase()) ?? [];
+      const artStored = !!entry.boxArt && !images.length && !missing.has(system) && !missing.has(entry.path.toLowerCase());
+      return {
+        ...entry, system, item, bytes: entry.files.reduce((sum, file) => sum + file.hashes.size, 0), artStored, localImages: images,
+      };
+    }));
     this.library = scenario.library;
+    this.shelf.clear();
+    this.mappings.clear();
+    this.importSources = scenario.importSources;
+    this.bios = scenario.bios;
     this.settings = { ...scenario.settings, bios_folder: null, bios_scan: null };
     this.devices = scenario.devices;
     this.lists = scenario.lists.map(list => ({
@@ -116,13 +137,33 @@ export class DemoState {
       key: card.key, volume: card.volume, mounted: !!card.volume, capacity: card.capacity, reservedBytes: card.reservedBytes,
       folders: { ...card.folders }, record: card.record, revision: card.record ? this.nextRevision() : null,
       registered: card.registered, registeredAt: card.registeredAt, lastSeenAt: card.lastSeenAt, lastAvailable: null,
-      defaultList: card.defaultList, firmware: card.firmware, files: card.files.map(file => this.file(file)),
+      defaultLists: card.defaultList ? { [scenario.library.id]: card.defaultList } : {}, firmware: card.firmware,
+      files: card.files.map(file => this.file(file)), bios: [...(card.bios ?? [])],
     }));
     for (const card of this.cards) card.lastAvailable = this.available(card);
     this.directories = scenario.directories.map(directory => this.directory(directory.path, directory.files));
     this.pickers = scenario.pickers;
     this.referenceStatus = scenario.referenceStatus;
     this.lastSystems.clear();
+  }
+
+  /** Replaces the active library's entries and their indexes. */
+  setEntries(entries: DemoEntry[]) {
+    this.entries = entries;
+    this.entriesById = new Map(entries.map(entry => [entry.id, entry]));
+    this.entriesByPath = new Map(entries.map(entry => [entry.path.toLowerCase(), entry]));
+    for (const holder of [...this.cards, ...this.directories]) {
+      for (const file of holder.files) file.entry = this.entriesByPath.get(`${file.system}/${file.item}`.toLowerCase()) ?? null;
+    }
+  }
+
+  /** Puts the active library aside so it can be reopened later. */
+  shelveLibrary() {
+    if (!this.library) return;
+    this.shelf.set(this.library.root.toLowerCase(), { library: this.library, entries: this.entries, lists: this.lists });
+    this.library = null;
+    this.lists = [];
+    this.setEntries([]);
   }
 
   nextRevision() {

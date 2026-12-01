@@ -46,7 +46,7 @@ export interface BackendCommands {
   library_maintenance: Command<{ action: MaintenanceAction; progress: ProgressSink<string | Progress> }, string[]>;
   reference_status: Command<void, ReferenceStatus>;
   library_delete_preview: Command<void, DeletePreview>;
-  delete_library: Command<{ token: string }, void>;
+  delete_library: Command<{ token: string }, DeletePreview>;
   cancel_library_job: Command<void, void>;
   save_folder_mapping: Command<{ folder: string; system: string | null }, void>;
 

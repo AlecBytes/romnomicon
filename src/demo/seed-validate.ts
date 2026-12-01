@@ -83,6 +83,30 @@ export function seedProblems(library: LibrarySeed, scenario: ScenarioSeed, syste
     if (!scenario.devices[device.id]) problem(`Card device ${device.id} is not in "devices".`);
   }
   for (const directory of scenario.directories) checkFiles(`Directory "${directory.path}"`, directory.files);
+
+  for (const source of scenario.importSources) {
+    const sources = new Set<string>();
+    for (const file of source.files) {
+      const owner = `Import source "${source.root}" file ${file.source}`;
+      if (sources.has(file.source.toLowerCase())) problem(`${owner} is listed twice.`);
+      sources.add(file.source.toLowerCase());
+      if (!(file.bytes > 0)) problem(`${owner} needs a positive "bytes" size.`);
+      if (!/^[^\\/]+\.[^\\/.]+$/.test(file.name)) problem(`${owner} needs a plain library filename.`);
+      if (file.boxArt !== null && !file.boxArt.startsWith(ART_PREFIX)) problem(`${owner} box art must come from ${ART_PREFIX}.`);
+    }
+  }
+  for (const missing of scenario.artwork.missing) {
+    if (!(missing.includes('/') ? paths.has(missing.toLowerCase()) : systems.has(missing))) {
+      problem(`artwork.missing refers to ${missing}, which is neither a library entry nor a system.`);
+    }
+  }
+  for (const local of scenario.artwork.localImages) {
+    if (!paths.has(local.path.toLowerCase())) problem(`artwork.localImages refers to ${local.path}, which is not in the library.`);
+    if (!local.images.length) problem(`artwork.localImages entry ${local.path} needs at least one image path.`);
+  }
+  for (const file of scenario.bios.files) {
+    for (const system of file.systems) if (!systems.has(system)) problem(`BIOS file ${file.name} uses unknown system "${system}".`);
+  }
   return problems;
 }
 

@@ -1,12 +1,13 @@
 # Web demo data
 
-The browser demo (epic #9) runs the shared Angular UI against `DemoBackend` in `src/demo/`, an in-memory implementation of the [frontend backend boundary](ARCHITECTURE.md#frontend-backend-boundary). This page covers its seed data and simulation rules. Status: the backend and seed are implemented (issue #11, part 1); the demo build, banner and reset control arrive with issue #12.
+The browser demo (epic #9) runs the shared Angular UI against `DemoBackend` in `src/demo/`, an in-memory implementation of the [frontend backend boundary](ARCHITECTURE.md#frontend-backend-boundary). This page covers its seed data and simulation rules. Status: the backend and seed are implemented (issue #11); the demo build, banner and reset control arrive with issue #12.
 
 ## Rules
 
 - Nothing is persisted. `DemoState` clones the seed on construction and on `DemoBackend.reset()`, so every page load, reset and browser tab starts from the same data. No `localStorage`, `sessionStorage`, IndexedDB, cookies, accounts or server writes.
 - The only network access is box art from the public [libretro-thumbnails](https://github.com/libretro-thumbnails) repositories on `raw.githubusercontent.com`. `fetchArt` refuses any other URL. No images are stored in this repository.
-- A command without a simulation rejects with `"<command> is not available in the ROMnomicon demo."`; it never reports false success. Native-only actions such as File Explorer reject with an explanation.
+- `DemoBackend`'s handler table is typed to require every command in `src/backend/commands.ts`, so a new command without a simulation fails to compile. An unknown command name rejects with `"<command> is not available in the ROMnomicon demo."`.
+- Actions the browser cannot honestly perform reject with an explanation instead of reporting false success. These are File Explorer, opening websites, ScreenScraper sign-in, and choosing a scrape match by hand.
 - Rejections are plain strings, the same as Tauri commands, so the UI's messages read the same.
 - Adding or changing a Tauri command means updating `src/backend/commands.ts`, the Tauri adapter if needed, and `DemoBackend` with its tests in the same change.
 
@@ -43,7 +44,18 @@ Files on cards and directories use the library's `system/path` form. A file that
   - `firmware`: the result returned by Scan Card.
   - `files`.
 - **Directories** (`directories[]`): virtual folders for the Compare "Custom directory" endpoint. Their folders are named by system ID.
-- **Pickers** (`pickers`): picker title → fictional folder (or folders). Card ROM folder pickers answer `<card root>Roms`. Unknown titles act as a cancelled picker.
+- **Pickers** (`pickers`): picker title → fictional folder (or folders). Card ROM folder pickers answer `<card root>Roms`, and the generic-firmware SD BIOS picker answers `<card root>BIOS`. Unknown titles act as a cancelled picker.
+- **Import sources** (`importSources[]`): virtual Setup source folders. Each file has:
+  - its source path;
+  - the `folder` that decides its system: a system ID, or a name such as `Pocket Misc` that Setup asks the owner to map;
+  - the library filename, size and identification status;
+  - its libretro box art.
+
+  Files whose library path already exists import as duplicates. The seeded `C:\Demo\New Finds` has three new titles, one unidentified file, one file in an unmapped folder and three duplicates.
+- **Artwork** (`artwork`):
+  - `missing` lists systems or entries whose box art is not stored yet. The seed leaves all Nintendo 64 art for Art scraping to reveal.
+  - `localImages` lists entries with loose images that Art can import; one has two candidates.
+- **BIOS** (`bios.files`): the local BIOS folder's files, by reference name and systems. No BIOS data exists anywhere in the demo. Each card lists the BIOS files already on it in `bios`.
 
 The seeded scenario has four cards:
 
@@ -52,7 +64,7 @@ The seeded scenario has four cards:
 - **Unregistered Allium card**: Scan Card detects Allium on it.
 - **Retroid Pocket**: disconnected, showing last-known storage.
 
-## Simulated behavior (part 1)
+## Simulated behavior
 
 - **Compare** follows [card operations](ARCHITECTURE.md#card-operations).
   - Matching uses exact filenames per canonical system, regardless of subfolder.
@@ -67,7 +79,26 @@ The seeded scenario has four cards:
 - **Removal** removes exactly the reviewed unlisted files, and refuses a preview that no longer matches.
 - **Cards**: registration, edits with revision checks, new device profiles, firmware scan with cancel, default lists, forget and eject all update the same state that SD Cards and Compare read.
 - **Settings**: appearance, window size, sidebar width and Library display.
-- **Not simulated yet** (part 2): Setup library creation, import, maintenance and deletion; Art catalogue, import and scraping; ScreenScraper account actions; BIOS scan and preview. These commands currently reject explicitly.
+- **Setup**:
+  - Creating a library makes a new, empty library with no lists. The sample library is put aside, and **Open existing library** restores it.
+  - Import scans the virtual sources with discover and fingerprint progress, and asks for mappings for unknown folders. It then imports the reviewed selection with copy progress.
+  - Duplicates are counted, and cancellation keeps completed files.
+  - Imported entries get simulated hashes, flagged as `"simulated": true` in their evidence.
+  - Maintenance shows progress. A rebuild clears lists and artwork associations, as on the desktop.
+  - Deletion needs the token from its preview.
+- **Art**:
+  - Only stored box art is shown.
+  - Scraping simulates the Libretro provider for 2D box art. It contacts no server or account.
+    - It reveals the hotlinked image for each title.
+    - It skips art that is already stored, unless **Replace** is on.
+    - Titles without a libretro image are reported as unmatched, and so are other media types.
+    - The ScreenScraper provider reports that its setup is missing.
+  - Image import marks the reviewed local images as stored.
+- **BIOS**:
+  - Scanning `C:\Demo\BIOS` records the inventory in settings.
+  - Placement follows the firmware rules in `core/src/bios.rs`: the folder per firmware, MinUI's per-system subfolders, and the accepted filenames.
+  - Each system on the card or in the selection gets a row: `present`, `ready`, `missing` or `no-mapping`.
+  - Copy uploads only the rows of the reviewed plan, and each plan can be used once.
 
 ## Tests
 
@@ -83,6 +114,13 @@ The seeded scenario has four cards:
 - folder review for a directory;
 - the read-only library;
 - artwork packets;
-- pickers, providers, reset, and independent instances.
+- pickers, providers, reset, and independent instances;
+- Setup import, with folder mapping, overlap refusal and cancellation;
+- creating, reopening and deleting a library;
+- maintenance;
+- scraping, scrape cancellation and media limits;
+- refusal of ScreenScraper account actions;
+- local art import;
+- BIOS scan, preview and upload.
 
 Browser tests and deployment checks are issue #13.

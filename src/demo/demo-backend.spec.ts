@@ -65,7 +65,8 @@ describe('demo seed', () => {
 
 describe('DemoBackend', () => {
   it('rejects commands it does not simulate instead of pretending to succeed', async () => {
-    await expect(backend().call('scan_bios', { folder: null })).rejects.toBe('scan_bios is not available in the ROMnomicon demo.');
+    const call = backend().call as (command: string, args?: unknown) => Promise<unknown>;
+    await expect(call.call(backend(), 'format_drive', {})).rejects.toBe('format_drive is not available in the ROMnomicon demo.');
   });
 
   it('starts with the sample library, lists and settings', async () => {
