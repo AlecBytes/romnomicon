@@ -574,6 +574,66 @@ pub fn is_link(meta: &std::fs::Metadata) -> bool {
     meta.file_type().is_symlink()
 }
 
+/// What a read-only probe found at a path below a root.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Entry {
+    File(u64),
+    Dir,
+    /// Something else, such as a device or socket.
+    Other,
+}
+
+/// The entry at `relative` (`/`-separated) below `root`, or `None` when absent.
+/// Refuses unsafe paths and links or reparse points in every component, so a
+/// probe never leaves `root`. Read-only.
+pub(crate) fn entry_under(root: &Path, relative: &str) -> Outcome<Option<Entry>> {
+    crate::relative(relative)?;
+    let mut path = root.to_path_buf();
+    let mut meta = None;
+    for part in relative.split('/') {
+        path.push(part);
+        let found = match std::fs::symlink_metadata(&path) {
+            Ok(found) => found,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(format!("{relative}: {}", describe(error))),
+        };
+        if is_link(&found) {
+            return Err(format!("{relative}: a link or reparse point was skipped."));
+        }
+        meta = Some(found);
+    }
+    Ok(meta.map(|meta| {
+        if meta.is_file() {
+            Entry::File(meta.len())
+        } else if meta.is_dir() {
+            Entry::Dir
+        } else {
+            Entry::Other
+        }
+    }))
+}
+
+/// The contents of a regular file below `root`, at most `limit` bytes, or `None`
+/// when it is absent. Larger files, folders and links are errors.
+pub(crate) fn read_under(root: &Path, relative: &str, limit: u64) -> Outcome<Option<Vec<u8>>> {
+    use std::io::Read;
+    match entry_under(root, relative)? {
+        None => Ok(None),
+        Some(Entry::File(size)) if size <= limit => {
+            let mut bytes = Vec::new();
+            File::open(root.join(relative))
+                .and_then(|file| file.take(limit + 1).read_to_end(&mut bytes))
+                .map_err(|error| format!("{relative}: {}", describe(error)))?;
+            if bytes.len() as u64 > limit {
+                return Err(format!("{relative}: the file is larger than expected."));
+            }
+            Ok(Some(bytes))
+        }
+        Some(Entry::File(_)) => Err(format!("{relative}: the file is larger than expected.")),
+        Some(_) => Err(format!("{relative}: expected a file.")),
+    }
+}
+
 #[cfg(windows)]
 pub fn lock_dir(path: &Path) -> Outcome<File> {
     // Keep the directory open without delete sharing and inspect links themselves.

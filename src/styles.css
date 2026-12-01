@@ -1356,6 +1356,18 @@ dialog .actions {
 .card-notes { grid-column: 1 / -1; }
 @media (max-width: 700px) { .card-details-grid { grid-template-columns: 1fr; } .card-notes, .card-rom-root { grid-column: auto; } }
 .card-rom-root { grid-column: 1 / -1; display: grid; gap: 6px; }
+.registration-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 16px 0; }
+.registration-option { display: grid; gap: 8px; align-content: start; justify-items: start; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--subtle); }
+.registration-option h3 { margin: 0; font-size: 1rem; }
+.registration-option p { margin: 0; }
+.scan-progress { display: grid; gap: 10px; justify-items: start; margin: 16px 0; }
+.scan-progress progress { width: 100%; }
+.scan-result { display: grid; gap: 6px; margin: 16px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--subtle); }
+.scan-result h3 { margin: 0; font-size: 1rem; }
+.scan-result p { margin: 0; }
+.scan-candidate { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding-top: 6px; border-top: 1px solid var(--line); }
+.scan-candidate small { flex-basis: 100%; overflow-wrap: anywhere; }
+.scan-candidate code { margin-right: 6px; }
 .card-rom-root label { display: grid; gap: 6px; }
 .cards-panel { display: grid; gap: 14px; padding: 18px 20px; }
 .cards-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }

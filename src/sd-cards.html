@@ -156,11 +156,63 @@
   </form>
 </dialog>
 
-<dialog #detailsDialog class="card-details-dialog" aria-labelledby="card-details-title">
+<dialog #detailsDialog class="card-details-dialog" aria-labelledby="card-details-title" (close)="onDetailsClose()">
   <form method="dialog">
-    <h2 id="card-details-title">{{cardRevision ? 'Edit card details' : 'Register this card'}}</h2>
+    <h2 id="card-details-title">{{registering ? 'Register this card' : 'Edit card details'}}</h2>
     <p>These details are saved as <code>.romnomicon/card.json</code> on the mounted volume. They do not change its Windows volume label.</p>
-    @if (cardDraft; as card) {
+    @if (cardDraft && registrationStep === 'choose') {
+      <div class="registration-choice">
+        <div class="registration-option">
+          <h3>Scan Card</h3>
+          <p class="muted">Look for known firmware files on this card to prefill the form. The scan only reads the card; you review everything before registering.</p>
+          <button type="button" class="primary" (click)="scanCard()" [disabled]="!!busy">Scan Card</button>
+        </div>
+        <div class="registration-option">
+          <h3>Manual Registration</h3>
+          <p class="muted">{{original ? 'Review the details already saved on this card without scanning.' : 'Enter the details yourself without scanning.'}}</p>
+          <button type="button" (click)="manualRegistration()" [disabled]="!!busy">Manual Registration</button>
+        </div>
+      </div>
+    } @else if (registrationStep === 'scanning') {
+      <div class="scan-progress" role="status">
+        <span>{{scanCancelPending ? 'Cancelling the scan…' : 'Scanning the card for firmware files…'}}</span>
+        <progress aria-label="Card scan"></progress>
+        <button type="button" (click)="cancelScan()" [disabled]="scanCancelPending">Cancel scan</button>
+      </div>
+    } @else if (cardDraft; as card) {
+      @if (scanError) {
+        <p class="message error" role="alert">The scan did not finish: {{scanError}} Continue with manual registration.</p>
+      }
+      @if (scanResult; as result) {
+        <section class="scan-result" aria-labelledby="scan-result-title">
+          <h3 id="scan-result-title">Scan result</h3>
+          <p>{{scanHeadline(result)}}</p>
+          @if (result.status === 'match') {
+            <dl class="card-details-list scan-found" aria-label="Found on the card">
+              <div><dt>Firmware:</dt><dd>{{profileLabel(result.profile)}}</dd></div>
+              <div><dt>Version:</dt><dd>{{result.firmwareVersion ?? 'Not found'}}</dd></div>
+              <div><dt>ROM folder:</dt><dd>@if (result.romRoot) { <code>{{cardPath(result.romRoot)}}</code> } @else { Not found }</dd></div>
+            </dl>
+          }
+          @for (candidate of result.candidates; track candidate.id) {
+            <div class="scan-candidate">
+              <strong>{{candidate.label}}</strong>
+              <span class="badge" [class.match]="result.status === 'match'" [class.warn]="result.status !== 'match'">{{candidate.confidence === 'strong' ? 'Firmware marker' : 'Shared layout only'}}</span>
+              @if (candidate.version) { <span class="muted">Version {{candidate.version}}</span> }
+              @if (!candidate.profile) { <span class="muted">No ROMnomicon firmware profile</span> }
+              <small class="muted">Evidence: @for (path of candidate.evidence; track path) { <code>{{path}}</code> }</small>
+              @for (warning of candidate.warnings; track $index) { <small>{{warning}}</small> }
+            </div>
+          }
+          @for (note of result.notes; track $index) { <small class="muted">{{note}}</small> }
+          @if (result.issues.length) {
+            <details><summary>{{result.issues.length}} {{result.issues.length === 1 ? 'path' : 'paths'}} could not be read</summary>
+              <ul>@for (issue of result.issues; track $index) { <li>{{issue}}</li> }</ul>
+            </details>
+          }
+          <small class="muted">The handheld model is never detected; choose it below.</small>
+        </section>
+      }
       <div class="card-details-grid">
         <label>Card name <input type="text" maxlength="120" required [value]="card.name" (input)="card.name = $any($event.target).value" [disabled]="!!busy"></label>
         <label>Handheld <select [value]="cardDeviceChoice" (change)="chooseCardDevice($any($event.target).value)" [disabled]="!!busy">
@@ -180,16 +232,21 @@
         <label>Role <select [value]="card.role" (change)="card.role = $any($event.target).value" [disabled]="!!busy">
           @for (option of cardRoles; track option.id) { <option [value]="option.id" [selected]="option.id === card.role">{{option.label}}</option> }
         </select></label>
-        <label>Firmware <select [value]="card.firmware ?? ''" (change)="card.firmware = $any($event.target).value || null" [disabled]="!!busy">
+        <label>Firmware @if (detected.has('firmware')) { <span class="badge match">Detected</span> }
+          <select [value]="card.firmware ?? ''" (change)="card.firmware = $any($event.target).value || null; edited('firmware')" [disabled]="!!busy">
           <option value="">Not set</option>
           @for (option of firmwareOptions; track option.id) { <option [value]="option.id" [selected]="option.id === card.firmware">{{option.label}}</option> }
         </select></label>
+        <label>Firmware version @if (detected.has('firmwareVersion')) { <span class="badge match">Detected</span> }
+          <input type="text" maxlength="40" placeholder="Optional, for example v4.3.1" [value]="card.firmwareVersion ?? ''"
+            (input)="card.firmwareVersion = $any($event.target).value || null; edited('firmwareVersion')" [disabled]="!!busy"></label>
         <div class="card-rom-root">
-          <label>ROM folder <input type="text" maxlength="4096" placeholder="Leave empty for automatic detection or a system-only card" [value]="card.romRoot" (input)="card.romRoot = $any($event.target).value" [disabled]="!!busy"></label>
+          <label>ROM folder @if (detected.has('romRoot')) { <span class="badge match">Detected</span> }
+            <input type="text" maxlength="4096" placeholder="Leave empty for automatic detection or a system-only card" [value]="card.romRoot" (input)="card.romRoot = $any($event.target).value; edited('romRoot')" [disabled]="!!busy"></label>
           <div class="field-row">
             <button type="button" class="quiet" (click)="browseRomRoot()" [disabled]="!!busy">Browse…</button>
             @if (romRootSuggestion !== null && romRootSuggestion !== card.romRoot) {
-              <button type="button" class="quiet" (click)="card.romRoot = romRootSuggestion" [disabled]="!!busy">Use detected: {{romRootSuggestion || 'card root'}}</button>
+              <button type="button" class="quiet" (click)="card.romRoot = romRootSuggestion; edited('romRoot')" [disabled]="!!busy">Use detected: {{romRootSuggestion || 'card root'}}</button>
             }
           </div>
         </div>
@@ -203,8 +260,8 @@
     }
     @if (error && cardDraft) { <p class="message error" role="alert">{{error}}</p> }
     <div class="dialog-actions">
-      <button type="submit" value="cancel" [disabled]="!!busy">Cancel</button>
-      @if (cardDraft) { <button type="button" class="primary" (click)="saveDetails(detailsDialog)" [disabled]="!!busy || !cardDraft.name.trim() || (cardDeviceChoice === '__new__' && !cardDraft.device?.name?.trim())">{{cardRevision ? 'Save card details' : 'Register card'}}</button> }
+      <button type="submit" value="cancel" [disabled]="!!busy && registrationStep !== 'scanning'">Cancel</button>
+      @if (cardDraft && registrationStep === 'form') { <button type="button" class="primary" (click)="saveDetails(detailsDialog)" [disabled]="!!busy || !cardDraft.name.trim() || (cardDeviceChoice === '__new__' && !cardDraft.device?.name?.trim())">{{registering ? 'Register card' : 'Save card details'}}</button> }
     </div>
   </form>
 </dialog>

@@ -4,7 +4,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import {
   cardRoles, cardSlots, driveLetter, ejectCard, firmwareOptions, formatBytes, formatCardCapacity, formatCardTime,
   type CardFile, type CardRecord, type CardSaveResult, type CardsOverview, type CardStatus, type CardView,
-  type CompareHandoff, type DeviceProfile, type Drive,
+  type CompareHandoff, type DeviceProfile, type Drive, type FirmwareDetection,
 } from './cards-shared';
 
 interface ListOption { id: string; name: string; items?: { system: string }[]; }
@@ -63,6 +63,19 @@ export class SdCards implements OnInit, OnDestroy {
   cardRevision: string | null = null;
   cardDialogError = '';
   romRootSuggestion: string | null = null;
+  /** Registration of a card without details starts by choosing Scan Card or Manual Registration. */
+  registrationStep: 'choose' | 'scanning' | 'form' = 'form';
+  scanResult: FirmwareDetection | null = null;
+  scanError = '';
+  /** Form fields prefilled by the scan, marked until the owner changes them. */
+  detected = new Set<'firmware' | 'firmwareVersion' | 'romRoot'>();
+  /** True while registering a card that is not registered on this PC. */
+  registering = false;
+  /** The card's existing details, to tell an unchanged re-registration from an edit. */
+  original: string | null = null;
+  private scanJob: number | null = null;
+  private nextScanJob = 0;
+  scanCancelPending = false;
 
   get cards() { return this.overview?.cards ?? []; }
   get registeredCount() { return this.cards.filter(card => card.registered).length; }
@@ -126,7 +139,8 @@ export class SdCards implements OnInit, OnDestroy {
     return device ? `${device.name}${device.variant ? ` (${device.variant})` : ''}` : 'Not set';
   }
   firmware(card: CardView) {
-    return firmwareOptions.find(option => option.id === card.record?.firmware)?.label ?? 'Not set';
+    const label = firmwareOptions.find(option => option.id === card.record?.firmware)?.label ?? 'Not set';
+    return card.record?.firmwareVersion ? `${label} (${card.record.firmwareVersion})` : label;
   }
   slot(card: CardView) {
     return cardSlots.find(option => option.id === card.record?.slot)?.label ?? 'Unknown';
@@ -216,12 +230,21 @@ export class SdCards implements OnInit, OnDestroy {
       this.romRootSuggestion = this.relativeToCard(drive, suggested);
       this.cardRevision = file.revision;
       this.cardDialogError = file.error ?? '';
+      this.scanResult = null;
+      this.scanError = '';
+      this.detected.clear();
+      this.registering = file.status === 'missing' || (file.status === 'valid' && !card.registered);
+      this.registrationStep = this.registering ? 'choose' : 'form';
+      this.original = file.status === 'valid' ? JSON.stringify(file.record) : null;
       if (file.status === 'valid' && file.record) {
-        this.cardDraft = { ...file.record, device: file.record.device ? { ...file.record.device } : null };
+        this.cardDraft = {
+          ...file.record, firmwareVersion: file.record.firmwareVersion ?? null,
+          device: file.record.device ? { ...file.record.device } : null,
+        };
         this.cardDeviceChoice = file.record.device?.id ?? '';
       } else if (file.status === 'missing') {
         this.cardDraft = {
-          schemaVersion: 1, cardId: '', name: drive.name.trim(), device: null, firmware: null,
+          schemaVersion: 2, cardId: '', name: drive.name.trim(), device: null, firmware: null, firmwareVersion: null,
           slot: 'unknown', role: 'unknown', romRoot: this.romRootSuggestion ?? '', notes: '',
           createdAt: '', lastSyncedAt: null,
         };
@@ -234,6 +257,96 @@ export class SdCards implements OnInit, OnDestroy {
     });
   }
 
+  manualRegistration() {
+    this.registrationStep = 'form';
+  }
+
+  /** Read-only firmware scan, started only by the owner while registering. */
+  async scanCard() {
+    const drive = this.target?.drive;
+    const draft = this.cardDraft;
+    if (!drive || !draft || this.busy || this.registrationStep !== 'choose') return;
+    const job = ++this.nextScanJob;
+    this.scanJob = job;
+    this.registrationStep = 'scanning';
+    this.scanResult = null;
+    this.scanError = '';
+    this.busy = 'Scanning the card…';
+    this.activity.emit(this.busy);
+    this.cd.markForCheck();
+    try {
+      const result = await invoke<FirmwareDetection>('detect_card_firmware', { root: drive.root, identity: drive.identity, jobId: job });
+      if (this.scanJob !== job || this.cardDraft !== draft) return;
+      this.scanResult = result;
+      this.prefill(draft, result);
+    } catch (error) {
+      if (this.scanJob === job) this.scanError = String(error);
+    } finally {
+      if (this.scanJob === job) {
+        this.scanJob = null;
+        this.scanCancelPending = false;
+        this.registrationStep = 'form';
+        this.busy = '';
+        this.activity.emit('');
+      }
+      this.cd.markForCheck();
+    }
+  }
+
+  private prefill(draft: CardRecord, result: FirmwareDetection) {
+    this.detected.clear();
+    if (result.status !== 'match') return;
+    if (result.profile) {
+      draft.firmware = result.profile;
+      this.detected.add('firmware');
+    }
+    if (result.firmwareVersion) {
+      draft.firmwareVersion = result.firmwareVersion;
+      this.detected.add('firmwareVersion');
+    }
+    if (result.romRoot) {
+      draft.romRoot = result.romRoot;
+      this.detected.add('romRoot');
+    }
+  }
+
+  async cancelScan() {
+    const job = this.scanJob;
+    if (job === null || this.scanCancelPending) return;
+    this.scanCancelPending = true;
+    try {
+      await invoke<boolean>('cancel_firmware_scan', { jobId: job });
+    } catch (error) {
+      this.scanCancelPending = false;
+      this.scanError = `Could not cancel the scan. ${String(error)}`;
+    }
+    this.cd.markForCheck();
+  }
+
+  /** Closing the dialog during a scan cancels it; nothing is registered. */
+  onDetailsClose() {
+    if (this.scanJob !== null) void this.cancelScan();
+  }
+
+  edited(field: 'firmware' | 'firmwareVersion' | 'romRoot') {
+    this.detected.delete(field);
+  }
+
+  /** A card-relative folder as a Windows path from the card root, e.g. `\Roms`. */
+  cardPath(relative: string) {
+    return '\\' + relative.replace(/\//g, '\\');
+  }
+
+  profileLabel(profile: string | null) {
+    return firmwareOptions.find(option => option.id === profile)?.label ?? 'Not set';
+  }
+
+  scanHeadline(result: FirmwareDetection) {
+    if (result.status === 'match') return `Found ${result.candidates[0]?.label ?? 'a known firmware'}. Check the prefilled fields before registering.`;
+    if (result.status === 'ambiguous') return 'The scan found evidence that does not identify one supported firmware, so nothing was selected. Choose the details manually.';
+    return 'No known firmware was found. Enter the details manually.';
+  }
+
   browseRomRoot() {
     const drive = this.target?.drive;
     const card = this.cardDraft;
@@ -244,6 +357,7 @@ export class SdCards implements OnInit, OnDestroy {
       const relative = this.relativeToCard(drive, folder);
       if (relative === null) throw new Error(`Choose a folder on ${driveLetter(drive.root)}.`);
       card.romRoot = relative;
+      this.edited('romRoot');
     });
   }
 
@@ -251,8 +365,15 @@ export class SdCards implements OnInit, OnDestroy {
     const drive = this.target?.drive;
     const record = this.cardDraft;
     if (!drive || !record) return;
-    const registering = !this.cardRevision;
+    const registering = this.registering;
     return this.run('Saving card details…', async () => {
+      if (registering && this.original !== null && JSON.stringify(record) === this.original) {
+        // Re-registering unchanged details only links the card to this PC; nothing is written.
+        await invoke('accept_card_identity', { root: drive.root, identity: drive.identity });
+        dialog.close();
+        await this.finishWrite(null, 'Card registered on this PC.');
+        return;
+      }
       const result = await invoke<CardSaveResult>('save_card_metadata', {
         root: drive.root, identity: drive.identity, record, expectedRevision: this.cardRevision,
       });
@@ -274,8 +395,7 @@ export class SdCards implements OnInit, OnDestroy {
   register(card: CardView, detailsDialog: HTMLDialogElement) {
     const drive = card.drive;
     if (!drive) return;
-    if (drive.metadata.status === 'missing') return this.openDetails(card, detailsDialog);
-    return this.acceptIdentity(card, 'Card registered on this PC.');
+    return this.openDetails(card, detailsDialog);
   }
 
   acceptIdentity(card: CardView, success = 'This Windows volume identity is now associated with the card.') {

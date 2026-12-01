@@ -8,9 +8,19 @@ export interface DeviceProfile { name: string; variant: string; }
 export interface CardDevice { id: string; name: string; variant: string; }
 /** Mirrors `.romnomicon/card.json`; the Rust core validates every read and write. */
 export interface CardRecord {
-  schemaVersion: 1; cardId: string; name: string; device: CardDevice | null;
-  firmware: Firmware | null; slot: CardSlot; role: CardRole; romRoot: string; notes: string;
+  schemaVersion: 1 | 2; cardId: string; name: string; device: CardDevice | null;
+  firmware: Firmware | null; firmwareVersion: string | null; slot: CardSlot; role: CardRole; romRoot: string; notes: string;
   createdAt: string; lastSyncedAt: string | null;
+}
+/** One firmware signature found by an explicit card scan. */
+export interface FirmwareCandidate {
+  id: string; label: string; profile: Firmware | null; confidence: 'strong' | 'family';
+  version: string | null; evidence: string[]; warnings: string[];
+}
+/** Result of a read-only card scan. Only a `match` may prefill the firmware. */
+export interface FirmwareDetection {
+  status: 'match' | 'ambiguous' | 'unknown'; candidates: FirmwareCandidate[]; profile: Firmware | null;
+  firmwareVersion: string | null; romRoot: string | null; notes: string[]; issues: string[];
 }
 export interface CardFile { status: 'missing' | 'valid' | 'invalid' | 'unsupported'; record: CardRecord | null; revision: string | null; error: string | null; }
 export interface CardSaveResult { file: CardFile; warning: string | null; }

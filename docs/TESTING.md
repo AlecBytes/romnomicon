@@ -132,3 +132,12 @@ Interactive checklist: [compare-endpoints-manual-tests.html](../testing/UI/compa
 - After comparing, change the list, swap the destination drive, or remove a folder, and check that the transfer asks for a new comparison.
 - Check that artwork and BIOS actions appear only for a list or library source going to a card, and **Remove Unlisted ROMs** only for a saved list going to a card.
 - Cancel a long comparison and a transfer. Check that Import opens Setup with the correct source folder.
+
+## Firmware detection
+
+Interactive checklist: [firmware-detection-manual-tests.html](../testing/UI/firmware-detection-manual-tests.html). UI tests are manual by the owner's choice; there is no frontend test runner.
+
+- Run `cargo test --workspace --locked` for each signature with valid, malformed and missing versions; NextUI, MyMinUI and family-only layouts; conflicting markers; ROM-only cards; folders in place of files; oversized markers; junction links; cancellation; the bundled signature validation; scan refusal for cards registered on this PC; and `card.json` versions 1, 2 and 3.
+- Insert a card and open SD Cards: no scan starts. **Manage** on a registered card shows no scan option. **Forget…** a registered card, choose **Register**, and check **Scan Card** is offered with its saved details; registering it unchanged must not modify `card.json`.
+- Register a card with **Manual Registration** and check that no scan ran. Register another with **Scan Card**: OnionOS, MinUI and TortOS cards, if available, fill in the firmware, version and ROM folder, and a ROM-only card fills in nothing.
+- Edit a detected field before registering and check the saved `card.json` (schema version 2) holds your value. Cancel a scan and close the dialog and check no `.romnomicon` folder was created.

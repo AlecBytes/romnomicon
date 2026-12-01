@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented as `.romnomicon/card.json` (schema version 1), replacing the earlier root-level `roms-curator.txt` record. The owner decided on 2026-11-30 that legacy migration is out of scope: ROMnomicon ignores `roms-curator.txt` entirely (it is not read, migrated, or deleted), and the owner removes old files manually. A card that only has the legacy file appears unregistered until it is set up again, which assigns a new card ID.
+Implemented as `.romnomicon/card.json` (schema version 2; version 1 files are still read), replacing the earlier root-level `roms-curator.txt` record. The owner decided on 2026-11-30 that legacy migration is out of scope: ROMnomicon ignores `roms-curator.txt` entirely (it is not read, migrated, or deleted), and the owner removes old files manually. A card that only has the legacy file appears unregistered until it is set up again, which assigns a new card ID.
 
 ## Goal
 
@@ -28,13 +28,13 @@ The metadata supplements Windows volume identity. It does not replace the existi
 - Maximum size accepted or written: 64 KiB.
 - Both the directory and the file must be regular entries. Reject symlinks, junctions, reparse points, and a `.romnomicon` that is a file; such entries are reported and preserved.
 
-## Version 1 schema
+## Version 2 schema
 
 Example:
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "cardId": "cc321f17-b8d6-4815-abd6-6f767c35ec83",
   "name": "RG280V Silver INT",
   "device": {
@@ -43,6 +43,7 @@ Example:
     "variant": "Silver"
   },
   "firmware": "minui",
+  "firmwareVersion": "MinUI-20250126-0",
   "slot": "int",
   "role": "system-and-games",
   "romRoot": "ROMS",
@@ -52,15 +53,16 @@ Example:
 }
 ```
 
-Every property must be present. `device`, `firmware`, and `lastSyncedAt` may be JSON `null`; empty strings are valid for optional owner-entered text.
+Every property must be present. `device`, `firmware`, `firmwareVersion` and `lastSyncedAt` may be JSON `null`; empty strings are valid for optional owner-entered text.
 
 | Property | Rules | Meaning |
 | --- | --- | --- |
-| `schemaVersion` | Integer `1` | Selects the validation and migration rules. Any other or missing value is reported as unsupported and preserved. |
+| `schemaVersion` | Integer `2` (`1` is still read) | Selects the validation rules. Version 1 files have no `firmwareVersion` and are written as version 2 the next time they are saved. Any other or missing value is reported as unsupported and preserved. |
 | `cardId` | Canonical lowercase UUID | Stable, backend-generated identity for this card, created at registration. |
 | `name` | Required, 1-120 characters | Owner-facing card name shown in card selectors. |
 | `device` | `null` or `{ "id", "name", "variant" }` | Physical handheld association. `id` is a backend-generated UUID (legacy identifiers of letters, digits, `_`, and `-` up to 80 characters remain readable); `name` is 1-120 characters; `variant` is 0-80 characters. Owners select a named device rather than entering the ID. |
 | `firmware` | `null` or `onion`, `allium`, `minui`, `tortos`, `adam`, `generic` | Owner-selected firmware profile, matching the BIOS workflow profiles. It preselects the Compare BIOS firmware. |
+| `firmwareVersion` | `null` or 1-40 characters on one line, no surrounding spaces | Owner-confirmed firmware version, such as `v4.3.1`. A card scan may suggest it during registration. Version 2 only. |
 | `slot` | Enum listed below | Slot in which the owner intends to use the card. |
 | `role` | Enum listed below | Purpose assigned by the owner. |
 | `romRoot` | Optional safe relative path | ROM root relative to the mounted volume, such as `ROMS`, `Roms`, `Games`, or `Emus/roms`. |

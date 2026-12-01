@@ -38,9 +38,9 @@ The page fills in storage from Windows while the card is connected and shows **S
 Actions appear only when they apply:
 
 - **Register**:
-  - A mounted card with no `.romnomicon/card.json` (including a card with only the legacy `roms-curator.txt`) opens the details editor and creates a new card ID.
-  - A card with a valid record made elsewhere is registered on this PC without changing the card.
-- **Manage**: edits the name, handheld, slot, role, firmware, ROM folder and notes. **Browse…** picks the ROM folder on that card, and **Use detected** applies the folder ROMnomicon would use. Leave the ROM folder empty for automatic detection or a system-only card.
+  - A mounted card with no `.romnomicon/card.json` (including a card with only the legacy `roms-curator.txt`) offers **Scan Card** or **Manual Registration**, then opens the details editor and creates a new card ID. See [Scan a card during registration](#scan-a-card-during-registration).
+  - A card with a valid record that is not registered on this PC (made elsewhere, or after **Forget…**) offers the same choice with its saved details. Registering unchanged details only links the card to this PC without writing to it.
+- **Manage**: edits the name, handheld, slot, role, firmware, firmware version, ROM folder and notes. **Browse…** picks the ROM folder on that card, and **Use detected** applies the folder ROMnomicon would use. Leave the ROM folder empty for automatic detection or a system-only card.
 - **Compare**: opens Compare with the card selected, its saved ROM folder and firmware applied, and its default list chosen if that list is still valid; otherwise no list is selected. It works without a library, where you choose another card or a directory as the source. Nothing is compared or copied automatically.
 - **Open in Explorer**: revalidates the volume first, then opens it in File Explorer.
 - **Import from SD**: opens Setup with the card as an import source.
@@ -50,6 +50,23 @@ Actions appear only when they apply:
 The default ROM list belongs to the active library. It can be changed or cleared while the card is disconnected. If the list is deleted or missing, the card shows a warning, and ROMnomicon never substitutes another list.
 
 Registered cards are remembered in local app data. That record holds the accepted Windows volume identity, the last-known details, drive letter and storage, and the default list for each library. Refreshing updates these local observations only; it never writes to the card or changes its last synchronization time.
+
+### Scan a card during registration
+
+**Scan Card** is optional and only runs when you choose it while registering a card. It is also offered when registering a card whose details exist but which is not registered on this PC. ROMnomicon never scans on insertion, and registered cards have no rescan action; to scan one again, use **Forget…** and register it again. The scan prefills over the saved details, and the card keeps its ID.
+
+The scan reads a few known firmware files below the card root, refuses links and reparse points, and never writes, creates or runs anything. It recognizes:
+
+| Firmware | Evidence | Fills in |
+| --- | --- | --- |
+| OnionOS | `.tmp_update/onionVersion/version.txt` | OnionOS profile, version, `Roms` folder |
+| MinUI | `.system/version.txt` starting with `MinUI-` | MinUI profile, release name as version, `Roms` folder |
+| TortOS | `TortOS/` with `tortos.elf` or `systems.cfg` | TortOS profile, `TortOS/VERSION` when present, `Roms` folder |
+| Allium | `.allium/` | Allium profile, `Roms` folder |
+
+The ROM folder is filled in only when it exists. A version file in an unexpected format is ignored. RedOnion and other Onion-based forks use the same version file as OnionOS, so they are reported as OnionOS with a note; a volume label such as `RedOnion-v4.5.0` is shown only as a hint. NextUI and MyMinUI are named but have no ROMnomicon profile. MinUI-style folders without a recognized version file, or markers of several firmwares on one card, are shown without selecting anything. The handheld model is never detected.
+
+For a match, the scan result lists what it found: the firmware, its version and the ROM folder as a path from the card root (such as `\Roms`), each shown as **Not found** when absent. Every filled-in field is marked **Detected** and stays editable. Cancelling the scan, closing the dialog, or a failed scan registers nothing; choose **Manual Registration** or continue in the form. Only the details you confirm with **Register card** are saved, and scan results are not kept.
 
 ## Compare and copy
 
