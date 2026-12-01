@@ -6,6 +6,7 @@ use core::{
     RemovalPreview, RemovalReport,
 };
 mod artwork;
+mod cards;
 mod library_display;
 mod managed;
 #[cfg(windows)]
@@ -118,12 +119,30 @@ struct Settings {
     scraper: scrape::Preferences,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+/// Local registry record for a card, keyed by its portable `cardId`. It holds the
+/// accepted Windows volume identity plus last-known observations and
+/// library-scoped preferences that never belong in the portable marker.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 struct CardBinding {
     volume_identity: String,
     last_root: PathBuf,
     last_label: String,
+    /// Last verified portable details, shown while the card is disconnected.
+    #[serde(default, deserialize_with = "cards::lenient_snapshot", skip_serializing_if = "Option::is_none")]
+    snapshot: Option<core::CardRecord>,
+    /// When this PC first registered the card (local only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    registered_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_seen_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_capacity: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_available: Option<u64>,
+    /// Default ROM list per managed library: library ID to list ID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    default_lists: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -705,14 +724,14 @@ impl State {
                     },
                 );
             }
-            settings.cards.insert(
-                record.card_id.clone(),
-                CardBinding {
-                    volume_identity: drive.identity.clone(),
-                    last_root: drive.root.clone(),
-                    last_label: drive.label.clone(),
-                },
-            );
+            let now = core::cards::now_utc();
+            let binding = settings.cards.entry(record.card_id.clone()).or_default();
+            binding.volume_identity.clone_from(&drive.identity);
+            binding.last_root.clone_from(&drive.root);
+            binding.last_label.clone_from(&drive.label);
+            binding.snapshot = Some(record.clone());
+            binding.registered_at.get_or_insert_with(|| now.clone());
+            binding.last_seen_at = Some(now);
             Ok(())
         })
     }
@@ -829,6 +848,10 @@ async fn save_card_metadata(
 async fn accept_card_identity(app: AppHandle, root: PathBuf, identity: String) -> Outcome<()> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
+        let _write = state
+            .card_write
+            .try_lock()
+            .map_err(|_| "Another card operation is active.")?;
         let _access = state.card_access()?;
         check_card(&root, &identity)?;
         let file = core::cards::inspect(&root);
@@ -2018,6 +2041,10 @@ fn main() {
             assign_new_card_id,
             eject_sd_card,
             resolve_sd_folder,
+            cards::list_cards,
+            cards::open_card_in_explorer,
+            cards::set_card_default_list,
+            cards::forget_card,
             scan_folder_layout,
             save_folder_mapping,
             save_profile,

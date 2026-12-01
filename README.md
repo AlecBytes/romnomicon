@@ -12,7 +12,7 @@ ROMnomicon is a local Windows desktop app for organizing ROM lists and maintaini
 - **System folder recognition:** Match firmware folder aliases and remember your choices for unfamiliar folders.
 - **Artwork:** Scrape with Libretro or ScreenScraper, import existing images, and upload stored artwork offline, including MinUI layouts.
 - **BIOS management:** Identify local BIOS files by content hash and review additions for supported firmware layouts.
-- **Card identification:** Save friendly card names, device associations, firmware details, and notes that follow the card across drive letters.
+- **SD Cards:** Register cards with friendly names, device associations, firmware details, and notes that follow the card across drive letters. See connected and disconnected cards, storage, and default ROM lists in one place, then open a card in Explorer, eject it, or send it to Compare.
 - **Card maintenance:** Preview and confirm removal of unlisted ROMs, then safely eject the card or reader.
 - **Appearance:** Choose five pixel-styled themes, top or side navigation, and remembered window dimensions.
 
@@ -24,7 +24,7 @@ Use the Windows x64 `ROMnomicon.exe` produced by the [developer guide](docs/DEVE
 
 1. In **Setup**, create a collection in an empty folder or open an existing managed library. Add source folders, choose whether to include artwork, then scan, review, and approve the copies. You can also begin with an empty collection. Browse the result on **Library**.
 2. In **ROM Lists**, create a list and select managed games by system.
-3. In **Compare**, select the list and SD card. Use **Refresh** after inserting a card and resolve any unfamiliar system folders.
+3. In **SD Cards**, register the card and optionally pick its default list, then choose **Compare**, or select the list and SD card directly in **Compare**. Use **Refresh** after inserting a card and resolve any unfamiliar system folders.
 4. Select **Compare**, inspect the results, and use **Upload ROMs** to add missing games to the card. Review destination choices when prompted.
 5. When card activity finishes, choose **Eject SD card** and wait for confirmation before removing it.
 

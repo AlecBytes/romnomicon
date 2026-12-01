@@ -7,6 +7,11 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { copySelections, summarize, visibleRows, type CopyMode, type ResultFilter, type Row } from './comparison';
 import { systemArtwork } from './system-artwork';
 import { ManagedLibrary } from './library';
+import { SdCards } from './sd-cards';
+import {
+  driveLetter, ejectCard, firmwareOptions, formatCardCapacity,
+  type CompareHandoff, type DeviceProfile, type Drive, type Firmware,
+} from './cards-shared';
 import { RomThumbnail } from './rom-thumbnail';
 import { LibraryBrowser } from './library-browser';
 import { libraryDisplayDefaults, type LibraryDisplaySettings } from './library-display';
@@ -34,7 +39,6 @@ interface TransferOptions {
 interface Profile { artworkType?: ListArt; id: string; name: string; entries?: string[]; items?: ListItem[]; }
 type MenuPosition = 'top' | 'left' | 'right';
 type Theme = 'retro-vibes' | 'retro-emo' | 'dark-mode' | 'nintendo-purple' | 'matrix';
-interface DeviceProfile { name: string; variant: string; }
 interface Settings { left: string | null; menu_position: MenuPosition; theme: Theme; systems_sidebar_width: number; window_width: number; window_height: number; bios_folder: string | null; bios_scan: BiosScan | null; profiles: Profile[]; devices: Record<string, DeviceProfile>; scraper?: ScraperPreferences; library_display: LibraryDisplaySettings; }
 type LibraryDisplayControl = {
   [K in keyof LibraryDisplaySettings]: {
@@ -46,39 +50,6 @@ type LibraryDisplayControl = {
 const noArtwork = { value: 'none', label: 'None' } as const;
 const libraryRomArtOptions = [noArtwork, ...mediaOptions.map(({ id, label }) => ({ value: id, label }))];
 const onOffOptions = [{ value: true, label: 'On' }, { value: false, label: 'Off' }] as const;
-type CardSlot = 'int' | 'ext' | 'sd1' | 'sd2' | 'single' | 'unknown';
-type CardRole = 'system' | 'games' | 'system-and-games' | 'saves' | 'backup' | 'test' | 'unknown';
-/**
- * Card capacity as printed on the card. Usable space is slightly below the
- * nominal decimal size, so a volume within 10% under a standard size (…, 16GB,
- * 32GB, 64GB, …) shows that size; anything else, such as a partition, shows its
- * actual size.
- */
-function formatCardCapacity(bytes: number): string {
-  for (let megabytes = 64; megabytes <= 4 * 1024 * 1024; megabytes *= 2) {
-    const nominal = megabytes * 1e6;
-    if (bytes <= nominal && bytes >= nominal * 0.9) {
-      return megabytes >= 1024 * 1024 ? `${megabytes / (1024 * 1024)}TB`
-        : megabytes >= 1024 ? `${megabytes / 1024}GB` : `${megabytes}MB`;
-    }
-  }
-  const gigabytes = bytes / 1e9;
-  if (gigabytes >= 1000) return `${Number((gigabytes / 1000).toFixed(1))}TB`;
-  if (gigabytes >= 10) return `${Math.round(gigabytes)}GB`;
-  if (gigabytes >= 1) return `${Number(gigabytes.toFixed(1))}GB`;
-  return `${Math.max(1, Math.round(bytes / 1e6))}MB`;
-}
-
-interface CardDevice { id: string; name: string; variant: string; }
-/** Mirrors `.romnomicon/card.json`; the Rust core validates every read and write. */
-interface CardRecord {
-  schemaVersion: 1; cardId: string; name: string; device: CardDevice | null;
-  firmware: Firmware | null; slot: CardSlot; role: CardRole; romRoot: string; notes: string;
-  createdAt: string; lastSyncedAt: string | null;
-}
-interface CardFile { status: 'missing' | 'valid' | 'invalid' | 'unsupported'; record: CardRecord | null; revision: string | null; error: string | null; }
-interface CardSaveResult { file: CardFile; warning: string | null; }
-interface Drive { root: string; label: string; name: string; capacity: number | null; identity: string; metadata: CardFile; duplicateId: boolean; identityChanged: boolean; }
 interface Comparison { rows: Row[]; issues: string[]; transferArtwork: ResolvedTransferArtwork; }
 type ComparisonProgress = { phase: 'scan-library' | 'scan-card' } | { phase: 'match-names'; checked: number; total: number };
 interface CopyReport { copied: number; bios_copied: number; artwork_copied: number; artwork_issues: string[]; issues: string[]; cancelled: boolean; cardWarning: string | null; }
@@ -88,7 +59,6 @@ interface RemovalPreview { files: { path: string; bytes: number }[]; totalBytes:
 interface RemovalReport { removed: number; issues: string[]; }
 interface FolderClassification { name: string; system: string | null; status: 'recognized' | 'custom' | 'non-rom' | 'unresolved' | 'ignored'; romLikeFiles: number; }
 type Systems = [string, string, string[]][];
-type Firmware = 'onion' | 'allium' | 'minui' | 'tortos' | 'adam' | 'generic';
 interface ReferenceStatus {
   info: { provider: string; snapshot: string; homepage: string; terms: string; license: string; records: number; systems: string[]; sources: { provider: string; homepage: string; terms: string; snapshot: string }[] } | null;
   error: string | null;
@@ -114,7 +84,7 @@ interface ScrapeSetupPrompt {
   linkError?: string;
 }
 
-@Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings, ManagedLibrary, LibraryBrowser], templateUrl: './app.html' })
+@Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings, ManagedLibrary, LibraryBrowser, SdCards], templateUrl: './app.html' })
 class RomCurator implements OnInit {
   private readonly change = inject(ChangeDetectorRef);
   private readonly injector = inject(Injector);
@@ -150,10 +120,8 @@ class RomCurator implements OnInit {
   private windowSizeDraftDirty = false;
   drives: Drive[] = [];
   selectedDrive: Drive | null = null;
-  cardDraft: CardRecord | null = null;
-  cardDeviceChoice = '';
-  cardRevision: string | null = null;
-  cardDialogError = '';
+  /** SD Cards row to focus when the page opens from Compare. */
+  cardsFocus: string | null = null;
   sdFolder: string | null = null;
   needsSdFolder = false;
   sdFallback: string | null = null;
@@ -162,7 +130,7 @@ class RomCurator implements OnInit {
   systems: Systems = [];
   importSource:string|null=null;
   importEntry:string|null=null;
-  page: 'setup' | 'library' | 'compare' | 'lists' | 'art' | 'bios' | 'settings' = 'setup';
+  page: 'setup' | 'library' | 'cards' | 'compare' | 'lists' | 'art' | 'bios' | 'settings' = 'setup';
   librarySystem: string | null = null;
   listArtwork: ListArt = 'boxArt';
   private savedListArtwork: ListArt = 'boxArt';
@@ -245,23 +213,7 @@ class RomCurator implements OnInit {
   biosChecking = false;
   folderReview: { mode: CopyMode; rowIndex?: number; plans: CopyFolderPlan[]; destinations: Map<string, string>; existingDestinations: Set<string> } | null = null;
   folderReviewErrors = new Map<string, string>();
-  readonly firmwareOptions: readonly { id: Firmware; label: string; folder: string }[] = [
-    { id: 'onion', label: 'OnionOS', folder: 'BIOS' },
-    { id: 'allium', label: 'Allium', folder: 'BIOS' },
-    { id: 'minui', label: 'MinUI', folder: 'Bios' },
-    { id: 'tortos', label: 'TortOS', folder: 'Bios' },
-    { id: 'adam', label: 'Adam Image (external content card)', folder: 'bios' },
-    { id: 'generic', label: 'Generic RetroArch', folder: '' },
-  ];
-  readonly cardSlots: readonly { id: CardSlot; label: string }[] = [
-    { id: 'unknown', label: 'Unknown' }, { id: 'int', label: 'INT' }, { id: 'ext', label: 'EXT' },
-    { id: 'sd1', label: 'SD1' }, { id: 'sd2', label: 'SD2' }, { id: 'single', label: 'Single slot' },
-  ];
-  readonly cardRoles: readonly { id: CardRole; label: string }[] = [
-    { id: 'unknown', label: 'Unknown' }, { id: 'system', label: 'System' }, { id: 'games', label: 'Games' },
-    { id: 'system-and-games', label: 'System and games' }, { id: 'saves', label: 'Saves' },
-    { id: 'backup', label: 'Backup' }, { id: 'test', label: 'Test' },
-  ];
+  readonly firmwareOptions = firmwareOptions;
   readonly biosStatus: Record<BiosPreviewRow['status'], string> = {
     ready: 'Ready to copy', present: 'Already present', missing: 'Missing locally',
     conflict: 'Conflict', 'no-mapping': 'No mapping',
@@ -722,6 +674,63 @@ class RomCurator implements OnInit {
     });
   }
 
+  showCards(focus: string | null = null) {
+    if (this.page === 'cards' || this.busy) return;
+    this.confirmDiscard(() => {
+      this.cardsFocus = focus;
+      this.page = 'cards';
+      this.error = '';
+      this.notice = '';
+      if (!focus) this.focusAfterRender('cards-heading');
+    });
+  }
+
+  /** SD Cards key for the selected Compare drive. */
+  get selectedCardKey() {
+    const drive = this.selectedDrive;
+    if (!drive) return null;
+    return drive.metadata.record && !drive.duplicateId ? drive.metadata.record.cardId : `volume:${drive.identity}`;
+  }
+
+  get selectedCardIssue() {
+    const drive = this.selectedDrive;
+    if (!drive) return '';
+    if (drive.duplicateId) return 'This card ID is mounted more than once. Card writes are blocked until it is resolved on SD Cards.';
+    if (drive.identityChanged) return 'This card ID was previously associated with a different Windows volume identity. Confirm the card on SD Cards before uploading.';
+    if (drive.metadata.status === 'invalid' || drive.metadata.status === 'unsupported') return `${drive.metadata.error ?? 'The card details are unreadable.'} The existing file was preserved.`;
+    return '';
+  }
+
+  /** Opens Compare with a card and its default list prefilled. Never compares or copies. */
+  openCompareFromCard(handoff: CompareHandoff) {
+    this.page = 'compare';
+    this.error = '';
+    this.notice = '';
+    void this.perform('Opening Compare…', async () => {
+      this.drives = await invoke<Drive[]>('list_drives');
+      const drive = this.drives.find(item => item.root === handoff.root && item.identity === handoff.identity) ?? null;
+      if (!drive) throw new Error('The SD card changed or was removed. Select it again.');
+      this.resetSdFolder(drive);
+      await this.resolveSdFolder(drive);
+      if (handoff.listId && this.settings.profiles.some(list => list.id === handoff.listId)) this.select(handoff.listId);
+      this.comparison = null;
+      this.copyReport = null;
+      this.focusAfterRender('compare-heading');
+    });
+  }
+
+  async cardSettingsChanged() {
+    try {
+      this.settings = await invoke<Settings>('dashboard');
+      this.drives = await invoke<Drive[]>('list_drives');
+      const selected = this.selectedDrive;
+      const mounted = this.drives.find(item => item.root === selected?.root && item.identity === selected?.identity);
+      if (mounted) this.selectedDrive = mounted;
+      else if (selected) this.resetSdFolder(null);
+    } catch { /* SD Cards reports its own refresh state; Compare refreshes on demand. */ }
+    this.change.markForCheck();
+  }
+
   showLists() {
     if (this.page !== 'lists') this.openList(this.selectedId);
   }
@@ -1168,148 +1177,30 @@ class RomCurator implements OnInit {
     return `${card.name}${card.device?.name ? ` — ${card.device.name}` : ''} (${letter})${size}`;
   }
 
-  formatCardTime(value: string | null) {
-    return value ? new Date(value).toLocaleString() : 'Never';
-  }
-
-  get cardDeviceOptions() {
-    const options = Object.entries(this.settings.devices).map(([id, profile]) => ({ id, ...profile }));
-    const card = this.cardDraft;
-    const device = card?.device;
-    if (device?.id && !options.some(option => option.id === device.id)) {
-      options.push({ id: device.id, name: device.name || 'Imported device', variant: device.variant });
-    }
-    return options.sort((left, right) => `${left.name} ${left.variant}`.localeCompare(`${right.name} ${right.variant}`));
-  }
-
-  chooseCardDevice(choice: string) {
-    const card = this.cardDraft;
-    if (!card) return;
-    this.cardDeviceChoice = choice;
-    if (!choice) {
-      card.device = null;
-      return;
-    }
-    if (choice === '__new__') {
-      card.device = { id: '', name: '', variant: '' };
-      return;
-    }
-    const profile = this.settings.devices[choice]
-      ?? (card.device?.id === choice ? { name: card.device.name, variant: card.device.variant } : null);
-    if (!profile) return;
-    card.device = { id: choice, name: profile.name, variant: profile.variant };
-  }
-
-  openCardDetails(dialog: HTMLDialogElement) {
-    return this.perform('Reading card details…', async () => {
-      const drive = this.selectedDrive;
-      if (!drive) return;
-      const file = await invoke<CardFile>('inspect_card', { root: drive.root, identity: drive.identity });
-      this.cardRevision = file.revision;
-      this.cardDialogError = file.error ?? '';
-      if (file.status === 'valid' && file.record) {
-        this.cardDraft = { ...file.record, device: file.record.device ? { ...file.record.device } : null };
-        this.cardDeviceChoice = file.record.device?.id ?? '';
-      } else if (file.status === 'missing') {
-        const relative = this.sdFolder?.toLowerCase().startsWith(drive.root.toLowerCase())
-          ? this.sdFolder.slice(drive.root.length).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '') : '';
-        this.cardDraft = {
-          schemaVersion: 1, cardId: '', name: drive.name.trim(), device: null,
-          firmware: this.firmware || null, slot: 'unknown', role: 'unknown', romRoot: relative, notes: '',
-          createdAt: '', lastSyncedAt: null,
-        };
-        this.cardDeviceChoice = '';
-      } else {
-        this.cardDraft = null;
-        this.cardDeviceChoice = '';
-      }
-      dialog.showModal();
-    });
-  }
-
-  saveCardDetails(dialog: HTMLDialogElement) {
-    return this.perform('Saving card details…', async () => {
-      const drive = this.selectedDrive;
-      if (!drive || !this.cardDraft) return;
-      const result = await invoke<CardSaveResult>('save_card_metadata', {
-        root: drive.root, identity: drive.identity, record: this.cardDraft,
-        expectedRevision: this.cardRevision,
-      });
-      await this.finishCardSave(dialog, drive.root, drive.identity, result, 'Card details saved and verified.');
-    });
-  }
-
-  private async finishCardSave(
-    dialog: HTMLDialogElement | undefined,
-    root: string,
-    identity: string,
-    result: CardSaveResult,
-    successMessage: string,
-  ) {
-    dialog?.close();
-    const warnings = result.warning ? [result.warning] : [];
-    try {
-      this.settings = await invoke<Settings>('dashboard');
-      await this.reloadSelectedDrive(root, identity);
-    } catch (error) {
-      warnings.push(`The card details were saved and verified, but the card view could not be refreshed: ${String(error)} Use Refresh to reload it.`);
-    }
-    this.notice = warnings.length ? `${successMessage} Warning: ${warnings.join(' ')}` : successMessage;
-  }
-
-  acceptCardIdentity() {
-    return this.perform('Confirming card identity…', async () => {
-      const drive = this.selectedDrive;
-      if (!drive) return;
-      await invoke('accept_card_identity', { root: drive.root, identity: drive.identity });
-      await this.reloadSelectedDrive(drive.root, drive.identity);
-      this.notice = 'This Windows volume identity is now associated with the card.';
-    });
-  }
-
-  assignNewCardId(dialog?: HTMLDialogElement) {
-    return this.perform('Assigning a new card ID…', async () => {
-      const drive = this.selectedDrive;
-      if (!drive) return;
-      const result = await invoke<CardSaveResult>('assign_new_card_id', { root: drive.root, identity: drive.identity });
-      await this.finishCardSave(dialog, drive.root, drive.identity, result, 'A new unique card ID was saved and verified.');
-    });
-  }
-
-  private async reloadSelectedDrive(root: string, identity: string) {
-    this.drives = await invoke<Drive[]>('list_drives');
-    const drive = this.drives.find(item => item.root === root && item.identity === identity) ?? null;
-    if (drive) {
-      this.selectedDrive = drive;
-      await this.resolveSdFolder(drive, this.sdFallback);
-    } else {
-      this.resetSdFolder(null);
-    }
-  }
-
   ejectSdCard(dialog: HTMLDialogElement, allowReader = false) {
     return this.perform('Ejecting SD card…', async () => {
       const drive = this.selectedDrive;
       if (!drive) return;
-      const result = await invoke<'ejected' | 'confirmReader'>('eject_sd_card', {
-        root: drive.root, identity: drive.identity, allowReader,
-      });
-      if (result === 'confirmReader') {
-        if (allowReader) throw new Error('The card reader changed. Refresh drives and try again.');
+      if (await ejectCard(drive, allowReader) === 'confirmReader') {
         dialog.returnValue = '';
         dialog.showModal();
         return;
       }
-      if (result !== 'ejected') throw new Error('Windows did not confirm that the SD card was ejected.');
-      this.drives = this.drives.filter(item => item.root !== drive.root);
-      this.resetSdFolder(null);
-      const letter = drive.root.replace(/[\\/]$/, '');
+      await this.cardEjected(drive.root, allowReader);
+      const letter = driveLetter(drive.root);
       this.notice = `${drive.name ? drive.name + ' (' + letter + ')' : letter} is safe to remove.`;
-      if (allowReader) {
-        const mounted = await invoke<Drive[]>('list_drives').catch(() => this.drives);
-        this.drives = mounted.filter(item => item.root !== drive.root);
-      }
     });
+  }
+
+  /** Drops an ejected volume from Compare's drive list and selection. */
+  async cardEjected(root: string, refresh = true) {
+    this.drives = this.drives.filter(item => item.root !== root);
+    if (this.selectedDrive?.root === root) this.resetSdFolder(null);
+    if (refresh) {
+      const mounted = await invoke<Drive[]>('list_drives').catch(() => this.drives);
+      this.drives = mounted.filter(item => item.root !== root);
+    }
+    this.change.markForCheck();
   }
 
   onEjectDialogClose(dialog: HTMLDialogElement) {
@@ -1339,9 +1230,6 @@ class RomCurator implements OnInit {
     this.folderLayout = [];
     this.folderChoices.clear();
     this.invalidateTransfer();
-    this.cardDraft = null;
-    this.cardRevision = null;
-    this.cardDialogError = '';
   }
 
   private async resolveSdFolder(drive: Drive, fallback: string | null = null) {

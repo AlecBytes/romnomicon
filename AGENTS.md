@@ -7,7 +7,7 @@ The workspace-level [instructions](../../AGENTS.md) apply. Read this file first,
 - ROMnomicon is a local Windows desktop app for a portable managed ROM collection, reusable game lists, and reviewed SD card uploads.
 - Stack: Angular 21 / TypeScript, Tauri 2, Rust, bundled SQLite through `rusqlite`, and Windows native integration. Exact dependency versions belong in [package.json](package.json), the [core manifest](core/Cargo.toml), the [desktop manifest](src-tauri/Cargo.toml), and their lockfiles.
 - Angular owns presentation; Tauri owns desktop integration, native dialogs, IPC, and local preferences; the Rust core owns inventory, identification, comparison, transfer policy, and managed-library data.
-- **Setup** owns library location and reviewed copy-only imports. **Library** browses the collection and runs maintenance. **ROM Lists** selects managed entries. **Compare** compares and additively uploads to the selected SD card. **Art**, **BIOS**, and **Settings** provide their respective workflows.
+- **Setup** owns library location and reviewed copy-only imports. **Library** browses the collection and runs maintenance. **ROM Lists** selects managed entries. **SD Cards** registers, configures, remembers and ejects cards and hands a card to Compare. **Compare** compares and additively uploads to the selected SD card. **Art**, **BIOS**, and **Settings** provide their respective workflows.
 - Code lives in `src/`, `src-tauri/`, and `core/`. Internal `rom-curator` names and the `local.romcurator.desktop` identifier remain intentional; see the [project layout](docs/DEVELOPMENT.md#project-layout).
 
 ## Essential constraints
@@ -30,7 +30,7 @@ The workspace-level [instructions](../../AGENTS.md) apply. Read this file first,
 | Setup / commands / Windows builds | [Developer guide](docs/DEVELOPMENT.md) |
 | Validation | Applicable scenarios in the [testing plan](docs/TESTING.md) |
 | Library / imports / recovery | [Current library behavior](docs/FEATURES.md#managed-master-library), [persistence](docs/ARCHITECTURE.md#persistence), and [import flow](docs/ARCHITECTURE.md#library-and-import-flow); consult the historical [product specification](docs/MANAGED_MASTER_LIBRARY_FEATURE.md) and [implementation plan](docs/plans/managed-master-library.md) for design background |
-| Card detection / identity / transfers / removal / eject | [Card operations](docs/ARCHITECTURE.md#card-operations), applicable [features](docs/FEATURES.md#compare-and-copy), and [metadata specification](docs/CARD_METADATA_FEATURE.md) |
+| Card detection / identity / registry / transfers / removal / eject | [Card operations](docs/ARCHITECTURE.md#card-operations), applicable [features](docs/FEATURES.md#sd-cards) ([Compare](docs/FEATURES.md#compare-and-copy)), and [metadata specification](docs/CARD_METADATA_FEATURE.md) |
 | System folder recognition | [Implemented resolver design](docs/GENERAL_ROM_FOLDER_RECOGNITION_PLAN.md) |
 | Artwork | [Current behavior](docs/FEATURES.md#scrape-library-artwork), [architecture](docs/ARCHITECTURE.md#artwork), historical [provider design](docs/ROM-Curator-Artwork-Scraper-Implementation.md), and [transfer options design](docs/plans/compare-artwork-transfer-options.md) |
 | BIOS policy / catalog | [Current behavior](docs/FEATURES.md#manage-bios-files) and [BIOS architecture and source references](docs/ARCHITECTURE.md#bios) |
@@ -41,6 +41,7 @@ The workspace-level [instructions](../../AGENTS.md) apply. Read this file first,
 ## Validation and documentation
 
 - Run relevant synthetic Rust tests (`cargo test --workspace --locked` for workspace validation) and `npm.cmd run build` for frontend changes; use the developer guide and testing plan for task-specific checks. Frontend/browser or release builds do not establish physical-card correctness.
+- When writing a manual test checklist for the owner to run in the app, produce a self-contained interactive HTML file in `testing/UI/` (not Markdown), following the [manual test checklist conventions](docs/TESTING.md#manual-test-checklists).
 - Skip release checks for documentation-only changes. Run `npm.cmd --silent run release` from the project root when the owner needs a Windows executable to see or test application changes. On success, link the executable the script verifies.
 - Keep the README focused on the app overview and feature highlights, the feature reference on current behavior, and the developer guide on development workflows. Update the feature reference when behavior changes.
 - Record established choices and exclusions in the decision index, linking to detailed context. Mark plans as historical, implemented, or proposed; a plan does not establish current availability or authorize implementation.

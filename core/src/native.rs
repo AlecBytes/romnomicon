@@ -378,6 +378,29 @@ pub fn capacity(_: &Path) -> Option<u64> {
     None
 }
 
+/// Total and caller-available bytes of the volume containing `root` (display
+/// only). Returns `None` when Windows does not report both values.
+#[cfg(windows)]
+pub fn volume_space(root: &Path) -> Option<(u64, u64)> {
+    let wide: Vec<_> = root.as_os_str().encode_wide().chain([0]).collect();
+    let mut available = 0;
+    let mut total = 0;
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            &mut available,
+            &mut total,
+            std::ptr::null_mut(),
+        )
+    };
+    (ok != 0 && total > 0).then_some((total, available.min(total)))
+}
+
+#[cfg(not(windows))]
+pub fn volume_space(_: &Path) -> Option<(u64, u64)> {
+    None
+}
+
 #[cfg(windows)]
 pub(crate) fn available_space(path:&Path)->Outcome<u64>{
     let wide: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
