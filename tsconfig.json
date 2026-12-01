@@ -5,6 +5,7 @@
     "module": "preserve",
     "moduleResolution": "bundler",
     "experimentalDecorators": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true
   },
   "angularCompilerOptions": { "strictTemplates": true },

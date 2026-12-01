@@ -7,6 +7,7 @@
     "start": "ng serve --host localhost --port 4200",
     "build": "ng build",
     "check:native-boundary": "node scripts/check-native-boundary.cjs",
+    "test": "ng test",
     "release": "node scripts/build-release.cjs",
     "tauri": "tauri"
   },
@@ -26,6 +27,8 @@
     "@angular/compiler": "^21.0.0",
     "@angular/compiler-cli": "^21.0.0",
     "@tauri-apps/cli": "^2.0.0",
-    "typescript": "~5.9.3"
+    "jsdom": "^29.1.1",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.8"
   }
 }

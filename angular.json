@@ -26,6 +26,10 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "options": { "buildTarget": "rom-curator:build" }
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": { "buildTarget": "rom-curator:build", "tsConfig": "tsconfig.spec.json", "runner": "vitest", "watch": false }
         }
       }
     }
