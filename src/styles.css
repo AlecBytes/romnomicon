@@ -1175,6 +1175,10 @@ progress {
   width: 56px;
 }
 
+.list-table thead th:first-child {
+  white-space: nowrap;
+}
+
 .list-table th:last-child {
   width: 37%;
 }
