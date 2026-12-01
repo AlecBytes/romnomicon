@@ -4,6 +4,7 @@
   <nav aria-label="Workspace">
     <button type="button" [attr.aria-current]="page === 'setup' ? 'page' : null" (click)="pickLibrary()" [disabled]="!!busy">Setup</button>
     <button type="button" [attr.aria-current]="page === 'library' ? 'page' : null" (click)="showLibrary()" [disabled]="!!busy || !settings.left">Library</button>
+    <button type="button" [attr.aria-current]="page === 'cards' ? 'page' : null" (click)="showCards()" [disabled]="!!busy">SD Cards</button>
     <button type="button" [attr.aria-current]="page === 'compare' ? 'page' : null" (click)="showCompare()" [disabled]="!!busy || !settings.left">Compare</button>
     <button type="button" [attr.aria-current]="page === 'lists' ? 'page' : null" (click)="showLists()" [disabled]="!!busy || !settings.left">ROM Lists</button>
     <button type="button" [attr.aria-current]="page === 'art' ? 'page' : null" (click)="showArtworkLibrary()" [disabled]="!!busy || !settings.left">Art</button>
@@ -57,6 +58,10 @@
     <library-browser [systems]="systems" [display]="settings.library_display"
       [initialSystem]="librarySystem" (systemVisited)="rememberLibrarySystem($event)" (importRequested)="pickLibrary()"
       (changed)="libraryChanged()" (activity)="busy=$event"></library-browser>
+  } @else if (page === 'cards') {
+    <sd-cards [devices]="settings.devices" [lists]="settings.profiles" [hasLibrary]="!!settings.left" [focusKey]="cardsFocus"
+      (activity)="busy=$event" (settingsChanged)="cardSettingsChanged()" (compare)="openCompareFromCard($event)"
+      (importFrom)="pickLibrary($event)" (ejected)="cardEjected($event)"></sd-cards>
   } @else if (page === 'compare') {
     <header class="intro"><p class="muted" id="compare-heading" tabindex="-1">Check a ROM list against your library and SD card.</p></header>
     @if (busy && !resultsBusy) { <p class="message" role="status">{{busy}}</p> }
@@ -81,22 +86,13 @@
           @if (sdFolder) { <small>{{sdFolder}}</small> }
           <div class="field-row sd-actions">
             <button class="quiet" type="button" (click)="ejectSdCard(ejectDialog)" [disabled]="!!busy || !selectedDrive">Eject SD card</button>
-            <button class="quiet" type="button" (click)="openCardDetails(cardDetailsDialog)" [disabled]="!!busy || !selectedDrive">{{selectedDrive?.metadata?.status === 'missing' ? 'Set up this card' : 'Card details'}}</button>
+            <button class="quiet" type="button" (click)="showCards(selectedCardKey)" [disabled]="!!busy || !selectedDrive">{{selectedDrive?.metadata?.status === 'missing' ? 'Register in SD Cards' : 'Manage in SD Cards'}}</button>
             @if (needsSdFolder) {
               <button class="quiet" type="button" (click)="pickSdFolder()" [disabled]="!!busy">{{sdFolder ? 'Change ROM folder' : 'Choose ROM folder'}}</button>
             }
           </div>
-          @if (selectedDrive?.duplicateId) {
-            <p class="setup-note error">This card ID is mounted more than once. Card writes are blocked until one copy receives a new ID.</p>
-            <button type="button" (click)="newIdDialog.showModal()" [disabled]="!!busy">Assign this card a new ID…</button>
-          } @else if (selectedDrive?.identityChanged) {
-            <p class="setup-note error">This card ID was previously associated with a different Windows volume identity. Confirm whether this is the same card or a clone.</p>
-            <div class="actions">
-              <button type="button" (click)="acceptCardIdentity()" [disabled]="!!busy">This is the same card</button>
-              <button type="button" (click)="newIdDialog.showModal()" [disabled]="!!busy">Treat as a new card…</button>
-            </div>
-          } @else if (selectedDrive?.metadata?.status === 'invalid' || selectedDrive?.metadata?.status === 'unsupported') {
-            <p class="setup-note error">{{selectedDrive?.metadata?.error}} The existing file was preserved.</p>
+          @if (selectedCardIssue) {
+            <p class="setup-note error">{{selectedCardIssue}}</p>
           }
         </div>
         <div class="field">
@@ -1036,59 +1032,6 @@
     <div class="dialog-actions">
       <button type="submit" value="cancel" autofocus>Cancel</button>
       <button type="submit" value="eject" class="primary">Eject reader</button>
-    </div>
-  </form>
-</dialog>
-<dialog #cardDetailsDialog class="card-details-dialog" aria-labelledby="card-details-title">
-  <form method="dialog">
-    <h2 id="card-details-title">{{cardRevision ? 'Edit card details' : 'Set up this card'}}</h2>
-    <p>These details are saved as <code>.romnomicon/card.json</code> on the mounted volume. They do not change its Windows volume label.</p>
-    @if (cardDraft; as card) {
-      <div class="card-details-grid">
-        <label>Card name <input type="text" maxlength="120" required [value]="card.name" (input)="card.name = $any($event.target).value" [disabled]="!!busy"></label>
-        <label>Handheld <select [value]="cardDeviceChoice" (change)="chooseCardDevice($any($event.target).value)" [disabled]="!!busy">
-          <option value="">No device association</option>
-          @for (device of cardDeviceOptions; track device.id) {
-            <option [value]="device.id">{{device.name}}{{device.variant ? ' — ' + device.variant : ''}}</option>
-          }
-          <option value="__new__">Add new device…</option>
-        </select></label>
-        @if (cardDeviceChoice === '__new__' && card.device; as device) {
-          <label>Device name <input type="text" maxlength="120" required [value]="device.name" (input)="device.name = $any($event.target).value" [disabled]="!!busy"></label>
-          <label>Variant <input type="text" maxlength="80" placeholder="Color, owner, or serial suffix" [value]="device.variant" (input)="device.variant = $any($event.target).value" [disabled]="!!busy"></label>
-        }
-        <label>Slot <select [value]="card.slot" (change)="card.slot = $any($event.target).value" [disabled]="!!busy">
-          @for (option of cardSlots; track option.id) { <option [value]="option.id">{{option.label}}</option> }
-        </select></label>
-        <label>Role <select [value]="card.role" (change)="card.role = $any($event.target).value" [disabled]="!!busy">
-          @for (option of cardRoles; track option.id) { <option [value]="option.id">{{option.label}}</option> }
-        </select></label>
-        <label>Firmware <select [value]="card.firmware ?? ''" (change)="card.firmware = $any($event.target).value || null" [disabled]="!!busy">
-          <option value="">Not set</option>
-          @for (option of firmwareOptions; track option.id) { <option [value]="option.id">{{option.label}}</option> }
-        </select></label>
-        <label>ROM root <input type="text" maxlength="4096" placeholder="ROMS" [value]="card.romRoot" (input)="card.romRoot = $any($event.target).value" [disabled]="!!busy"></label>
-        <label class="card-notes">Notes <textarea maxlength="1000" rows="4" [value]="card.notes" (input)="card.notes = $any($event.target).value" [disabled]="!!busy"></textarea></label>
-      </div>
-      @if (card.cardId) {
-        <small>Card ID: <code>{{card.cardId}}</code> · Registered {{formatCardTime(card.createdAt)}} · Last synced {{formatCardTime(card.lastSyncedAt)}}</small>
-      }
-    } @else {
-      <p class="message error" role="alert">{{cardDialogError || 'The existing card details cannot be edited.'}}</p>
-    }
-    <div class="dialog-actions">
-      <button type="submit" value="cancel" [disabled]="!!busy">Cancel</button>
-      @if (cardDraft) { <button type="button" class="primary" (click)="saveCardDetails(cardDetailsDialog)" [disabled]="!!busy || !cardDraft.name.trim() || (cardDeviceChoice === '__new__' && !cardDraft.device?.name?.trim())">Save card details</button> }
-    </div>
-  </form>
-</dialog>
-<dialog #newIdDialog aria-labelledby="new-card-id-title">
-  <form method="dialog">
-    <h2 id="new-card-id-title">Assign a new card ID?</h2>
-    <p>This changes only this mounted card's portable identity. Its name, device details, ROMs, and Windows volume label stay unchanged.</p>
-    <div class="dialog-actions">
-      <button type="submit" value="cancel" autofocus>Cancel</button>
-      <button type="button" class="primary" (click)="assignNewCardId(newIdDialog)" [disabled]="!!busy">Assign new ID</button>
     </div>
   </form>
 </dialog>

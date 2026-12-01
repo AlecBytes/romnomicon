@@ -1342,7 +1342,31 @@ dialog .actions {
 .card-details-grid label { display: grid; gap: 6px; }
 .card-details-grid input,.card-details-grid select,.card-details-grid textarea { width: 100%; box-sizing: border-box; }
 .card-notes { grid-column: 1 / -1; }
-@media (max-width: 700px) { .card-details-grid { grid-template-columns: 1fr; } .card-notes { grid-column: auto; } }
+@media (max-width: 700px) { .card-details-grid { grid-template-columns: 1fr; } .card-notes, .card-rom-root { grid-column: auto; } }
+.card-rom-root { grid-column: 1 / -1; display: grid; gap: 6px; }
+.card-rom-root label { display: grid; gap: 6px; }
+.cards-panel { display: grid; gap: 12px; }
+.cards-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cards-header h2 { margin: 0; font-size: 1.1rem; }
+.cards-header p { margin: 2px 0 0; }
+.card-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.card-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.card-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card-row.offline { background: var(--subtle); }
+.card-main { display: grid; gap: 6px; min-width: 0; }
+.card-main p { margin: 0; overflow-wrap: anywhere; }
+.card-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.card-title-row h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.card-letter { font-size: 13px; }
+.card-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 16px; margin: 6px 0 0; }
+.card-facts div { display: grid; gap: 2px; min-width: 0; }
+.card-facts dt { font-size: 12px; color: var(--muted); }
+.card-facts dd { margin: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.card-facts select { max-width: 100%; }
+.storage-bar { display: block; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.storage-bar span { display: block; height: 100%; background: var(--accent); }
+.card-actions { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 150px; }
+@media (max-width: 760px) { .card-row { grid-template-columns: 1fr; } .card-actions { flex-direction: row; flex-wrap: wrap; } }
 .folder-resolution h2 { margin: 0; font-size: 1rem; }
 .folder-resolution p { margin: 4px 0 0; }
 .folder-resolution-row { display: grid; grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr); gap: 12px; align-items: center; }

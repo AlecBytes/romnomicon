@@ -38,6 +38,12 @@ pub struct Binding {
     pub id: String,
     pub volume: String,
 }
+/// Name and archive state of a saved list, including archived lists.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct ListState {
+    pub name: String,
+    pub archived: bool,
+}
 #[derive(Serialize, Deserialize)]
 struct Manifest {
     format: String,

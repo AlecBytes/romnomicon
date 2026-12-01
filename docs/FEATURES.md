@@ -22,11 +22,40 @@ Identification works offline with no setup. ROMnomicon bundles No-Intro referenc
 
 After an interruption, the app reconciles verified published files when the library opens, and Setup offers **Review interrupted import**, which rescans the source folders for a fresh approval. Completed files remain available. Identification and metadata work offline. Provider scraping remains a separate explicit action on **Art**.
 
+## SD Cards
+
+The **SD Cards** page lists every detected SD card and every card registered on this PC, including disconnected ones. It works without an active library. Choose **Refresh** after inserting or removing a card; the page does not watch for device changes yet.
+
+Each card shows its friendly name, handheld and variant, firmware, slot and role, the current drive letter, a status, storage, its default ROM list, the card's registration time and its last successful upload (**Never** until one completes). The statuses are:
+
+- **Connected**: registered here, and the Windows volume identity matches.
+- **Disconnected**: the last-seen time and drive letter are shown, and storage is labeled **Last known**.
+- **Not registered**.
+- **Duplicate card ID**, **Identity changed** or **Unreadable card details**: a conflict that needs resolving.
+
+The page fills in storage from Windows while the card is connected and shows **Storage unknown** when Windows reports nothing. If a configured ROM folder is missing on the card, the page warns about it.
+
+Actions appear only when they apply:
+
+- **Register**:
+  - A mounted card with no `.romnomicon/card.json` (including a card with only the legacy `roms-curator.txt`) opens the details editor and creates a new card ID.
+  - A card with a valid record made elsewhere is registered on this PC without changing the card.
+- **Manage**: edits the name, handheld, slot, role, firmware, ROM folder and notes. **Browse…** picks the ROM folder on that card, and **Use detected** applies the folder ROMnomicon would use. Leave the ROM folder empty for automatic detection or a system-only card.
+- **Compare**: opens Compare with the card selected, its saved ROM folder and firmware applied, and its default list chosen if that list is still valid. Nothing is compared or copied automatically.
+- **Open in Explorer**: revalidates the volume first, then opens it in File Explorer.
+- **Import from SD**: opens Setup with the card as an import source.
+- **Eject**: see [Eject the SD card](#eject-the-sd-card).
+- **Forget…**: removes the card from this PC's list after confirmation. ROMs and the card's own record are untouched, and the card can be registered again.
+
+The default ROM list belongs to the active library. It can be changed or cleared while the card is disconnected. If the list is deleted or missing, the card shows a warning, and ROMnomicon never substitutes another list.
+
+Registered cards are remembered in local app data. That record holds the accepted Windows volume identity, the last-known details, drive letter and storage, and the default list for each library. Refreshing updates these local observations only; it never writes to the card or changes its last synchronization time.
+
 ## Compare and copy
 
 ROMnomicon checks every immediate system directory against its bundled folder catalogue. If a directory contains ROM-like files but its name is unknown, identify it in the setup panel or mark it as non-ROM. Saved custom mappings are reused on later scans.
 
-1. Open your managed library, select an **SD card**, and pick a saved list. If this is your first list, choose **Create ROM list**. Use **Refresh** after inserting a card. ROMnomicon uses the card’s root `Roms` directory when present and otherwise offers a folder picker. Generic USB readers are detected when Windows reports removable media and the volume has a root `Roms` folder.
+1. Open your managed library, select an **SD card**, and pick a saved list, or choose **Compare** on the SD Cards page to prefill both. If this is your first list, choose **Create ROM list**. Use **Refresh** after inserting a card. ROMnomicon uses the card’s root `Roms` directory when present and otherwise offers a folder picker. Generic USB readers are detected when Windows reports removable media and the volume has a root `Roms` folder.
 2. Select **Compare** to see the collapsed **ROMs** and **BIOS** summaries. Expand **ROMs** to see the counts and per-system results. A match is an exact filename within the canonical system, regardless of subfolder. Comparison does not verify ROM contents. Use filters, search, the system headings, or **Collapse all** to navigate the results.
 3. Use **Upload ROMs** under **SD Card** to add missing listed files. **Import from SD** opens Setup with the card ROM folder as a source for a reviewed import. To copy one ROM, use its row action. Copies check disc dependencies, verify the bytes written, and preserve existing files. **Remove Unlisted ROMs** opens a preview for confirmation.
 
@@ -36,15 +65,15 @@ The transfer shows the current ROM and reports completed copies and any errors. 
 
 ## Eject the SD card
 
-When card activity finishes, select **Eject SD card** on the Compare screen. Some readers require ejecting the whole reader. If that affects multiple slots, ROMnomicon asks for confirmation. Wait for ROMnomicon to say the card is safe to remove before taking it out. If Windows reports the card is in use, close files and apps using it and try again. If your reader needs a different removal method, use **Safely Remove Hardware** in the Windows taskbar. After reconnecting the reader or reinserting a card, select **Refresh**.
+When card activity finishes, select **Eject** on the SD Cards page or **Eject SD card** on the Compare screen. Some readers require ejecting the whole reader. If that affects multiple slots, ROMnomicon asks for confirmation. Wait for ROMnomicon to say the card is safe to remove before taking it out. If Windows reports the card is in use, close files and apps using it and try again. If your reader needs a different removal method, use **Safely Remove Hardware** in the Windows taskbar. After reconnecting the reader or reinserting a card, select **Refresh**.
 
 ## Name and identify an SD card
 
-Select an SD card in Compare and choose **Set up this card**. ROMnomicon creates `.romnomicon/card.json` on that mounted volume with a stable card ID, friendly name, physical-device association, slot, role, firmware profile, relative ROM root, notes, registration time, and last synchronization time. The saved firmware profile preselects the BIOS firmware in Compare. After a successful upload to a registered card, ROMnomicon records the synchronization time; unregistered cards are not written. A legacy root-level `roms-curator.txt` is ignored, so such a card must be set up again (it receives a new card ID); delete the old file manually. Choose a known handheld or select **Add new device** and enter its name and optional variant; ROMnomicon generates and manages the hidden device ID. Multiple cards can be assigned to the same handheld. Until a card is set up, the selector shows the drive name from File Explorer and the card size (for example `MinUI-MMF-Lyla (E:) 32GB`, even when that name comes from `autorun.inf` rather than the volume label), and **Set up this card** suggests it as the card name. The friendly name returns when Windows assigns a different drive letter. Saving card details does not change the Windows volume label.
+Choose **Register** for the card on the SD Cards page; on Compare, **Register in SD Cards** opens that page. ROMnomicon creates `.romnomicon/card.json` on that mounted volume with a stable card ID, friendly name, physical-device association, slot, role, firmware profile, relative ROM root, notes, registration time, and last synchronization time. The saved firmware profile preselects the BIOS firmware in Compare. After a successful upload to a registered card, ROMnomicon records the synchronization time; unregistered cards are not written. A legacy root-level `roms-curator.txt` is ignored, so such a card must be set up again (it receives a new card ID); delete the old file manually. Choose a known handheld or select **Add new device** and enter its name and optional variant; ROMnomicon generates and manages the hidden device ID. Multiple cards can be assigned to the same handheld. Until a card is set up, the selector shows the drive name from File Explorer and the card size (for example `MinUI-MMF-Lyla (E:) 32GB`, even when that name comes from `autorun.inf` rather than the volume label), and **Register** suggests it as the card name. The friendly name returns when Windows assigns a different drive letter. Saving card details does not change the Windows volume label.
 
 The record describes the mounted volume. It does not prove that Windows can see every partition on the physical card, and suggested folder or firmware information does not identify a handheld until the owner confirms it. Cards without the file continue to work normally.
 
-If a copied or cloned card produces a duplicate ID, ROMnomicon blocks card writes until one copy receives a new ID. If a known ID appears with a different Windows volume identity, choose **This is the same card** after a reformat or **Treat as a new card** for a clone. Read-only inspection remains available while the conflict is unresolved. Invalid and newer-version records are reported and preserved rather than overwritten.
+If a copied or cloned card produces a duplicate ID, ROMnomicon blocks card writes until one copy receives a new ID. Both conflicts are resolved on the SD Cards page. If a known ID appears with a different Windows volume identity, choose **This is the same card** after a reformat or **Treat as a new card** for a clone. Read-only inspection remains available while the conflict is unresolved. Invalid and newer-version records are reported and preserved rather than overwritten.
 
 ## Remove unlisted ROMs
 

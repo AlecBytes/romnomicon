@@ -10,7 +10,7 @@ Dependency versions are maintained in [package.json](../package.json), the [core
 
 ## Subsystem boundaries
 
-Angular has **Setup**, **Library**, **Compare**, **ROM Lists**, **Art**, **BIOS**, and **Settings** views. Setup (`src/library.ts`) owns library location and the reviewed import flow; Library (`src/library-browser.ts`) browses managed records and runs index maintenance; both share types, status labels and the progress component in `src/library-shared.ts`. Tauri handles folder pickers and list/settings storage. Rust handles inventory, comparison and additive copies.
+Angular has **Setup**, **Library**, **SD Cards**, **Compare**, **ROM Lists**, **Art**, **BIOS**, and **Settings** views. SD Cards (`src/sd-cards.ts`) owns card registration, details, identity conflicts, Explorer, eject and the Compare handoff; it shares card types and helpers with Compare through `src/cards-shared.ts`. Setup (`src/library.ts`) owns library location and the reviewed import flow; Library (`src/library-browser.ts`) browses managed records and runs index maintenance; both share types, status labels and the progress component in `src/library-shared.ts`. Tauri handles folder pickers and list/settings storage. Rust handles inventory, comparison and additive copies.
 
 ## Persistence
 
@@ -29,6 +29,24 @@ Angular has **Setup**, **Library**, **Compare**, **ROM Lists**, **Art**, **BIOS*
 - Compare indexes exact filenames by canonical system, regardless of subfolder, and preserves the actual paths for display. It reads directory entries and file metadata. The progress bar shows the current scan and then the number of list entries checked. Copy resolves CUE/BIN and M3U dependencies and verifies staged bytes with SHA-256.
 - Compare reads the selected list only. Copy rechecks the card identity and selected differences, writes into a reviewed destination directory, and verifies staged bytes before publishing without replacement. It reuses a unique matching alias. A missing or ambiguous system directory requires an explicit destination review, which the worker revalidates before creating a folder. ROM dependencies publish before their descriptors.
 - The copy worker reports the current ROM and checks for cancellation between disk operations. Cancellation discards the current staged file where possible and preserves completed files. A successful batch refreshes Compare automatically. After cancellation or a copy error, the app clears stale results and prompts the user to compare again.
+- **Card registry.** `Settings.cards` in `managed-settings.json` is the local registry, keyed by `cardId`. Each record holds:
+  - the accepted volume identity and the last root and label;
+  - a lenient last-verified `snapshot` of the portable record, which is dropped rather than failing settings when its shape changes;
+  - `registeredAt` and `lastSeenAt`;
+  - last-known capacity and available bytes;
+  - `defaultLists`, which maps a library ID to a list ID.
+
+  **Binding and refresh:**
+  - `bind_card` fills the snapshot while preserving the registration time and default lists.
+  - `list_cards` merges mounted volumes with the registry in the pure `merge_cards`. It records observations only for connected cards whose identity matches, and checks the ROM root without following links.
+  - `merge_cards` reports default lists as ok, missing, archived (via `Library::list_states`) or unavailable.
+
+  **Other commands:**
+  - `set_card_default_list` validates the list against the active library and never substitutes another.
+  - `forget_card` removes only the registry record.
+  - `open_card_in_explorer` revalidates the live volume identity before `ShellExecuteW`.
+
+  A registry record never authorizes a write. `accept_card_identity` takes the card-write lock, the same as the other metadata writes.
 - Eject takes exclusive access against ROMnomicon's card scans, copy and removal jobs, and artwork reads. The Windows backend revalidates the selected volume and maps it to a single disk interface. If the disk cannot be ejected on its own, the app can target its immediate removable USB reader when all its functions are disks. Multi-slot reader eject requires confirmation. Only a successful Windows Plug and Play response clears the comparison and confirms that the card can be removed. [Windows safe-removal API](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_request_device_ejectw)
 
 ## Presentation and appearance

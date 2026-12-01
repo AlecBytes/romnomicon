@@ -618,3 +618,28 @@ fn real_source_preview() {
         println!("issue: {issue}");
     }
 }
+
+#[test]
+fn list_states_distinguish_archived_lists_from_missing_ones() {
+    let t = tempdir().unwrap();
+    let root = t.path().join("managed");
+    mkdir(&root);
+    let mut lib = Library::create(&root).unwrap();
+    let keep = Profile {
+        schema_version: 2,
+        id: uid(),
+        name: "Keep".into(),
+        artwork_type: None,
+        entries: vec![],
+        items: vec![],
+    };
+    let archived = Profile { id: uid(), name: "Old".into(), ..keep.clone() };
+    lib.save_list(&keep).unwrap();
+    lib.save_list(&archived).unwrap();
+    lib.archive_list(&archived.id).unwrap();
+    let states = lib.list_states().unwrap();
+    assert_eq!(states[&keep.id], ListState { name: "Keep".into(), archived: false });
+    assert_eq!(states[&archived.id], ListState { name: "Old".into(), archived: true });
+    assert!(!states.contains_key("missing"));
+    assert_eq!(lib.lists().unwrap().len(), 1);
+}

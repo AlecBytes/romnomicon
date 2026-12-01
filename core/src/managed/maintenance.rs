@@ -32,6 +32,26 @@ impl Library {
             .map_err(describe)?;
         Ok(())
     }
+    /// Every list ever saved in this library, including archived lists, keyed by
+    /// ID. Used to tell an archived assignment apart from a missing one.
+    pub fn list_states(&self) -> Outcome<BTreeMap<String, ListState>> {
+        let mut stmt = self
+            .db
+            .prepare("SELECT id,name,archived FROM list")
+            .map_err(describe)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    ListState {
+                        name: r.get(1)?,
+                        archived: r.get::<_, i64>(2)? != 0,
+                    },
+                ))
+            })
+            .map_err(describe)?;
+        rows.collect::<Result<_, _>>().map_err(describe)
+    }
     pub fn lists(&self) -> Outcome<Vec<Profile>> {
         let mut stmt = self
             .db

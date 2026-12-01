@@ -82,3 +82,26 @@ Manual checks with the Windows executable:
 - Compare with **Include BIOS** off, with incomplete setup, with a failed BIOS scan, and with each firmware profile. Check that existing games outside the list contribute to the proposal and that it updates after uploading a ROM for a new system. Check that a PC Engine cartridge alone does not trigger the CD rule, and a disc does. Confirm that bulk and single-ROM copies leave BIOS files alone. Cancel the **Upload BIOS** review and verify there were no writes, then approve it and check only the reviewed BIOS additions are copied. Verify the **Download BIOS** button is disabled.
 - Test an exact present match, mismatched contents, case conflicts, a link or reparse point, path overlap, and a card swap after preview. During copy, induce a disconnect before publishing and cancel after one completed BIOS file. Confirm completed files survive, the worker cleans its own partial file when possible, and retry performs only remaining additions.
 - On scratch FAT32 and exFAT cards, verify destination spelling, the missing-directory case, preservation of existing BIOS files, app progress, the final BIOS count, and refreshed statuses. Verify **Remove unlisted ROMs** leaves the BIOS folder and files in place.
+
+## SD Cards
+
+- Run `cargo test --workspace --locked` to cover the following with synthetic data:
+  - old settings without registry fields, and an unreadable snapshot;
+  - every card status from `merge_cards`;
+  - default lists that are ok, missing, archived, unavailable or in another library;
+  - default-list validation without substitution;
+  - forgetting a card;
+  - observation updates that are limited to connected cards with a matching identity;
+  - `bind_card` preserving the registration time and default lists;
+  - the ROM-root states;
+  - `Library::list_states`.
+- With no library active, open SD Cards. Check that cards are detected, that Compare and default-list controls are hidden or explained, and that Register, Manage, Open in Explorer and Eject still work.
+- On a disposable FAT32 or exFAT card:
+  - Register a card with no marker, and then a card that has only `roms-curator.txt`. Verify that the legacy file is unchanged.
+  - Edit the name, handheld (new and existing), slot, role, firmware, ROM folder (**Browse…**, **Use detected**, empty) and notes. Restart the app and confirm the details.
+  - Rename the configured ROM folder in Explorer and check the missing-folder warning.
+- Eject a registered card, restart the app, and verify that it stays listed as **Disconnected** with its last-seen time and **Last known** storage. Reinsert it under a different drive letter and confirm that it is recognized as the same card.
+- Assign a default list, then archive that list on ROM Lists. Verify the warning and that Compare from SD Cards does not preselect another list. Clear the default list while the card is disconnected.
+- Choose **Compare** on a connected card and check that the card, ROM folder, firmware and default list are prefilled and that nothing is compared or copied. On Compare, check that **Manage in SD Cards** focuses the selected card and that conflicts link back to SD Cards.
+- Mount a cloned card, or the same marker on two volumes, and check **Duplicate card ID**. Reformat a card that keeps its marker and check **Identity changed**. Resolve each one through **This is the same card** or a new ID. Check that an invalid or newer-version marker is reported and preserved.
+- Check **Open in Explorer** and **Eject**, including the multi-slot reader confirmation and a card held open by another app. Check that **Forget…** removes only the local entry and that the card can be registered again.
