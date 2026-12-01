@@ -74,34 +74,22 @@ impl ArtworkRegistry {
         }
     }
 
-    #[cfg(not(windows))]
-    pub fn comparison(
+    /// Comparison results without stored artwork, for endpoints that have none.
+    pub fn plain(
         &mut self,
         result: Comparison,
         transfer_artwork: core::ResolvedTransferArtwork,
     ) -> CompareResults {
-        let entries =
-            result
-                .rows
-                .iter()
-                .map(|row| {
-                    if transfer_artwork.kind.is_none() {
-                        return Vec::new();
-                    }
-                    row.left
-                        .iter()
-                        .filter_map(|path| ArtworkSource::from_scanned(&result.library_base, path))
-                        .chain(row.right.iter().filter_map(|path| {
-                            ArtworkSource::from_scanned(&result.card_base, path)
-                        }))
-                        .collect()
-                })
-                .collect();
+        self.compare = Batch::default();
         let rows = result
             .rows
             .into_iter()
-            .zip(self.compare.replace(entries))
-            .map(|(row, artwork)| CompareRow { row, artwork })
+            .map(|row| CompareRow {
+                row,
+                artwork: None,
+                #[cfg(windows)]
+                card_art: None,
+            })
             .collect();
         CompareResults {
             rows,
@@ -392,13 +380,18 @@ pub(crate) struct ArtReview {
 
 #[cfg(windows)]
 impl ArtReview {
-    pub(super) fn new(request: &CopyRequest, profile: &Profile) -> Self {
+    pub(super) fn new(
+        request: &CopyRequest,
+        identity: &str,
+        profile_id: &str,
+        list_artwork: Option<core::ListArtwork>,
+    ) -> Self {
         Self {
-            identity: request.identity.clone(),
-            profile_id: profile.id.clone(),
+            identity: identity.to_owned(),
+            profile_id: profile_id.to_owned(),
             firmware: request.artwork_firmware,
             choice: request.transfer_artwork,
-            resolved: request.transfer_artwork.resolve(request.artwork_firmware, profile.artwork_type),
+            resolved: request.transfer_artwork.resolve(request.artwork_firmware, list_artwork),
         }
     }
 }
@@ -645,26 +638,22 @@ pub(crate) async fn preview_art_upload(
         let state = app.state::<State>();
         let _access = state.card_access()?;
         let settings = state.snapshot()?;
-        let lib = managed::card_library(&settings, &request.identity)?;
-        let lists = lib.lists()?;
-        let profile = find_profile(&lists, &request.profile_id)?;
-        let items = list_items(profile)?;
-        lib.check_list(&items)?;
-        let library = settings
-            .left
-            .as_deref()
-            .ok_or("Choose the Local ROM Library.")?;
-        let card = checked_sd_folder(
-            &request.root,
-            &request.identity,
-            request.fallback.as_deref(),
-        )?
-        .filter(|card| *card == request.sd_folder)
-        .ok_or("The SD card ROM folder changed.")?;
-        validate_destination_approvals(&request, &card, library)?;
-        let review = ArtReview::new(&request, profile);
+        let session = state.compare.session(&request.session)?;
+        let (_, identity) = session
+            .managed_card()
+            .ok_or("Artwork uploads need a ROM list or library source and an SD card destination.")?;
+        compare::check_selections(&session, &request.selections)?;
+        let (library, card) = compare::session_roots(&settings, &session)?;
+        compare::check_managed_source(&settings, &session, &request.selections)?;
+        validate_destination_approvals(&request, &card)?;
+        let review = ArtReview::new(
+            &request,
+            identity,
+            session.list_id().unwrap_or_default(),
+            compare::list_artwork(&settings, &session)?,
+        );
         if review.resolved.kind.is_none() {
-            check_card(&request.root, &request.identity)?;
+            compare::session_roots(&settings, &session)?;
             return Ok(ArtUploadPreview { rows: Vec::new(), review });
         }
         let control = core::CopyControl {
@@ -672,18 +661,19 @@ pub(crate) async fn preview_art_upload(
             progress: &|_| {},
             destinations: &request.destinations,
         };
-        let (comparison, targets) = art_targets(library, &card, &items, &request.selections, &control)?;
+        let (comparison, targets) =
+            art_targets(&library, &card, &session.items, &request.selections, &control)?;
         let mut rows = proposed_art(
-            &managed_store(&state, library)?,
+            &managed_store(&state, &library)?,
             review.resolved.kind,
-            library,
+            &library,
             &comparison,
             &targets,
             request.artwork_only,
             request.minui_art(),
         );
         only_matching(&mut rows, &comparison, &request);
-        check_card(&request.root, &request.identity)?;
+        compare::session_roots(&settings, &session)?;
         Ok(ArtUploadPreview { rows, review })
     })
     .await
@@ -763,41 +753,33 @@ mod tests {
     #[test]
     fn artwork_review_changes_with_transfer_options_and_target() {
         let mut request: CopyRequest = serde_json::from_value(serde_json::json!({
-            "profileId": "games",
-            "root": "E:\\",
-            "identity": "first-card",
-            "sdFolder": "E:\\Roms",
+            "session": "review",
             "selections": [],
             "transferArtwork": "firmware-default"
         }))
         .unwrap();
-        let mut profile: Profile = serde_json::from_value(serde_json::json!({
-            "schemaVersion": 2,
-            "id": "games",
-            "name": "Games",
-            "artworkType": "boxArt"
-        }))
-        .unwrap();
-        let original = ArtReview::new(&request, &profile);
+        let mut list_art = Some(core::ListArtwork::BoxArt);
+        let review = |request: &CopyRequest, card: &str, list: Option<core::ListArtwork>| {
+            ArtReview::new(request, card, "games", list)
+        };
+        let original = review(&request, "first-card", list_art);
         let round_trip: ArtReview =
             serde_json::from_value(serde_json::to_value(&original).unwrap()).unwrap();
         assert!(round_trip == original);
 
         request.artwork_firmware = Some(core::bios::Firmware::Minui);
-        let minui = ArtReview::new(&request, &profile);
+        let minui = review(&request, "first-card", list_art);
         assert_eq!(minui.resolved, original.resolved);
         assert!(minui != original);
 
         request.transfer_artwork =
             core::TransferArtwork::Mode(core::TransferArtworkMode::UseListSetting);
-        let list_choice = ArtReview::new(&request, &profile);
+        let list_choice = review(&request, "first-card", list_art);
         assert!(list_choice != minui);
-        profile.artwork_type = Some(core::ListArtwork::None);
-        assert!(ArtReview::new(&request, &profile) != list_choice);
-
-        let before_swap = ArtReview::new(&request, &profile);
-        request.identity = "second-card".into();
-        assert!(ArtReview::new(&request, &profile) != before_swap);
+        list_art = Some(core::ListArtwork::None);
+        let before_swap = review(&request, "first-card", list_art);
+        assert!(before_swap != list_choice);
+        assert!(review(&request, "second-card", list_art) != before_swap);
     }
 }
 

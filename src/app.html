@@ -5,7 +5,7 @@
     <button type="button" [attr.aria-current]="page === 'setup' ? 'page' : null" (click)="pickLibrary()" [disabled]="!!busy">Setup</button>
     <button type="button" [attr.aria-current]="page === 'library' ? 'page' : null" (click)="showLibrary()" [disabled]="!!busy || !settings.left">Library</button>
     <button type="button" [attr.aria-current]="page === 'cards' ? 'page' : null" (click)="showCards()" [disabled]="!!busy">SD Cards</button>
-    <button type="button" [attr.aria-current]="page === 'compare' ? 'page' : null" (click)="showCompare()" [disabled]="!!busy || !settings.left">Compare</button>
+    <button type="button" [attr.aria-current]="page === 'compare' ? 'page' : null" (click)="showCompare()" [disabled]="!!busy">Compare</button>
     <button type="button" [attr.aria-current]="page === 'lists' ? 'page' : null" (click)="showLists()" [disabled]="!!busy || !settings.left">ROM Lists</button>
     <button type="button" [attr.aria-current]="page === 'art' ? 'page' : null" (click)="showArtworkLibrary()" [disabled]="!!busy || !settings.left">Art</button>
     <button type="button" [attr.aria-current]="page === 'bios' ? 'page' : null" (click)="showBios()" [disabled]="!!busy">BIOS</button>
@@ -63,54 +63,69 @@
       (activity)="busy=$event" (settingsChanged)="cardSettingsChanged()" (compare)="openCompareFromCard($event)"
       (importFrom)="pickLibrary($event)" (ejected)="cardEjected($event)"></sd-cards>
   } @else if (page === 'compare') {
-    <header class="intro"><p class="muted" id="compare-heading" tabindex="-1">Check a ROM list against your library and SD card.</p></header>
+    <header class="intro"><p class="muted" id="compare-heading" tabindex="-1">Compare ROM collections by system and filename, then approve any transfer.</p></header>
     @if (busy && !resultsBusy) { <p class="message" role="status">{{busy}}</p> }
     <section class="panel setup" aria-label="Comparison setup">
-        <div class="field"><span class="field-label">Local ROM Library</span>
-          <div class="field-row library-actions">
-            <button type="button" (click)="pickLibrary()" [disabled]="!!busy">Manage library</button>
-            @if (settings.left) { <button type="button" (click)="showArtworkLibrary()" [disabled]="!!busy">Browse artwork</button> }
-          </div>
-          <small>{{settings.left ?? 'No library selected'}}</small>
-        </div>
-        <div class="field"><label for="sd-drive">SD card</label>
-          <div class="field-row">
-            <select id="sd-drive" [value]="selectedDrive?.root ?? ''" (change)="chooseDrive($any($event.target).value)" [disabled]="!!busy">
-              <option value="">{{drives.length ? 'Select an SD card' : 'No SD cards detected'}}</option>
-              @for (drive of drives; track drive.root) {
-                <option [value]="drive.root" [selected]="drive.root === selectedDrive?.root">{{driveDisplay(drive)}}</option>
-              }
-            </select>
-            <button class="quiet" type="button" (click)="refreshDrives()" [disabled]="!!busy">Refresh</button>
-          </div>
-          @if (sdFolder) { <small>{{sdFolder}}</small> }
-          <div class="field-row sd-actions">
-            <button class="quiet" type="button" (click)="ejectSdCard(ejectDialog)" [disabled]="!!busy || !selectedDrive">Eject SD card</button>
-            <button class="quiet" type="button" (click)="showCards(selectedCardKey)" [disabled]="!!busy || !selectedDrive">{{selectedDrive?.metadata?.status === 'missing' ? 'Register in SD Cards' : 'Manage in SD Cards'}}</button>
-            @if (needsSdFolder) {
-              <button class="quiet" type="button" (click)="pickSdFolder()" [disabled]="!!busy">{{sdFolder ? 'Change ROM folder' : 'Choose ROM folder'}}</button>
+      @for (side of endpoints; track side.role) {
+        <fieldset class="field endpoint">
+          <legend class="field-label">{{side.title}}</legend>
+          <select [id]="side.role + '-kind'" [attr.aria-label]="side.title + ' type'" (change)="selectKind(side, $any($event.target).value)" [disabled]="!!busy">
+            @for (option of endpointKinds[side.role]; track option.id) {
+              <option [value]="option.id" [selected]="side.kind === option.id"
+                [disabled]="!settings.left && (option.id === 'list' || option.id === 'library')">{{option.label}}</option>
             }
-          </div>
-          @if (selectedCardIssue) {
-            <p class="setup-note error">{{selectedCardIssue}}</p>
-          }
-        </div>
-        <div class="field">
-          @if (settings.profiles.length) {
-            <label for="list">ROM list</label>
-            <select id="list" [value]="selectedId" (change)="select($any($event.target).value)" [disabled]="!!busy">
-              <option value="">Choose a list</option>
-              @for (list of settings.profiles; track list.id) {
-                <option [value]="list.id" [selected]="list.id === selectedId">{{list.name}} · {{list.items?.length ?? list.entries?.length ?? 0}} ROMs</option>
+          </select>
+          @switch (side.kind) {
+            @case ('list') {
+              @if (settings.profiles.length) {
+                <label for="list">ROM list</label>
+                <select id="list" [value]="selectedId" (change)="select($any($event.target).value)" [disabled]="!!busy">
+                  <option value="">Choose a list</option>
+                  @for (list of settings.profiles; track list.id) {
+                    <option [value]="list.id" [selected]="list.id === selectedId">{{list.name}} · {{list.items?.length ?? list.entries?.length ?? 0}} ROMs</option>
+                  }
+                </select>
+              } @else {
+                <div class="field-row"><button class="primary" type="button" (click)="openList()" [disabled]="!!busy">Create ROM list</button></div>
               }
-            </select>
-          } @else {
-            <span class="field-label">ROM list</span>
-            <div class="field-row"><button class="primary" type="button" (click)="openList()" [disabled]="!!busy">Create ROM list</button></div>
+              <small>{{settings.left ?? 'No library selected'}}</small>
+            }
+            @case ('library') {
+              <small>{{settings.left ?? 'No library selected'}}</small>
+              <div class="field-row library-actions"><button type="button" class="quiet" (click)="pickLibrary()" [disabled]="!!busy">Manage library</button></div>
+            }
+            @case ('directory') {
+              <small>{{side.directory ?? 'No directory selected'}}</small>
+              <div class="field-row sd-actions">
+                <button type="button" (click)="pickDirectory(side)" [disabled]="!!busy">{{side.directory ? 'Change directory' : 'Choose directory'}}</button>
+                @if (side.directory) { <button class="quiet" type="button" (click)="rescanDirectory(side)" [disabled]="!!busy">Refresh</button> }
+              </div>
+            }
+            @case ('card') {
+              <div class="field-row">
+                <select [attr.aria-label]="side.title + ' SD card'" (change)="chooseDrive(side, $any($event.target).value)" [disabled]="!!busy">
+                  <option value="" [selected]="!side.drive">{{drives.length ? 'Select an SD card' : 'No SD cards detected'}}</option>
+                  @for (drive of drives; track drive.root) {
+                    <option [value]="drive.root" [selected]="drive.root === side.drive?.root">{{driveDisplay(drive)}}</option>
+                  }
+                </select>
+                <button class="quiet" type="button" (click)="refreshDrives()" [disabled]="!!busy">Refresh</button>
+              </div>
+              @if (side.folder) { <small>{{side.folder}}</small> }
+              <div class="field-row sd-actions">
+                <button class="quiet" type="button" (click)="ejectSdCard(side, ejectDialog)" [disabled]="!!busy || !side.drive">Eject SD card</button>
+                <button class="quiet" type="button" (click)="showCards(cardKey(side))" [disabled]="!!busy || !side.drive">{{side.drive?.metadata?.status === 'missing' ? 'Register in SD Cards' : 'Manage in SD Cards'}}</button>
+                @if (side.needsFolder) {
+                  <button class="quiet" type="button" (click)="pickSdFolder(side)" [disabled]="!!busy">{{side.folder ? 'Change ROM folder' : 'Choose ROM folder'}}</button>
+                }
+              </div>
+              @if (cardIssue(side); as issue) { <p class="setup-note error">{{issue}}</p> }
+            }
           }
-        </div>
-        <div class="setup-action"><button type="button" class="primary" (click)="compare()" [disabled]="!!busy || !!compareBlocker"
-          [attr.aria-describedby]="compareBlocker ? 'compare-reason' : null">Compare</button></div>
+        </fieldset>
+      }
+      <div class="setup-action"><button type="button" class="primary" (click)="compare()" [disabled]="!!busy || !!compareBlocker"
+        [attr.aria-describedby]="compareBlocker ? 'compare-reason' : null">{{comparison ? 'Compare again' : 'Compare'}}</button></div>
       @if (unresolvedFolders.length) {
         <section class="folder-resolution" aria-labelledby="folder-resolution-title">
           <div>
@@ -132,12 +147,13 @@
           <div class="actions"><button type="button" class="primary" (click)="saveFolderMappings()" [disabled]="!!busy">Save mappings</button></div>
         </section>
       }
+      @if (cardOptionsApply) {
       <section class="transfer-options" aria-labelledby="transfer-options-title">
         <h2 id="transfer-options-title">Transfer options</h2>
         <div class="transfer-options-fields">
           <div class="field">
             <label for="sd-firmware">SD card firmware</label>
-            <select id="sd-firmware" [value]="firmware" (change)="selectFirmware($any($event.target).value)" [disabled]="!!busy || !selectedDrive">
+            <select id="sd-firmware" [value]="firmware" (change)="selectFirmware($any($event.target).value)" [disabled]="!!busy || !destination.drive">
               <option value="" [selected]="!firmware">Unspecified</option>
               @for (option of firmwareOptions; track option.id) {
                 <option [value]="option.id" [selected]="firmware === option.id">{{option.label}}</option>
@@ -149,7 +165,7 @@
             <select id="transfer-artwork" [value]="transferArtwork" (change)="selectTransferArtwork($any($event.target).value)"
               [disabled]="!!busy" [attr.aria-describedby]="transferArtworkHint ? 'transfer-artwork-hint' : null">
               <option value="firmware-default" [selected]="transferArtwork === 'firmware-default'">Firmware default</option>
-              <option value="use-list-setting" [selected]="transferArtwork === 'use-list-setting'">Use list setting</option>
+              @if (source.kind === 'list') { <option value="use-list-setting" [selected]="transferArtwork === 'use-list-setting'">Use list setting</option> }
               @for (media of mediaOptions; track media.id) {
                 <option [value]="media.id" [selected]="transferArtwork === media.id">{{media.label}}</option>
               }
@@ -164,13 +180,14 @@
         @if (includeBios) {
           @if (firmware === 'generic') {
             <div class="field">
-              <button type="button" (click)="pickGenericBiosFolder()" [disabled]="!!busy || !selectedDrive">{{genericBiosFolder ? 'Change BIOS folder on SD' : 'Choose BIOS folder on SD'}}</button>
+              <button type="button" (click)="pickGenericBiosFolder()" [disabled]="!!busy || !destination.drive">{{genericBiosFolder ? 'Change BIOS folder on SD' : 'Choose BIOS folder on SD'}}</button>
               @if (genericBiosFolder) { <small>{{genericBiosFolder}}</small> }
             </div>
           } @else if (firmwareFolder) { <small class="muted">On-card destination /{{firmwareFolder}}</small> }
           @if (biosSetupIssue) { <p class="setup-note">{{biosSetupIssue}} Compare can run for ROMs only.</p> }
         }
       </section>
+      }
       @if (compareBlocker) { <p class="setup-note" id="compare-reason">{{compareBlocker}}</p> }
     </section>
     <section class="panel comparison" aria-labelledby="comparison-title">
@@ -179,30 +196,40 @@
       <div class="result-head">
         <div><h2 id="comparison-title" tabindex="-1">Results</h2>
           @if (comparison; as result) {
-            <small>{{profile?.name}} · {{selectedDrive?.name || selectedDrive?.root}} · {{result.rows.length}} listed</small>
+            <small>{{endpointLabel(source)}} → {{endpointLabel(destination)}} · {{result.rows.length}} {{source.kind === 'list' ? 'listed' : result.rows.length === 1 ? 'entry' : 'entries'}}</small>
+            <small>Matched by system and filename. File contents are not compared.</small>
           }
         </div>
       </div>
       @if (comparison; as result) {
         <div class="result-action-groups">
-          <section class="result-action-group" aria-labelledby="sd-card-actions">
-            <h3 id="sd-card-actions">SD Card</h3>
-            <div class="actions">
-              <button type="button" class="primary" (click)="copy('to-card')" [disabled]="!!busy || !toCard" aria-describedby="bulk-copy-scope">Upload ROMs ({{toCard}})</button>
-              <button type="button" (click)="uploadArtwork()" [disabled]="!!busy || !artworkReady">Upload artwork ({{artworkReady}})</button>
-              <button type="button" (click)="reviewBiosUpload(biosReviewDialog)" [disabled]="!!busy || !biosReady">Upload BIOS ({{biosReady}})</button>
-              <button type="button" class="delete-list" (click)="previewRemoval(removeDialog)" [disabled]="!!busy || !result.rows.length">Remove Unlisted ROMs…</button>
-            </div>
-          </section>
-          <section class="result-action-group" aria-labelledby="local-library-actions">
-            <h3 id="local-library-actions">Local Library</h3>
-            <div class="actions">
-              <button type="button" (click)="pickLibrary(sdFolder)" [disabled]="!!busy || !sdFolder" aria-describedby="bulk-copy-scope">Import from SD</button>
-              <button type="button" disabled aria-describedby="bios-download-note">Download BIOS</button>
-            </div>
-            <small id="bios-download-note">BIOS download is currently unavailable.</small>
-          </section>
-          <small id="bulk-copy-scope">Bulk ROM copy uses the full selected list.</small>
+          @if (destination.kind !== 'library') {
+            <section class="result-action-group" aria-labelledby="transfer-actions">
+              <h3 id="transfer-actions">{{destination.kind === 'card' ? 'SD Card' : 'Destination directory'}}</h3>
+              <div class="actions">
+                <button type="button" class="primary" (click)="copy()" [disabled]="!!busy || !result.capabilities.copy || !toCard" aria-describedby="bulk-copy-scope">{{destination.kind === 'card' ? 'Upload ROMs' : 'Export ROMs'}} ({{toCard}})</button>
+                @if (cardOptionsApply) {
+                  <button type="button" (click)="uploadArtwork()" [disabled]="!!busy || !result.capabilities.cardExtras || !artworkReady">Upload artwork ({{artworkReady}})</button>
+                  <button type="button" (click)="reviewBiosUpload(biosReviewDialog)" [disabled]="!!busy || !result.capabilities.cardExtras || !biosReady">Upload BIOS ({{biosReady}})</button>
+                }
+                @if (source.kind === 'list' && destination.kind === 'card') {
+                  <button type="button" class="delete-list" (click)="previewRemoval(removeDialog)" [disabled]="!!busy || !result.capabilities.removal">Remove Unlisted ROMs…</button>
+                }
+              </div>
+              @if (result.capabilities.copyBlocker; as reason) { <small class="setup-note error">Transfers are unavailable. {{reason}}</small> }
+            </section>
+          }
+          @if (importPlan; as plan) {
+            <section class="result-action-group" aria-labelledby="local-library-actions">
+              <h3 id="local-library-actions">Local Library</h3>
+              <div class="actions">
+                <button type="button" (click)="pickLibrary(plan.root)" [disabled]="!!busy">{{plan.label}}</button>
+              </div>
+              <small>Imports are reviewed on Setup.</small>
+            </section>
+          }
+          @if (destination.kind !== 'library') { <small id="bulk-copy-scope">Bulk ROM copy adds every source-only ROM. Existing files are kept.</small> }
+          @else { <small>The managed library is read-only here.</small> }
         </div>
       }
       @if (error) { <p class="result-status error" role="alert">{{error}}</p> }
@@ -221,14 +248,17 @@
               Checking BIOS files…
             } @else if (progress) {
               @switch (progress.phase) {
-                @case ('scan-library') { Scanning the local library… }
-                @case ('scan-card') { Scanning the SD card… }
+                @case ('scan-source') { Scanning the source… }
+                @case ('scan-destination') { Scanning the destination… }
                 @case ('match-names') { Matching filenames · {{progress.checked}} of {{progress.total}} }
               }
             } @else { {{busy}} }
           </span>
           @if (activeCopyId !== null) {
             <button type="button" (click)="cancelCopy()" [disabled]="copyCancelPending">{{copyCancelPending ? 'Cancelling…' : 'Cancel copy'}}</button>
+          }
+          @if (activeCompareId !== null) {
+            <button type="button" (click)="cancelCompare()" [disabled]="compareCancelPending">{{compareCancelPending ? 'Cancelling…' : 'Cancel comparison'}}</button>
           }
           </div>
           <progress aria-labelledby="comparison-progress-label"
@@ -252,7 +282,7 @@
         }
         @if (report.cardWarning) { <p>{{report.cardWarning}}</p> }
         @if (report.cancelled || report.issues.length) {
-          <p>Completed copies are kept. {{report.issues.length ? 'Check the issues above and reconnect the SD card if needed. ' : ''}}Compare again to see what remains.</p>
+          <p>Completed copies are kept. {{report.issues.length ? 'Check the issues above and reconnect the drive if needed. ' : ''}}Compare again to see what remains.</p>
         }
       </div>
       }
@@ -268,9 +298,9 @@
             @if (romResultsOpen) {
               <div class="stats" aria-label="Comparison counts">
                 <div><b class="green">{{counts.matching}}</b><small>Matching ROMs</small></div>
-                <div><b class="blue">{{toCard}}</b><small>Only in library</small></div>
-                <div><b class="blue">{{counts['only-b']}}</b><small>Only on SD</small></div>
-                <div><b>{{counts.missing}}</b><small>Missing from both</small></div>
+                <div><b class="blue">{{toCard}}</b><small>Only in source</small></div>
+                <div><b class="blue">{{counts['only-b']}}</b><small>Only in destination</small></div>
+                @if (source.kind === 'list') { <div><b>{{counts.missing}}</b><small>Missing from both</small></div> }
                 <div><b class="amber">{{counts['needs-review']}}</b><small>Needs review</small></div>
               </div>
               @let groups = resultGroups;
@@ -290,7 +320,7 @@
               @if (groups.length) {
                 <div class="table-wrap" role="region" tabindex="0" aria-label="ROM comparison table">
                   <table class="compare-table" aria-labelledby="comparison-title">
-                    <thead><tr><th scope="col">ROM</th><th scope="col">Local Library</th><th scope="col">SD Card</th><th scope="col">Action</th></tr></thead>
+                    <thead><tr><th scope="col">ROM</th><th scope="col">Source</th><th scope="col">Destination</th><th scope="col">Action</th></tr></thead>
                     @for (group of groups; track group.id) {
                       <tbody>
                         <tr class="system-row"><th scope="rowgroup" colspan="4">
@@ -332,8 +362,18 @@
                             </td>
                             <td>
                               @switch (row.status) {
-                                @case ('only-a') { <button class="quiet table-link" type="button" [disabled]="!!busy" [attr.aria-label]="'Copy ' + row.path + ' to SD'" (click)="copy('to-card', row.index)">Copy to SD</button> }
-                                @case ('only-b') { <button class="quiet table-link" type="button" [disabled]="!!busy" [attr.aria-label]="'Copy ' + row.path + ' to library'" (click)="pickLibrary(sdFolder,row.right[0])">Import from SD</button> }
+                                @case ('only-a') {
+                                  @if (destination.kind !== 'library') {
+                                    <button class="quiet table-link" type="button" [disabled]="!!busy || !result.capabilities.copy" [attr.aria-label]="'Copy ' + row.path + ' to the destination'" (click)="copy(row.index)">{{destination.kind === 'card' ? 'Copy to SD' : 'Export'}}</button>
+                                  } @else if (importPlan?.rows === 'only-a') {
+                                    <button class="quiet table-link" type="button" [disabled]="!!busy" [attr.aria-label]="'Import ' + row.path + ' to the library'" (click)="importRow(row)">Import</button>
+                                  }
+                                }
+                                @case ('only-b') {
+                                  @if (importPlan?.rows === 'only-b') {
+                                    <button class="quiet table-link" type="button" [disabled]="!!busy" [attr.aria-label]="'Import ' + row.path + ' to the library'" (click)="importRow(row)">Import</button>
+                                  }
+                                }
                                 @case ('needs-review') {
                                   <button class="quiet table-link" type="button" [disabled]="!!busy" [attr.aria-expanded]="expandedReview.has(row.index)" [attr.aria-controls]="expandedReview.has(row.index) ? 'review-' + row.index : null" (click)="toggleReview(row.index)">
                                     {{expandedReview.has(row.index) ? 'Hide paths' : 'Review paths'}}
@@ -345,12 +385,12 @@
                           @if (expandedReview.has(row.index)) {
                             <tr class="review" [id]="'review-' + row.index"><td colspan="4">
                               <div class="review-columns">
-                                <div><strong>Local Library</strong>
+                                <div><strong>Source</strong>
                                   @for (path of row.left; track path) { <div class="result-path file-name">{{path}}</div> }
                                   @for (path of row.leftBlocked; track path) { <div class="result-path">Blocked path · <span class="file-name">{{path}}</span></div> }
                                   @if (!row.left.length && !row.leftBlocked.length) { <div class="subtle">Missing</div> }
                                 </div>
-                                <div><strong>SD Card</strong>
+                                <div><strong>Destination</strong>
                                   @for (path of row.right; track path) { <div class="result-path file-name">{{path}}</div> }
                                   @for (path of row.rightBlocked; track path) { <div class="result-path">Blocked path · <span class="file-name">{{path}}</span></div> }
                                   @if (!row.right.length && !row.rightBlocked.length) { <div class="subtle">Missing</div> }
@@ -373,6 +413,7 @@
             }
           </div>
         </section>
+        @if (cardOptionsApply) {
         <section class="result-section" aria-labelledby="bios-results-heading">
           <h3 id="bios-results-heading">
             <button type="button" class="result-toggle quiet" [attr.aria-expanded]="biosResultsOpen" aria-controls="bios-results" (click)="biosResultsOpen = !biosResultsOpen">
@@ -402,6 +443,7 @@
             }
           </div>
         </section>
+        }
       } @else if (!resultsBusy && !error) {
         <div class="empty"><h3>No comparison yet</h3>
           @if (!compareBlocker) { <p class="muted">Select Compare to see what is on each side.</p> }
@@ -941,7 +983,7 @@
       <div class="destination-plans">
         @for (plan of review.plans; track plan.key) {
           <div class="destination-plan">
-            <div><strong>{{plan.label}}</strong><small>{{plan.direction === 'to-card' ? 'SD card destination' : 'Local library destination'}}</small></div>
+            <div><strong>{{plan.label}}</strong><small>Destination folder</small></div>
             <div class="destination-actions">
               @if (plan.proposed) {
                 <button type="button" (click)="createSuggestedDestination(plan)" [disabled]="!!busy">Create suggested folder: {{plan.proposed}}</button>
@@ -1050,7 +1092,7 @@
     <h2 id="remove-roms-title">Remove unlisted ROMs</h2>
     @if (removalPreview; as preview) {
       @if (preview.files.length) {
-        <p>Permanently remove {{preview.files.length}} {{preview.files.length === 1 ? 'file' : 'files'}} ({{formatBytes(preview.totalBytes)}}) from <strong>{{sdFolder}}</strong> using “{{profile?.name}}”.</p>
+        <p>Permanently remove {{preview.files.length}} {{preview.files.length === 1 ? 'file' : 'files'}} ({{formatBytes(preview.totalBytes)}}) from <strong>{{destination.folder}}</strong> using “{{profile?.name}}”.</p>
         <ul class="removal-files" tabindex="0" aria-label="Files to remove">
           @for (file of preview.files; track file.path) {
             <li><span class="file-name">{{file.path}}</span><small>{{formatBytes(file.bytes)}}</small></li>

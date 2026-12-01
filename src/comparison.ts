@@ -1,6 +1,6 @@
+/** `only-a` is source only and `only-b` is destination only. */
 export type Status = 'matching' | 'only-a' | 'only-b' | 'missing' | 'needs-review';
 export type ResultFilter = 'differences' | 'only-a' | 'only-b' | 'needs-review' | 'all';
-export type CopyMode = 'to-card' | 'to-library';
 
 export interface Row {
   system: string;
@@ -35,10 +35,10 @@ export function visibleRows(rows: Row[], filter: ResultFilter, query: string, sy
     });
 }
 
-export function copySelections(rows: Row[], mode: CopyMode, rowIndex?: number) {
+/** Rows a transfer may add to the destination: all of them, or one row. */
+export function copySelections(rows: Row[], rowIndex?: number) {
   return rows.flatMap((row, index) => {
     if (rowIndex !== undefined && rowIndex !== index) return [];
-    const direction = row.status === 'only-a' ? 'to-card' : row.status === 'only-b' ? 'to-library' : null;
-    return direction === mode ? [{ index, direction }] : [];
+    return row.status === 'only-a' ? [{ index, direction: 'to-card' as const }] : [];
   });
 }

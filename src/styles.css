@@ -390,9 +390,21 @@ main {
 .setup {
   padding: 16px 18px;
   display: grid;
-  grid-template-columns: repeat(3,minmax(0,1fr)) auto;
+  grid-template-columns: repeat(2,minmax(0,1fr)) auto;
   align-items: start;
   gap: 14px;
+}
+
+.endpoint {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  align-content: start;
+}
+
+.endpoint legend {
+  padding: 0;
+  margin-bottom: 6px;
 }
 
 .field {

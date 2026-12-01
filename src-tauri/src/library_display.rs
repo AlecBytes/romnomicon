@@ -113,6 +113,7 @@ mod tests {
             mappings_path: root.join("folder-mappings.json"),
             _instance: fs::File::create(root.join("instance.lock")).unwrap(),
             copying: Mutex::new(None),
+            compare: Default::default(),
             card_write: Mutex::new(()),
             card_access: RwLock::new(()),
             artwork: Mutex::new(ArtworkRegistry::default()),

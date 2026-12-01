@@ -30,8 +30,9 @@ pub use systems::{
     FolderClassification, FolderMappings, FolderPreview, ListItem, SystemDefinition,
 };
 pub use workflow::{
-    compare, Comparison, ComparisonProgress, ComparisonRow, CopyDirection, CopyProgress,
-    CopyReport, CopySelection, RemovalPreview, RemovalReport,
+    compare, compare_inventories, compare_with, Comparison, ComparisonProgress, ComparisonRow,
+    CopyDirection, CopyProgress, CopyReport, CopySelection, InventorySide, RemovalPreview,
+    RemovalReport,
 };
 #[cfg(windows)]
 pub use workflow::{

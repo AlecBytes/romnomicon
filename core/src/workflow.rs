@@ -91,8 +91,8 @@ pub struct Comparison {
 #[derive(Serialize)]
 #[serde(tag = "phase", rename_all = "kebab-case")]
 pub enum ComparisonProgress {
-    ScanLibrary,
-    ScanCard,
+    ScanSource,
+    ScanDestination,
     MatchNames { checked: usize, total: usize },
 }
 
@@ -160,22 +160,13 @@ impl Side {
             root.to_owned()
         };
         let mut names: BTreeMap<NameKey, Vec<String>> = BTreeMap::new();
-        let mut blocked: BTreeMap<NameKey, Vec<String>> = BTreeMap::new();
         for path in inventory.files.values() {
             check()?;
             if let Some(key) = path_key(single, path) {
                 names.entry(key).or_default().push(path.clone());
             }
         }
-        for path in &inventory.blocked {
-            check()?;
-            if let Some(key) = path_key(single, path) {
-                blocked
-                    .entry((key.0, fold(&key.1)))
-                    .or_default()
-                    .push(path.clone());
-            }
-        }
+        let blocked = blocked_names(single, &inventory, check)?;
         Ok(Self {
             base,
             inventory,
@@ -183,6 +174,44 @@ impl Side {
             names,
             blocked,
         })
+    }
+
+    /// Index this side's launch entries (disc descriptors group their tracks)
+    /// as logical list items. A descriptor that cannot be resolved blocks its row.
+    fn launch_items(&mut self, check: &dyn Fn() -> Outcome<()>) -> Outcome<Vec<ListItem>> {
+        let single = self.single.clone();
+        let to_logical = |path: &str| {
+            let (folder, tail) = path.split_once('/').ok_or("Missing system folder.")?;
+            let system = single.clone().unwrap_or_else(|| system_id(folder));
+            Ok(format!("{system}/{tail}"))
+        };
+        group_entries(&self.base, &mut self.inventory, &to_logical, &recognized, check)?;
+        self.blocked = blocked_names(self.single.as_deref(), &self.inventory, check)?;
+        let mut items = Vec::new();
+        for path in self
+            .inventory
+            .entries
+            .values()
+            .map(|entry| &entry.path)
+            .chain(&self.inventory.blocked)
+        {
+            check()?;
+            let (Some((system, _)), Some((_, tail))) = (
+                path_key(self.single.as_deref(), path),
+                path.split_once('/'),
+            ) else {
+                continue;
+            };
+            let item = ListItem {
+                system,
+                path: tail.to_owned(),
+                pc_hint: None,
+            };
+            if recognized(&format!("{}/{}", item.system, item.path)) && item.validate().is_ok() {
+                items.push(item);
+            }
+        }
+        Ok(items)
     }
 
     fn paths(&self, key: &NameKey) -> &[String] {
@@ -256,6 +285,24 @@ pub(crate) fn bios_rom_paths(
     Ok(present)
 }
 
+fn blocked_names(
+    single: Option<&str>,
+    inventory: &Inventory,
+    check: &dyn Fn() -> Outcome<()>,
+) -> Outcome<BTreeMap<NameKey, Vec<String>>> {
+    let mut blocked: BTreeMap<NameKey, Vec<String>> = BTreeMap::new();
+    for path in &inventory.blocked {
+        check()?;
+        if let Some(key) = path_key(single, path) {
+            blocked
+                .entry((key.0, fold(&key.1)))
+                .or_default()
+                .push(path.clone());
+        }
+    }
+    Ok(blocked)
+}
+
 fn filename(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
@@ -292,81 +339,188 @@ fn check_separate_roots(library: &Path, card: &Path) -> Outcome<()> {
     Ok(())
 }
 
+/// Compare the listed titles between two ROM folders. Matching is by canonical
+/// system and exact filename; file contents are not compared.
 pub fn compare(
     left: &Path,
     right: &Path,
     items: &[ListItem],
+    progress: impl FnMut(ComparisonProgress),
+) -> Outcome<Comparison> {
+    compare_with(
+        (left, "Source"),
+        (right, "Destination"),
+        items,
+        progress,
+        &|| Ok(()),
+    )
+}
+
+/// [`compare`] with cancellation and caller-provided side names for errors.
+pub fn compare_with(
+    (left, left_name): (&Path, &str),
+    (right, right_name): (&Path, &str),
+    items: &[ListItem],
     mut progress: impl FnMut(ComparisonProgress),
+    check: &dyn Fn() -> Outcome<()>,
 ) -> Outcome<Comparison> {
     for entry in items {
         entry.validate()?;
     }
     let systems = items.iter().map(|item| item.system.as_str()).collect();
-    progress(ComparisonProgress::ScanLibrary);
-    let left = Side::open(left, &systems).map_err(|error| format!("Local ROM Library: {error}"))?;
-    progress(ComparisonProgress::ScanCard);
-    let right = Side::open(right, &systems).map_err(|error| format!("SD card: {error}"))?;
+    progress(ComparisonProgress::ScanSource);
+    let left = Side::open_with(left, &systems, check)
+        .map_err(|error| format!("{left_name}: {error}"))?;
+    progress(ComparisonProgress::ScanDestination);
+    let right = Side::open_with(right, &systems, check)
+        .map_err(|error| format!("{right_name}: {error}"))?;
     let total = items.len();
     progress(ComparisonProgress::MatchNames { checked: 0, total });
     let mut rows = Vec::with_capacity(total);
     for (index, item) in items.iter().enumerate() {
+        check()?;
         let key = item_key(item);
-        let left_paths = left.paths(&key);
-        let right_paths = right.paths(&key);
-        let left_blocked = left.blocked_paths(&key);
-        let right_blocked = right.blocked_paths(&key);
-        let left_ambiguous = !left_paths.is_empty()
-            && right_paths.is_empty()
+        let left_ambiguous = !left.paths(&key).is_empty()
+            && right.paths(&key).is_empty()
             && left.unique_source(item, &key).is_none();
-        let right_ambiguous = !right_paths.is_empty()
-            && left_paths.is_empty()
+        let right_ambiguous = !right.paths(&key).is_empty()
+            && left.paths(&key).is_empty()
             && right.unique_source(item, &key).is_none();
-        let status = match (left_paths.is_empty(), right_paths.is_empty()) {
-            (false, false) => "matching",
-            _ if !left_blocked.is_empty()
-                || !right_blocked.is_empty()
-                || left_ambiguous
-                || right_ambiguous =>
-            {
-                "needs-review"
-            }
-            (true, true) => "missing",
-            (false, true) => "only-a",
-            (true, false) => "only-b",
-        };
-        rows.push(ComparisonRow {
-            system: item.system.clone(),
-            path: item.path.clone(),
-            left: left_paths.to_vec(),
-            right: right_paths.to_vec(),
-            left_blocked: left_blocked.to_vec(),
-            right_blocked: right_blocked.to_vec(),
-            left_ambiguous,
-            right_ambiguous,
-            status,
-        });
+        rows.push(row(item, &left, &right, left_ambiguous, right_ambiguous));
         let checked = index + 1;
         if checked % 128 == 0 || checked == total {
             progress(ComparisonProgress::MatchNames { checked, total });
         }
     }
-    let issues = left
-        .inventory
-        .issues
-        .iter()
-        .map(|issue| format!("Local ROM Library: {issue}"))
-        .chain(
-            right
-                .inventory
+    Ok(finish(rows, left, left_name, right, right_name))
+}
+
+/// One side of a whole-inventory comparison.
+pub struct InventorySide<'a> {
+    pub root: &'a Path,
+    /// Indexed entries (the managed library). `None` scans the folder.
+    pub items: Option<Vec<ListItem>>,
+    pub name: &'a str,
+}
+
+/// Compare everything on both sides. Returns one logical item per row, in row
+/// order, so a reviewed transfer can refer to rows by index. A filename found at
+/// several paths on one side and nowhere on the other needs review.
+pub fn compare_inventories(
+    source: InventorySide<'_>,
+    destination: InventorySide<'_>,
+    mut progress: impl FnMut(ComparisonProgress),
+    check: &dyn Fn() -> Outcome<()>,
+) -> Outcome<(Vec<ListItem>, Comparison)> {
+    progress(ComparisonProgress::ScanSource);
+    let (left, left_items) = open_inventory(&source, BTreeSet::new(), check)
+        .map_err(|error| format!("{}: {error}", source.name))?;
+    progress(ComparisonProgress::ScanDestination);
+    let source_systems = left_items.iter().map(|item| item.system.clone()).collect();
+    let (right, right_items) = open_inventory(&destination, source_systems, check)
+        .map_err(|error| format!("{}: {error}", destination.name))?;
+    // The source item wins, so a transfer refers to the source's own path.
+    let mut union = BTreeMap::<NameKey, ListItem>::new();
+    for item in left_items.into_iter().chain(right_items) {
+        union.entry(item_key(&item)).or_insert(item);
+    }
+    let total = union.len();
+    progress(ComparisonProgress::MatchNames { checked: 0, total });
+    let mut items = Vec::with_capacity(total);
+    let mut rows = Vec::with_capacity(total);
+    for (index, (key, item)) in union.into_iter().enumerate() {
+        check()?;
+        let left_ambiguous = left.paths(&key).len() > 1 && right.paths(&key).is_empty();
+        let right_ambiguous = right.paths(&key).len() > 1 && left.paths(&key).is_empty();
+        rows.push(row(&item, &left, &right, left_ambiguous, right_ambiguous));
+        items.push(item);
+        let checked = index + 1;
+        if checked % 128 == 0 || checked == total {
+            progress(ComparisonProgress::MatchNames { checked, total });
+        }
+    }
+    let comparison = finish(rows, left, source.name, right, destination.name);
+    Ok((items, comparison))
+}
+
+/// Open one side and return its entries. `systems` lets a loose folder holding a
+/// single other-side system be read as that system's folder.
+fn open_inventory(
+    side: &InventorySide<'_>,
+    mut systems: BTreeSet<String>,
+    check: &dyn Fn() -> Outcome<()>,
+) -> Outcome<(Side, Vec<ListItem>)> {
+    for item in side.items.iter().flatten() {
+        item.validate()?;
+        systems.insert(item.system.clone());
+    }
+    let systems = systems.iter().map(String::as_str).collect();
+    let mut opened = Side::open_with(side.root, &systems, check)?;
+    let items = match &side.items {
+        Some(items) => items.clone(),
+        None => opened.launch_items(check)?,
+    };
+    Ok((opened, items))
+}
+
+fn row(
+    item: &ListItem,
+    left: &Side,
+    right: &Side,
+    left_ambiguous: bool,
+    right_ambiguous: bool,
+) -> ComparisonRow {
+    let key = item_key(item);
+    let left_paths = left.paths(&key);
+    let right_paths = right.paths(&key);
+    let left_blocked = left.blocked_paths(&key);
+    let right_blocked = right.blocked_paths(&key);
+    let status = match (left_paths.is_empty(), right_paths.is_empty()) {
+        (false, false) => "matching",
+        _ if !left_blocked.is_empty()
+            || !right_blocked.is_empty()
+            || left_ambiguous
+            || right_ambiguous =>
+        {
+            "needs-review"
+        }
+        (true, true) => "missing",
+        (false, true) => "only-a",
+        (true, false) => "only-b",
+    };
+    ComparisonRow {
+        system: item.system.clone(),
+        path: item.path.clone(),
+        left: left_paths.to_vec(),
+        right: right_paths.to_vec(),
+        left_blocked: left_blocked.to_vec(),
+        right_blocked: right_blocked.to_vec(),
+        left_ambiguous,
+        right_ambiguous,
+        status,
+    }
+}
+
+fn finish(
+    rows: Vec<ComparisonRow>,
+    left: Side,
+    left_name: &str,
+    right: Side,
+    right_name: &str,
+) -> Comparison {
+    let issues = [(left_name, &left), (right_name, &right)]
+        .into_iter()
+        .flat_map(|(name, side)| {
+            side.inventory
                 .issues
                 .iter()
-                .map(|issue| format!("SD card: {issue}")),
-        )
+                .map(move |issue| format!("{name}: {issue}"))
+        })
         .collect();
-    Ok(Comparison {
+    Comparison {
         rows,
         issues,
         library_base: left.base,
         card_base: right.base,
-    })
+    }
 }

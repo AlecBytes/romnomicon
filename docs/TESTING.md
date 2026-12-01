@@ -119,3 +119,16 @@ Manual checks with the Windows executable:
 - Choose **Compare** on a connected card and check that the card, ROM folder, firmware and default list are prefilled and that nothing is compared or copied. On Compare, check that **Manage in SD Cards** focuses the selected card and that conflicts link back to SD Cards.
 - Mount a cloned card, or the same marker on two volumes, and check **Duplicate card ID**. Reformat a card that keeps its marker and check **Identity changed**. Resolve each one through **This is the same card** or a new ID. Check that an invalid or newer-version marker is reported and preserved.
 - Check **Open in Explorer** and **Eject**, including the multi-slot reader confirmation and a card held open by another app. Check that **Forget…** removes only the local entry and that the card can be registered again.
+
+## Compare endpoints
+
+Interactive checklist: [compare-endpoints-manual-tests.html](../testing/UI/compare-endpoints-manual-tests.html).
+
+- Run `cargo test --workspace --locked` for whole-directory comparison and additive export with disc dependencies, ambiguous and broken entries, cancellation, indexed library items, endpoint parsing, stale sessions, reviewed-row selection, overlapping and library destinations, swapped destination volumes, missing folders and unresolved system folders.
+- Compare each allowed pair: list, library, directory and card sources against card, directory and library destinations. Check that a list cannot be a destination and that comparing writes nothing.
+- With no library, compare two directories and then two disposable cards, and export from one to the other.
+- Export a list into an empty directory, approve the proposed system folders, and verify the copied files and disc dependencies. Run it again and check that existing files are kept.
+- Check that transfers are disabled with a reason for a library destination, a destination inside any managed library, overlapping or identical folders, and a duplicate or identity-changed destination card.
+- After comparing, change the list, swap the destination drive, or remove a folder, and check that the transfer asks for a new comparison.
+- Check that artwork and BIOS actions appear only for a list or library source going to a card, and **Remove Unlisted ROMs** only for a saved list going to a card.
+- Cancel a long comparison and a transfer. Check that Import opens Setup with the correct source folder.

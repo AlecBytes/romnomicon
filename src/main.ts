@@ -4,7 +4,8 @@ import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-dialog';
-import { copySelections, summarize, visibleRows, type CopyMode, type ResultFilter, type Row } from './comparison';
+import { copySelections, summarize, visibleRows, type ResultFilter, type Row } from './comparison';
+import { CompareEndpoint, endpointKinds, isManaged, type Capabilities, type EndpointKind } from './compare-endpoints';
 import { systemArtwork } from './system-artwork';
 import { ManagedLibrary } from './library';
 import { SdCards } from './sd-cards';
@@ -50,14 +51,13 @@ type LibraryDisplayControl = {
 const noArtwork = { value: 'none', label: 'None' } as const;
 const libraryRomArtOptions = [noArtwork, ...mediaOptions.map(({ id, label }) => ({ value: id, label }))];
 const onOffOptions = [{ value: true, label: 'On' }, { value: false, label: 'Off' }] as const;
-interface Comparison { rows: Row[]; issues: string[]; transferArtwork: ResolvedTransferArtwork; }
-type ComparisonProgress = { phase: 'scan-library' | 'scan-card' } | { phase: 'match-names'; checked: number; total: number };
+interface Comparison { session: string; capabilities: Capabilities; rows: Row[]; issues: string[]; transferArtwork: ResolvedTransferArtwork; }
+type ComparisonProgress = { phase: 'scan-source' | 'scan-destination' } | { phase: 'match-names'; checked: number; total: number };
 interface CopyReport { copied: number; bios_copied: number; artwork_copied: number; artwork_issues: string[]; issues: string[]; cancelled: boolean; cardWarning: string | null; }
 interface CopyProgress { checked: number; total: number; current: string; }
-interface CopyFolderPlan { key: string; direction: 'to-card' | 'to-library'; system: string; label: string; candidates: string[]; proposed: string | null; createOptions: string[]; }
+interface CopyFolderPlan { key: string; direction: 'to-card'; system: string; label: string; candidates: string[]; proposed: string | null; createOptions: string[]; }
 interface RemovalPreview { files: { path: string; bytes: number }[]; totalBytes: number; }
 interface RemovalReport { removed: number; issues: string[]; }
-interface FolderClassification { name: string; system: string | null; status: 'recognized' | 'custom' | 'non-rom' | 'unresolved' | 'ignored'; romLikeFiles: number; }
 type Systems = [string, string, string[]][];
 interface ReferenceStatus {
   info: { provider: string; snapshot: string; homepage: string; terms: string; license: string; records: number; systems: string[]; sources: { provider: string; homepage: string; terms: string; snapshot: string }[] } | null;
@@ -119,13 +119,16 @@ class RomCurator implements OnInit {
   private windowResizeTimer: ReturnType<typeof setTimeout> | null = null;
   private windowSizeDraftDirty = false;
   drives: Drive[] = [];
-  selectedDrive: Drive | null = null;
+  readonly source = new CompareEndpoint('source', 'list');
+  readonly destination = new CompareEndpoint('destination', 'card');
+  readonly endpoints = [this.source, this.destination];
+  readonly endpointKinds = endpointKinds;
+  private ejectSide: CompareEndpoint | null = null;
+  activeCompareId: number | null = null;
+  compareCancelPending = false;
+  private nextCompareId = 0;
   /** SD Cards row to focus when the page opens from Compare. */
   cardsFocus: string | null = null;
-  sdFolder: string | null = null;
-  needsSdFolder = false;
-  sdFallback: string | null = null;
-  folderLayout: FolderClassification[] = [];
   folderChoices = new Map<string, string>();
   systems: Systems = [];
   importSource:string|null=null;
@@ -211,7 +214,7 @@ class RomCurator implements OnInit {
   biosReview: BiosPreview | null = null;
   biosPreviewError = '';
   biosChecking = false;
-  folderReview: { mode: CopyMode; rowIndex?: number; plans: CopyFolderPlan[]; destinations: Map<string, string>; existingDestinations: Set<string> } | null = null;
+  folderReview: { rowIndex?: number; plans: CopyFolderPlan[]; destinations: Map<string, string>; existingDestinations: Set<string> } | null = null;
   folderReviewErrors = new Map<string, string>();
   readonly firmwareOptions = firmwareOptions;
   readonly biosStatus: Record<BiosPreviewRow['status'], string> = {
@@ -221,8 +224,8 @@ class RomCurator implements OnInit {
 
   readonly resultFilters: readonly { id: ResultFilter; label: string }[] = [
     { id: 'differences', label: 'Differences' },
-    { id: 'only-a', label: 'Only in library' },
-    { id: 'only-b', label: 'Only on SD' },
+    { id: 'only-a', label: 'Only in source' },
+    { id: 'only-b', label: 'Only in destination' },
     { id: 'needs-review', label: 'Needs review' },
     { id: 'all', label: 'All' }
   ];
@@ -244,6 +247,7 @@ class RomCurator implements OnInit {
       this.selectedId = this.settings.profiles[0]?.id ?? '';
       this.syncWindowSizeInputs();
       this.page = this.settings.left ? 'library' : 'setup';
+      this.normalizeEndpoints();
       this.loaded=true;
     });
   }
@@ -262,14 +266,45 @@ class RomCurator implements OnInit {
 
   get profile() { return this.settings.profiles.find(item => item.id === this.selectedId); }
   get compareBlocker() {
-    if (!this.settings.left) return 'Choose the Local ROM Library.';
-    if (!this.selectedDrive) return 'Select an SD card.';
-    if (!this.sdFolder) return this.needsSdFolder ? 'Choose the ROM folder on the SD card.' : 'Select or refresh the SD card.';
-    if (this.unresolvedFolders.length) return `Map or ignore ${this.unresolvedFolders.length} unrecognized ROM ${this.unresolvedFolders.length === 1 ? 'folder' : 'folders'}.`;
-    if (!this.profile) return 'Choose or create a ROM list.';
+    for (const side of this.endpoints) {
+      const issue = side.blocker(!!this.settings.left);
+      if (issue) return issue;
+      if (side.kind === 'list' && !this.profile) return 'Choose or create a ROM list.';
+    }
+    const unresolved = this.unresolvedFolders.length;
+    if (unresolved) return `Map or ignore ${unresolved} unrecognized ROM ${unresolved === 1 ? 'folder' : 'folders'}.`;
     return '';
   }
-  get unresolvedFolders() { return this.folderLayout.filter(folder => folder.status === 'unresolved'); }
+  get unresolvedFolders() {
+    return [...new Map(this.endpoints.flatMap(side => side.unresolved).map(folder => [folder.name, folder])).values()];
+  }
+  /** Artwork, BIOS and transfer options apply to a library or list source going to a card. */
+  get cardOptionsApply() { return isManaged(this.source.kind) && this.destination.kind === 'card'; }
+
+  endpointLabel(side: CompareEndpoint) {
+    if (side.kind === 'list') return this.profile?.name ?? 'ROM list';
+    if (side.kind === 'library') return 'Managed library';
+    if (side.kind === 'directory') return side.directory?.replace(/[\\/]+$/, '').split(/[\\/]/).at(-1) || 'Directory';
+    return side.drive ? this.driveDisplay(side.drive) : 'SD card';
+  }
+
+  /** Where Setup's reviewed import can read from, and which rows it can import. */
+  get importPlan(): { root: string; label: string; rows: 'only-a' | 'only-b' | null } | null {
+    const { source, destination } = this;
+    const label = (side: CompareEndpoint) => side.kind === 'card' ? 'Import from SD' : 'Import from directory';
+    if (destination.kind === 'library' && !isManaged(source.kind) && source.path) {
+      return { root: source.path, label: label(source), rows: 'only-a' };
+    }
+    if (isManaged(source.kind) && destination.path) return { root: destination.path, label: label(destination), rows: 'only-b' };
+    const card = [destination, source].find(side => side.kind === 'card' && side.path);
+    return card ? { root: card.path!, label: 'Import from SD', rows: null } : null;
+  }
+
+  importRow(row: Row) {
+    const plan = this.importPlan;
+    if (plan?.rows) this.pickLibrary(plan.root, plan.rows === 'only-a' ? row.left[0] : row.right[0]);
+  }
+
   get totals() { return summarize(this.comparison?.rows ?? []); }
   get biosInventory() { return this.settings.bios_scan?.inventory; }
   get biosGroups() {
@@ -685,15 +720,15 @@ class RomCurator implements OnInit {
     });
   }
 
-  /** SD Cards key for the selected Compare drive. */
-  get selectedCardKey() {
-    const drive = this.selectedDrive;
+  /** SD Cards key for a card selected on Compare. */
+  cardKey(side: CompareEndpoint) {
+    const drive = side.drive;
     if (!drive) return null;
     return drive.metadata.record && !drive.duplicateId ? drive.metadata.record.cardId : `volume:${drive.identity}`;
   }
 
-  get selectedCardIssue() {
-    const drive = this.selectedDrive;
+  cardIssue(side: CompareEndpoint) {
+    const drive = side.drive;
     if (!drive) return '';
     if (drive.duplicateId) return 'This card ID is mounted more than once. Card writes are blocked until it is resolved on SD Cards.';
     if (drive.identityChanged) return 'This card ID was previously associated with a different Windows volume identity. Confirm the card on SD Cards before uploading.';
@@ -710,12 +745,14 @@ class RomCurator implements OnInit {
       this.drives = await invoke<Drive[]>('list_drives');
       const drive = this.drives.find(item => item.root === handoff.root && item.identity === handoff.identity) ?? null;
       if (!drive) throw new Error('The SD card changed or was removed. Select it again.');
-      this.resetSdFolder(drive);
-      // Without a valid default list, leave the choice to the user rather than keep an earlier selection.
-      this.select(this.settings.profiles.find(list => list.id === handoff.listId)?.id ?? '');
-      await this.resolveSdFolder(drive);
-      this.comparison = null;
-      this.copyReport = null;
+      this.destination.kind = 'card';
+      this.setDrive(this.destination, drive);
+      if (this.settings.left) {
+        this.source.kind = 'list';
+        // Without a valid default list, leave the choice to the user rather than keep an earlier selection.
+        this.select(this.settings.profiles.find(list => list.id === handoff.listId)?.id ?? '');
+      }
+      await this.destination.resolveCardFolder(drive);
       this.focusAfterRender('compare-heading');
     });
   }
@@ -724,10 +761,13 @@ class RomCurator implements OnInit {
     try {
       this.settings = await invoke<Settings>('dashboard');
       this.drives = await invoke<Drive[]>('list_drives');
-      const selected = this.selectedDrive;
-      const mounted = this.drives.find(item => item.root === selected?.root && item.identity === selected?.identity);
-      if (mounted) this.selectedDrive = mounted;
-      else if (selected) this.resetSdFolder(null);
+      for (const side of this.endpoints) {
+        const selected = side.drive;
+        if (!selected) continue;
+        const mounted = this.drives.find(item => item.root === selected.root && item.identity === selected.identity);
+        if (mounted) side.drive = mounted;
+        else this.setDrive(side, null);
+      }
     } catch { /* SD Cards reports its own refresh state; Compare refreshes on demand. */ }
     this.change.markForCheck();
   }
@@ -1063,7 +1103,7 @@ class RomCurator implements OnInit {
 
   pickGenericBiosFolder() {
     return this.perform('Choosing the SD card BIOS folder…', async () => {
-      const folder = await open({ directory: true, multiple: false, title: 'Choose the SD card BIOS folder', defaultPath: this.selectedDrive?.root });
+      const folder = await open({ directory: true, multiple: false, title: 'Choose the SD card BIOS folder', defaultPath: this.destination.drive?.root });
       if (typeof folder === 'string') {
         this.genericBiosFolder = folder;
         this.invalidateBios();
@@ -1091,6 +1131,10 @@ class RomCurator implements OnInit {
   useInCompare() {
     if (!this.listId || this.hasUnsavedEdits || this.busy) return;
     if (this.selectedId !== this.listId) this.select(this.listId);
+    if (this.source.kind !== 'list') {
+      this.source.kind = 'list';
+      this.invalidateTransfer();
+    }
     this.showCompare();
   }
 
@@ -1148,25 +1192,69 @@ class RomCurator implements OnInit {
     await this.pendingLibrarySystemSave;
     this.settings=await invoke<Settings>('dashboard');
     this.selectedId=this.settings.profiles[0]?.id ?? '';
-    this.comparison=null;
-    this.copyReport=null;
+    this.normalizeEndpoints();
+    this.invalidateTransfer();
     this.clearScrapeResults();
     this.artSelection.clear();
     if (this.page === 'library' && !this.settings.left) this.page = 'setup';
     this.change.markForCheck();
   }
 
+  /** Without a library, only directories and cards can be compared. */
+  private normalizeEndpoints() {
+    if (this.settings.left) {
+      if (this.source.kind === 'directory' && !this.source.directory) this.source.kind = 'list';
+      return;
+    }
+    if (isManaged(this.source.kind)) this.source.kind = 'directory';
+    if (isManaged(this.destination.kind)) this.destination.kind = 'card';
+  }
+
   refreshDrives() {
     return this.perform('Refreshing mounted drives…', async () => {
       this.drives = await invoke<Drive[]>('list_drives');
-      const previous = this.selectedDrive;
-      const mounted = this.drives.find(drive => drive.root === previous?.root && drive.identity === previous?.identity);
-      const fallback = this.sdFallback;
-      this.resetSdFolder(mounted ?? null);
-      if (mounted) {
-        await this.resolveSdFolder(mounted);
-        if (this.needsSdFolder && fallback) await this.resolveSdFolder(mounted, fallback);
+      for (const side of this.endpoints) {
+        const previous = side.drive;
+        if (!previous) continue;
+        const mounted = this.drives.find(drive => drive.root === previous.root && drive.identity === previous.identity);
+        const fallback = side.fallback;
+        this.setDrive(side, mounted ?? null);
+        if (mounted && side.kind === 'card') {
+          await side.resolveCardFolder(mounted);
+          if (side.needsFolder && fallback) await side.resolveCardFolder(mounted, fallback);
+        }
       }
+      this.invalidateTransfer();
+    });
+  }
+
+  selectKind(side: CompareEndpoint, kind: EndpointKind) {
+    if (kind === side.kind) return;
+    side.kind = kind;
+    side.layout = [];
+    this.folderChoices.clear();
+    if (side === this.source && this.transferArtwork === 'use-list-setting') this.transferArtwork = 'firmware-default';
+    this.invalidateTransfer();
+    return this.perform('Checking ROM folders…', async () => {
+      if (kind === 'card' && side.drive) await side.resolveCardFolder(side.drive, side.fallback);
+      else await side.scanLayout();
+    });
+  }
+
+  pickDirectory(side: CompareEndpoint) {
+    return this.perform('Choosing a directory…', async () => {
+      const folder = await open({ directory: true, multiple: false, title: `Choose the ${side.role} directory`, defaultPath: side.directory ?? undefined });
+      if (typeof folder !== 'string') return;
+      side.directory = folder;
+      this.invalidateTransfer();
+      await side.scanLayout();
+    });
+  }
+
+  rescanDirectory(side: CompareEndpoint) {
+    return this.perform('Checking ROM folders…', async () => {
+      this.invalidateTransfer();
+      await side.scanLayout();
     });
   }
 
@@ -1178,10 +1266,11 @@ class RomCurator implements OnInit {
     return `${card.name}${card.device?.name ? ` — ${card.device.name}` : ''} (${letter})${size}`;
   }
 
-  ejectSdCard(dialog: HTMLDialogElement, allowReader = false) {
+  ejectSdCard(side: CompareEndpoint, dialog: HTMLDialogElement, allowReader = false) {
     return this.perform('Ejecting SD card…', async () => {
-      const drive = this.selectedDrive;
+      const drive = side.drive;
       if (!drive) return;
+      this.ejectSide = side;
       if (await ejectCard(drive, allowReader) === 'confirmReader') {
         dialog.returnValue = '';
         dialog.showModal();
@@ -1193,10 +1282,17 @@ class RomCurator implements OnInit {
     });
   }
 
-  /** Drops an ejected volume from Compare's drive list and selection. */
+  /** Drops an ejected volume from Compare's drive list and selections. */
   async cardEjected(root: string, refresh = true) {
     this.drives = this.drives.filter(item => item.root !== root);
-    if (this.selectedDrive?.root === root) this.resetSdFolder(null);
+    for (const side of this.endpoints) {
+      if (side.drive?.root === root) this.setDrive(side, null);
+      if (side.directory?.toLowerCase().startsWith(root.toLowerCase())) {
+        side.directory = null;
+        if (side.kind === 'directory') side.layout = [];
+        this.invalidateTransfer();
+      }
+    }
     if (refresh) {
       const mounted = await invoke<Drive[]>('list_drives').catch(() => this.drives);
       this.drives = mounted.filter(item => item.root !== root);
@@ -1205,48 +1301,29 @@ class RomCurator implements OnInit {
   }
 
   onEjectDialogClose(dialog: HTMLDialogElement) {
-    if (dialog.returnValue === 'eject') void this.ejectSdCard(dialog, true);
+    if (dialog.returnValue === 'eject' && this.ejectSide) void this.ejectSdCard(this.ejectSide, dialog, true);
   }
 
-  chooseDrive(root: string) {
+  chooseDrive(side: CompareEndpoint, root: string) {
     return this.perform('Checking for a Roms folder…', async () => {
       const drive = this.drives.find(item => item.root === root) ?? null;
-      this.resetSdFolder(drive);
-      if (drive) await this.resolveSdFolder(drive);
+      this.setDrive(side, drive);
+      if (drive) await side.resolveCardFolder(drive);
     });
   }
 
-  private resetSdFolder(drive: Drive | null) {
-    const changed = drive?.identity !== this.selectedDrive?.identity || drive?.root !== this.selectedDrive?.root;
-    if (drive?.identity !== this.selectedDrive?.identity) this.transferArtwork = 'firmware-default';
-    if (changed) {
-      this.firmware = '';
+  private setDrive(side: CompareEndpoint, drive: Drive | null) {
+    const changed = drive?.identity !== side.drive?.identity || drive?.root !== side.drive?.root;
+    // Transfer options belong to the destination card and never change its saved settings.
+    if (side === this.destination && changed) {
+      this.transferArtwork = 'firmware-default';
       this.genericBiosFolder = null;
+      this.firmware = drive?.metadata.record?.firmware ?? '';
     }
-    this.selectedDrive = drive;
-    if (changed) this.firmware = drive?.metadata.record?.firmware ?? '';
-    this.sdFolder = null;
-    this.needsSdFolder = false;
-    this.sdFallback = null;
-    this.folderLayout = [];
+    side.clearCard();
+    side.drive = drive;
     this.folderChoices.clear();
     this.invalidateTransfer();
-  }
-
-  private async resolveSdFolder(drive: Drive, fallback: string | null = null) {
-    this.sdFolder = await invoke<string | null>('resolve_sd_folder', { root: drive.root, identity: drive.identity, fallback });
-    this.needsSdFolder = !this.sdFolder || this.sdFolder === fallback;
-    this.sdFallback = fallback;
-    if (this.sdFolder) await this.scanFolderLayout();
-  }
-
-  private async scanFolderLayout() {
-    const drive = this.selectedDrive;
-    if (!drive || !this.sdFolder) { this.folderLayout = []; return; }
-    this.folderLayout = await invoke<FolderClassification[]>('scan_folder_layout', {
-      root: drive.root, identity: drive.identity, fallback: this.sdFallback, sdFolder: this.sdFolder,
-    });
-    this.folderChoices.clear();
   }
 
   setFolderChoice(folder: string, system: string) {
@@ -1261,21 +1338,20 @@ class RomCurator implements OnInit {
         if (!choice) throw new Error(`Choose a system or Not a ROM folder for ${folder.name}.`);
         await invoke('save_folder_mapping', { folder: folder.name, system: choice === '__non_rom__' ? null : choice });
       }
-      await this.scanFolderLayout();
-      this.comparison = null;
-      this.copyReport = null;
+      for (const side of this.endpoints) await side.scanLayout();
+      this.folderChoices.clear();
+      this.invalidateTransfer();
     });
   }
 
-  pickSdFolder() {
+  pickSdFolder(side: CompareEndpoint) {
     return this.perform('Choosing the SD card ROM folder…', async () => {
-      const drive = this.selectedDrive;
-      if (!drive || !this.needsSdFolder) return;
+      const drive = side.drive;
+      if (!drive || !side.needsFolder) return;
       const folder = await open({ directory: true, multiple: false, defaultPath: drive.root, title: 'Choose the ROM folder on the SD card' });
       if (typeof folder !== 'string') return;
-      await this.resolveSdFolder(drive, folder);
-      this.comparison = null;
-      this.copyReport = null;
+      await side.resolveCardFolder(drive, folder);
+      this.invalidateTransfer();
     });
   }
 
@@ -1286,45 +1362,63 @@ class RomCurator implements OnInit {
   }
 
   private comparisonRequest() {
-    const drive = this.selectedDrive;
-    if (!drive || !this.sdFolder) throw new Error('Choose an SD card ROM folder.');
-    return {
-      profileId: this.selectedId, root: drive.root, identity: drive.identity,
-      fallback: this.sdFallback, sdFolder: this.sdFolder, artworkFirmware: this.firmware || null,
-      transferArtwork: this.transferArtwork,
-    };
+    const session = this.comparison?.session;
+    if (!session) throw new Error('Compare again.');
+    return { session, artworkFirmware: this.firmware || null, transferArtwork: this.transferArtwork };
   }
 
-  private async runComparison(request: ReturnType<RomCurator['comparisonRequest']>) {
+  private async runComparison() {
     const revision = this.transferRevision;
     this.expandedReview.clear();
     this.biosPreview = null;
     this.biosPreviewError = '';
-    this.compareProgress = { phase: 'scan-library' };
+    this.compareProgress = { phase: 'scan-source' };
+    const jobId = ++this.nextCompareId;
+    this.activeCompareId = jobId;
     const progress = new Channel<ComparisonProgress>();
     progress.onmessage = update => {
       this.compareProgress = update;
       this.change.markForCheck();
     };
+    this.change.markForCheck();
     try {
-      const comparison = await invoke<Comparison>('compare_folders', { ...request, progress });
+      const comparison = await invoke<Comparison>('compare_endpoints', {
+        source: this.source.request(this.selectedId), destination: this.destination.request(this.selectedId),
+        jobId, artworkFirmware: this.firmware || null, transferArtwork: this.transferArtwork, progress,
+      });
       if (revision !== this.transferRevision) return;
       this.comparison = comparison;
     } finally {
       progress.onmessage = () => {};
       this.compareProgress = null;
+      this.activeCompareId = null;
+      this.compareCancelPending = false;
     }
-    if (this.includeBios && !this.biosSetupIssue) {
+    if (this.cardOptionsApply && this.includeBios && !this.biosSetupIssue) {
       this.biosChecking = true;
       this.change.markForCheck();
       try {
-        const preview = await invoke<BiosPreview>('preview_bios', { request: { ...request, selections: [], bios: this.biosOptions } });
+        const preview = await invoke<BiosPreview>('preview_bios', { request: { ...this.comparisonRequest(), selections: [], bios: this.biosOptions } });
         if (revision === this.transferRevision) this.biosPreview = preview;
       } catch (error) {
         this.biosPreviewError = String(error);
       } finally {
         this.biosChecking = false;
       }
+    }
+  }
+
+  async cancelCompare() {
+    const jobId = this.activeCompareId;
+    if (jobId === null || this.compareCancelPending) return;
+    this.compareCancelPending = true;
+    try {
+      await invoke<boolean>('cancel_compare', { jobId });
+    } catch (error) {
+      this.compareCancelPending = false;
+      this.error = `Could not cancel the comparison. ${String(error)}`;
+    } finally {
+      this.change.markForCheck();
     }
   }
 
@@ -1360,7 +1454,7 @@ class RomCurator implements OnInit {
   browseDestination(plan: CopyFolderPlan) {
     return this.perform('Choosing a destination folder…', async () => {
       if (!this.folderReview) return;
-      const root = plan.direction === 'to-card' ? this.sdFolder : this.settings.left;
+      const root = this.destination.path;
       if (!root) throw new Error('The destination folder is unavailable. Refresh and compare again.');
       const selected = await open({ directory: true, multiple: false, defaultPath: root, title: `Choose an existing ${plan.label} folder` });
       if (typeof selected !== 'string') return;
@@ -1393,29 +1487,36 @@ class RomCurator implements OnInit {
     this.folderReview = null;
     this.folderReviewErrors.clear();
     if (review && dialog.returnValue === 'copy' && review.plans.every(plan => review.destinations.get(plan.key))) {
-      void this.copy(review.mode, review.rowIndex, Object.fromEntries(review.destinations), [...review.existingDestinations]);
+      void this.copy(review.rowIndex, Object.fromEntries(review.destinations), [...review.existingDestinations]);
     }
   }
 
   compare() {
-    return this.perform('Comparing listed ROMs…', async () => {
+    return this.perform('Comparing ROMs…', async () => {
       this.comparison = null;
       this.copyReport = null;
       this.query = '';
       this.resultFilter = 'differences';
       this.romResultsOpen = false;
       this.biosResultsOpen = false;
-      await this.runComparison(this.comparisonRequest());
+      try {
+        await this.runComparison();
+      } catch (error) {
+        if (!String(error).includes('Comparison cancelled')) throw error;
+        this.notice = 'Comparison cancelled.';
+        return;
+      }
       this.focusAfterRender('comparison-title');
     }, true);
   }
 
-  copy(mode: CopyMode, rowIndex?: number, approvedDestinations?: Record<string, string>, existingDestinations: string[] = []) {
+  copy(rowIndex?: number, approvedDestinations?: Record<string, string>, existingDestinations: string[] = []) {
     return this.perform('Checking folders for copying…', async () => {
       const revision = this.transferRevision;
+      const capabilities = this.comparison?.capabilities;
+      const selections = copySelections(this.comparison?.rows ?? [], rowIndex);
+      if (!capabilities?.copy || !selections.length) return;
       const request = this.comparisonRequest();
-      const selections = copySelections(this.comparison?.rows ?? [], mode, rowIndex);
-      if (!selections.length) return;
       if (!approvedDestinations) {
         const plans = await invoke<CopyFolderPlan[]>('preview_copy_folders', {
           request: { ...request, selections, bios: null, biosPlanId: null, destinations: {} },
@@ -1424,7 +1525,7 @@ class RomCurator implements OnInit {
         if (plans.length) {
           const destinations = new Map<string, string>();
           this.folderReviewErrors.clear();
-          this.folderReview = { mode, rowIndex, plans, destinations, existingDestinations: new Set() };
+          this.folderReview = { rowIndex, plans, destinations, existingDestinations: new Set() };
           const dialog = document.getElementById('folder-review') as HTMLDialogElement;
           dialog.returnValue = 'cancel';
           dialog.showModal();
@@ -1432,7 +1533,7 @@ class RomCurator implements OnInit {
         }
       }
       const transfer = { selections, destinations: approvedDestinations ?? {}, existingDestinations, bios: null, biosPlanId: null };
-      if (mode === 'to-card') await this.prepareArtUpload(request, transfer);
+      if (capabilities.cardExtras) await this.prepareArtUpload(request, transfer);
       else await this.runTransfer(request, transfer);
     }, true);
   }
@@ -1483,7 +1584,7 @@ class RomCurator implements OnInit {
     } catch (error) {
       this.comparison = null;
       this.focusAfterRender('comparison-title');
-      throw `Copy could not finish. ${String(error)} Check the SD card and compare again before retrying.`;
+      throw `Copy could not finish. ${String(error)} Check the source and destination and compare again before retrying.`;
     } finally {
       progress.onmessage = () => {};
       this.activeCopyId = null;
@@ -1500,7 +1601,7 @@ class RomCurator implements OnInit {
     this.busy = 'Refreshing comparison…';
     this.change.markForCheck();
     try {
-      await this.runComparison(request);
+      await this.runComparison();
     } catch (error) {
       this.comparison = null;
       throw `Copy finished, but Compare could not refresh. ${String(error)} Refresh drives if needed, then compare again.`;
@@ -1551,7 +1652,7 @@ class RomCurator implements OnInit {
         this.notice = `${result.removed} ${result.removed === 1 ? 'file' : 'files'} removed from the SD card.`;
         if (result.issues.length) throw `Removal stopped. ${result.issues.join(' ')} Compare again before retrying.`;
         this.busy = 'Refreshing comparison…';
-        await this.runComparison(request);
+        await this.runComparison();
       } finally {
         this.focusAfterRender('comparison-title');
       }
