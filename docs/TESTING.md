@@ -1,5 +1,19 @@
 # Testing plan
 
+## Manual test checklists
+
+Checklists the owner runs by hand against the Windows executable are interactive HTML files in `testing/UI/`, named `<feature>-manual-tests.html`. [managed-library-manual-tests.html](../testing/UI/managed-library-manual-tests.html) is the reference example. Each checklist:
+
+- is a single self-contained file that opens directly from disk with no build step, server, or network access (inline CSS and JavaScript only);
+- groups tests into ordered sections, each test with numbered steps, the expected result, and Pass / Fail / Blocked / Skip status plus a free-text notes field;
+- shows overall progress counts, a filter for not-yet-run and failed/blocked tests, and a reset control;
+- saves status and notes in `localStorage` (wrapped in `try`/`catch`) so progress survives a reload;
+- exports results as Markdown with **Copy results** and **Download .md** so the owner can paste them back into the chat;
+- supports light and dark themes and stays readable at narrow window widths;
+- uses the owner's real collection paths where relevant (manual testing runs against `D:\RetroGames\ROMS`) and states any safety precondition, such as using disposable media for write paths.
+
+Helper scripts a checklist calls belong beside it in `testing/UI/`; their generated output goes in the git-ignored `testing/UI/results/`.
+
 ## Managed library acceptance
 
 On Setup, select a mounted drive root and a nested folder with existing contents. Confirm the default name, edit it, and check that the full path updates before creation. Try an invalid name and existing empty and populated destinations. Cancel and verify no folder was created. Create at an unused path, reopen it directly, and import from a sibling folder. Check that selecting the parent or any folder inside the library as a source shows both paths in the overlap error.

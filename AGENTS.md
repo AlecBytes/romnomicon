@@ -41,6 +41,7 @@ The workspace-level [instructions](../../AGENTS.md) apply. Read this file first,
 ## Validation and documentation
 
 - Run relevant synthetic Rust tests (`cargo test --workspace --locked` for workspace validation) and `npm.cmd run build` for frontend changes; use the developer guide and testing plan for task-specific checks. Frontend/browser or release builds do not establish physical-card correctness.
+- When writing a manual test checklist for the owner to run in the app, produce a self-contained interactive HTML file in `testing/UI/` (not Markdown), following the [manual test checklist conventions](docs/TESTING.md#manual-test-checklists).
 - Skip release checks for documentation-only changes. Run `npm.cmd --silent run release` from the project root when the owner needs a Windows executable to see or test application changes. On success, link the executable the script verifies.
 - Keep the README focused on the app overview and feature highlights, the feature reference on current behavior, and the developer guide on development workflows. Update the feature reference when behavior changes.
 - Record established choices and exclusions in the decision index, linking to detailed context. Mark plans as historical, implemented, or proposed; a plan does not establish current availability or authorize implementation.
