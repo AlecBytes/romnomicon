@@ -30,7 +30,12 @@
             <div class="card-title-row">
               <h3>{{title(card)}}</h3>
               <span [class]="'badge ' + statusClass(card)">{{statusLabel(card)}}</span>
-              @if (card.drive) { <span class="muted card-letter">{{driveLetter(card.drive.root)}}</span> }
+              @if (card.drive) {
+                <span class="muted card-letter">
+                  @if (icon(card); as iconUrl) { <img class="card-icon" [src]="iconUrl" alt="" width="20" height="20"> }
+                  {{driveLetter(card.drive.root)}}
+                </span>
+              }
             </div>
             @if (card.record) {
               <p class="muted">{{device(card)}} · {{firmware(card)}} · {{placement(card)}}</p>

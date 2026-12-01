@@ -26,7 +26,7 @@ After an interruption, the app reconciles verified published files when the libr
 
 The **SD Cards** page lists every detected SD card and every card registered on this PC, including disconnected ones. It works without an active library. Choose **Refresh** after inserting or removing a card; the page does not watch for device changes yet.
 
-Each card shows its friendly name, handheld and variant, firmware, slot and role, the current drive letter, a status, storage, its default ROM list, the card's registration time and its last successful upload (**Never** until one completes). The statuses are:
+Each card shows its friendly name, handheld and variant, firmware, slot and role, the current drive letter (with the volume icon from the card's `autorun.inf` `icon=` entry when it names a `.ico` or `.png` file on the card), a status, storage, its default ROM list, the card's registration time and its last successful upload (**Never** until one completes). The statuses are:
 
 - **Connected**: registered here, and the Windows volume identity matches.
 - **Disconnected**: the last-seen time and drive letter are shown, and storage is labeled **Last known**.

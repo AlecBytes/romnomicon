@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectorRef, Component, EventEmitter, inject, Injector, Input, OnInit, Output } from '@angular/core';
+import { afterNextRender, ChangeDetectorRef, Component, EventEmitter, inject, Injector, Input, OnDestroy, OnInit, Output } from '@angular/core';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import {
@@ -8,6 +8,17 @@ import {
 } from './cards-shared';
 
 interface ListOption { id: string; name: string; }
+
+function iconBlobUrl(dataUrl: string): string | null {
+  const match = /^data:(image\/(?:x-icon|png));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!match) return null;
+  try {
+    const bytes = Uint8Array.from(atob(match[2]), char => char.charCodeAt(0));
+    return URL.createObjectURL(new Blob([bytes], { type: match[1] }));
+  } catch {
+    return null;
+  }
+}
 
 const statusLabels: Record<CardStatus, string> = {
   connected: 'Connected', disconnected: 'Disconnected', unregistered: 'Not registered',
@@ -19,7 +30,7 @@ const statusLabels: Record<CardStatus, string> = {
  * conflicts, storage, default ROM list, Explorer, eject and the Compare handoff.
  */
 @Component({ selector: 'sd-cards', templateUrl: './sd-cards.html' })
-export class SdCards implements OnInit {
+export class SdCards implements OnInit, OnDestroy {
   @Input() devices: Record<string, DeviceProfile> = {};
   @Input() lists: ListOption[] = [];
   @Input() hasLibrary = false;
@@ -83,8 +94,23 @@ export class SdCards implements OnInit {
   }
 
   private async load() {
-    this.overview = await invoke<CardsOverview>('list_cards');
+    const overview = await invoke<CardsOverview>('list_cards');
+    this.revokeIcons();
+    for (const card of overview.cards) {
+      const url = card.drive?.icon ? iconBlobUrl(card.drive.icon) : null;
+      if (url) this.icons.set(card.key, url);
+    }
+    this.overview = overview;
   }
+
+  /** Volume icons as blob URLs; the app's content policy does not allow `data:` images. */
+  private readonly icons = new Map<string, string>();
+  icon(card: CardView) { return this.icons.get(card.key) ?? null; }
+  private revokeIcons() {
+    for (const url of this.icons.values()) URL.revokeObjectURL(url);
+    this.icons.clear();
+  }
+  ngOnDestroy() { this.revokeIcons(); }
 
   rowId(key: string) { return 'card-' + key.replace(/[^A-Za-z0-9_-]/g, '_'); }
   statusLabel(card: CardView) { return statusLabels[card.status]; }

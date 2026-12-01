@@ -1,6 +1,7 @@
 #[cfg(windows)]
 pub mod art_library;
 pub mod disc;
+pub mod drive_icon;
 pub mod fingerprint;
 #[cfg(windows)]
 pub mod managed;

@@ -80,6 +80,8 @@ pub(crate) struct Storage {
 pub(crate) struct LiveDrive {
     #[serde(flatten)]
     view: DriveView,
+    /// Volume icon from the card's `autorun.inf`, as a `data:` URL (display only).
+    icon: Option<String>,
     #[serde(skip)]
     space: Option<(u64, u64)>,
     #[serde(skip)]
@@ -286,6 +288,7 @@ pub(crate) async fn list_cards(app: AppHandle) -> Outcome<CardsOverview> {
             .into_iter()
             .map(|view| LiveDrive {
                 space: native::volume_space(&view.root),
+                icon: core::drive_icon::autorun_icon(&view.root),
                 rom_root_state: rom_root_state(&view.root, &view.metadata),
                 view,
             })
@@ -464,6 +467,7 @@ mod tests {
                 duplicate_id: false,
                 identity_changed: false,
             },
+            icon: None,
             space: Some((64_000_000_000, 10_000_000_000)),
             rom_root_state: RomRootState::None,
         }

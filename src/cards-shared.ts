@@ -22,7 +22,7 @@ export interface DefaultList { id: string; name: string | null; state: 'ok' | 'm
 export interface CardStorage { total: number; available: number | null; live: boolean; }
 /** One row of the SD Cards page: a mounted volume, a registered card, or both. */
 export interface CardView {
-  key: string; cardId: string | null; status: CardStatus; drive: Drive | null; record: CardRecord | null;
+  key: string; cardId: string | null; status: CardStatus; drive: (Drive & { icon: string | null }) | null; record: CardRecord | null;
   registered: boolean; registeredAt: string | null; lastSeenAt: string | null; lastRoot: string | null;
   storage: CardStorage | null; romRootState: RomRootState; defaultList: DefaultList | null;
 }
