@@ -35,13 +35,13 @@ Add a top-level **SD Cards** navigation item, using existing themes, navigation 
 
 ### Layout and interactions
 
-Show a summary of managed and connected cards, a Refresh action, and a responsive list of cards. Each row/card shows friendly name, device and variant, firmware, slot/role, current drive letter (secondary), connection/conflict status, storage and default list. Optional ROM counts must be based on a completed inventory and labeled stale when offline. Actions: Manage, Compare, Open in Explorer, Eject; unregistered volumes offer Register. Do not display unavailable actions as enabled. Provide clear empty, loading, disconnected, invalid-marker, busy and error states. Allow removal of a local registry entry only with confirmation; this forgets local configuration, not ROMs or the portable marker, and the card may be rediscovered.
+Show a summary of managed and connected cards, a Refresh action, and a responsive list of cards. Each row/card shows friendly name, device and variant, firmware, slot/role, current drive letter (secondary), connection/conflict status, storage and default list. Show registration time and last successful upload (`lastSyncedAt`, or Never) from the existing marker when available; offline observations must be labeled last known. Reuse existing timestamp updates after successful uploads; scanning, selection and comparison must not change timestamps. Optional ROM counts must be based on a completed inventory and labeled stale when offline. Actions: Manage, Compare, Open in Explorer, Eject; unregistered volumes offer Register. Do not display unavailable actions as enabled. Provide clear empty, loading, disconnected, invalid-marker, busy and error states. Allow removal of a local registry entry only with confirmation; this forgets local configuration, not ROMs or the portable marker, and the card may be rediscovered.
 
 ### Identity and persistence
 
 Separate physical Device, ManagedCard and transient MountedVolume concepts. A card UUID is not authorization to write to a particular volume. Retain existing duplicate UUID and changed-volume conflict resolution, including explicit same-card versus clone decisions. Never infer a physical device from folder layout or capacity.
 
-Use the separately proposed canonical portable marker path `.romnomicon/card.json` at the mounted volume root. Coordinate with the marker-format change; until it lands, retain current `roms-curator.txt` compatibility. Migration must preserve valid UUIDs and existing records, require explicit approval, and never silently overwrite invalid or newer-version metadata. Conflicting markers must be surfaced rather than silently resolved. Protect the marker directory from cleanup. Do not introduce a competing schema in this feature.
+Reuse the implemented `.romnomicon/card.json` schema version 1 at the mounted volume root, as defined in [portable card metadata](CARD_METADATA_FEATURE.md). Legacy `roms-curator.txt` is ignored entirely: no reading, migration, or deletion. Cards with only the legacy file are unregistered until explicitly registered with a new ID. Preserve existing valid IDs, `createdAt`, and `lastSyncedAt` on ordinary edits, and reuse the existing device object and firmware profile identifiers. Preserve invalid or newer-version records, protect the metadata directory from cleanup, and retain the established identity conflict rules. Do not introduce a competing schema.
 
 Keep portable owner metadata on the card; store local registry, accepted volume identity, last-seen drive/capacity, and library-scoped default list assignment in existing local app data. Use atomic local persistence and preserve unrelated settings. Drive letters, transient observations and library-specific IDs do not belong in the portable marker. Disconnects must not erase the registry. Reconcile portable fields after a successful read/save; report partial success when the card write succeeds but local persistence fails.
 
@@ -80,7 +80,7 @@ Follow Angular presentation / Tauri native integration / Rust core policy bounda
 ## Implementation sequence
 
 1. Extract SD Cards navigation and existing card setup/details/eject behavior; preserve current Compare workflow and regression coverage.
-2. Add persistent registered-card registry, offline display, storage, explorer action, default list assignment and Compare handoff. Coordinate portable-marker migration with its dedicated feature.
+2. Add persistent registered-card registry, offline display, storage, explorer action, default list assignment and Compare handoff. Reuse the implemented card metadata feature without legacy migration.
 3. Generalize Compare source/destination selectors and read-only inventory results. Support reviewed additive exports using shared transfer services; route library imports through Setup.
 4. Validate all existing workflows and update README, FEATURES, ARCHITECTURE, TESTING and AGENTS to describe implemented behavior. Update the decision index when choices are established.
 
@@ -95,13 +95,13 @@ Follow Angular presentation / Tauri native integration / Rust core policy bounda
 - [ ] Existing list-to-card ROM, artwork, BIOS and removal workflows retain their explicit approvals, dependency protection and no-overwrite semantics.
 - [ ] Directory exports are additive, card-to-card writes revalidate both volumes, and managed-library imports use Setup.
 - [ ] Invalid markers, duplicate UUIDs, clones, stale editors, swapped volumes, disconnects, overlapping roots, links and failed copies fail safely.
-- [ ] Legacy settings and card markers remain readable; migration never silently overwrites or deletes metadata.
+- [ ] Existing local settings and valid version 1 card records remain readable; legacy `roms-curator.txt` is ignored and left untouched. Registration and edits preserve the existing metadata policy, and last synchronization time follows the existing successful-upload rules.
 - [ ] Rust synthetic fixtures cover registry, comparison, transfer and failure paths; frontend tests cover navigation, selection, offline and error states, keyboard and focus behavior. Run workspace Rust tests and Angular build when implementing.
 - [ ] Validate physical card behavior on disposable FAT32/exFAT media, including disconnect/reinsert and safe eject; never test writes on the owner's only copy.
 
 ## Deferred features
 
-Synchronization history, save/save-state backups and restores, firmware-native collections, card health, card configuration cloning, hash-based card comparison, unified transfer plans, wireless transfer, automatic sync, firmware flashing and additional OS support are out of scope for this specification.
+Legacy metadata migration, synchronization history, save/save-state backups and restores, firmware-native collections, card health, card configuration cloning, hash-based card comparison, unified transfer plans, wireless transfer, automatic sync, firmware flashing and additional OS support are out of scope for this specification.
 
 ## Related references
 
