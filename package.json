@@ -6,6 +6,8 @@
   "scripts": {
     "start": "ng serve --host localhost --port 4200",
     "build": "ng build",
+    "start:demo": "ng serve --configuration demo --host localhost --port 4300",
+    "build:demo": "ng build --configuration demo",
     "check:native-boundary": "node scripts/check-native-boundary.cjs",
     "test": "ng test",
     "release": "node scripts/build-release.cjs",

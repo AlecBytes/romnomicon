@@ -1761,3 +1761,38 @@ nav { flex-wrap: wrap; min-width: 0; }
 .library-facts { max-width: 760px; }
 .setup-sources .folder-path { align-self: center; }
 .setup-card .message select { width: auto; min-width: 200px; margin-left: 6px; }
+
+/* Web demo banner: only rendered by the demo build. */
+.demo-banner {
+  grid-area: demo;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  padding: 8px clamp(16px, 4vw, 44px);
+  background: var(--amber-soft);
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.demo-banner p { text-align: center; }
+.app-shell.has-demo {
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: "demo" "bar" "main";
+}
+.app-shell.has-demo.menu-left,
+.app-shell.has-demo.menu-right {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.app-shell.has-demo.menu-left { grid-template-areas: "demo demo" "bar main"; }
+.app-shell.has-demo.menu-right { grid-template-areas: "demo demo" "main bar"; }
+.has-demo.menu-left .bar,
+.has-demo.menu-right .bar { min-height: 0; }
+@media (max-width: 650px) {
+  .app-shell.has-demo.menu-left,
+  .app-shell.has-demo.menu-right {
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: "demo" "bar" "main";
+  }
+}

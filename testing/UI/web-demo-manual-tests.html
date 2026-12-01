@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web Demo Tests</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #66645e; --line: #dedbd2;
+  --accent: #5b3fd0; --accent-ink: #ffffff; --code: #f0eee8;
+  --pass: #1f7a3f; --pass-bg: #e3f3e8; --fail: #b3261e; --fail-bg: #fbe6e4;
+  --block: #9a5b00; --block-bg: #fdf0db; --skip: #5c5c5c; --skip-bg: #ececec;
+  --note: #f4f1ff; --note-line: #c9bdf5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a3a199; --line: #34332f;
+    --accent: #a694ff; --accent-ink: #151514; --code: #2a2a27;
+    --pass: #6fd08f; --pass-bg: #1d3325; --fail: #ff8a80; --fail-bg: #3a2120;
+    --block: #f0b45a; --block-bg: #3a2c16; --skip: #b5b5b5; --skip-bg: #2c2c2c;
+    --note: #25213a; --note-line: #4b3f88;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a3a199; --line: #34332f;
+  --accent: #a694ff; --accent-ink: #151514; --code: #2a2a27;
+  --pass: #6fd08f; --pass-bg: #1d3325; --fail: #ff8a80; --fail-bg: #3a2120;
+  --block: #f0b45a; --block-bg: #3a2c16; --skip: #b5b5b5; --skip-bg: #2c2c2c;
+  --note: #25213a; --note-line: #4b3f88;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 0 16px 80px; }
+header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+.top-inner { max-width: 980px; margin: 0 auto; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+h1 { font-size: 20px; margin: 0; flex: 1 1 auto; }
+h2 { font-size: 17px; margin: 0; }
+.bar { flex: 1 1 100%; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; display: flex; }
+.bar span { display: block; height: 100%; }
+.counts { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.chip { padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; }
+button, select { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.intro { margin: 20px 0; color: var(--muted); }
+.intro p { margin: 6px 0; }
+section.group { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin: 14px 0; }
+section.group > details > summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+section.group > details > summary::-webkit-details-marker { display: none; }
+section.group > details > summary::before { content: "\25B8"; color: var(--muted); transition: transform .15s; }
+section.group > details[open] > summary::before { transform: rotate(90deg); }
+.group-meta { color: var(--muted); font-size: 13px; margin-left: auto; }
+.group-body { padding: 0 16px 8px; }
+.group-desc { color: var(--muted); margin: 0 0 8px; }
+article.test { border-top: 1px solid var(--line); padding: 14px 0; }
+article.test.hidden { display: none; }
+.test-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.test-id { font-family: Consolas, monospace; font-size: 12px; color: var(--muted); }
+.test-title { font-weight: 600; flex: 1 1 260px; }
+.tag { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border: 1px dashed var(--line); border-radius: 4px; padding: 0 5px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; margin-top: 6px; }
+@media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
+.cols h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 6px 0 2px; }
+.cols ol, .cols ul { margin: 0; padding-left: 20px; }
+.cols li { margin: 2px 0; }
+.known { margin-top: 8px; background: var(--note); border-left: 3px solid var(--note-line); padding: 6px 10px; border-radius: 4px; font-size: 14px; }
+code, .cmd { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; background: var(--code); border-radius: 4px; padding: 1px 4px; overflow-wrap: anywhere; }
+.cmdrow { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0; }
+.cmdrow .cmd { flex: 1; padding: 6px 8px; display: block; white-space: pre-wrap; }
+.status { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+.status button[aria-pressed="true"][data-s="pass"] { background: var(--pass-bg); color: var(--pass); border-color: var(--pass); }
+.status button[aria-pressed="true"][data-s="fail"] { background: var(--fail-bg); color: var(--fail); border-color: var(--fail); }
+.status button[aria-pressed="true"][data-s="blocked"] { background: var(--block-bg); color: var(--block); border-color: var(--block); }
+.status button[aria-pressed="true"][data-s="skip"] { background: var(--skip-bg); color: var(--skip); border-color: var(--skip); }
+textarea { width: 100%; min-height: 38px; margin-top: 8px; font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; resize: vertical; }
+.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <h1>Web demo manual tests</h1>
+    <div class="tools">
+      <select id="filter" aria-label="Show tests">
+        <option value="all">All tests</option>
+        <option value="todo">Not yet run</option>
+        <option value="fail">Failed or blocked</option>
+      </select>
+      <button id="expand">Expand all</button>
+      <button id="copy" class="primary">Copy results</button>
+      <button id="download">Download .md</button>
+      <button id="reset">Reset</button>
+      <button id="theme" aria-label="Toggle theme">Theme</button>
+    </div>
+    <div class="counts" id="counts" aria-live="polite"></div>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+  </div>
+</header>
+<main>
+  <div class="intro">
+    <p>Browser checks for the ROMnomicon web demo build (issue #12): the same Angular UI on the in-memory demo backend, served under <code>/romnomicon/</code>. Run the sections in order.</p>
+    <p><strong>Safety:</strong> nothing here touches your disks, cards or library. Every action in the demo is simulated in the browser; only section 4.2 builds the desktop app.</p>
+    <p>Results and notes save in this browser as you go. When you finish or get stuck, click <strong>Copy results</strong> and paste the Markdown into the chat.</p>
+  </div>
+  <div id="groups"></div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const EXE = 'npm.cmd run start:demo';
+const URL_ = 'http://localhost:4300/romnomicon/';
+const c = s => `<code>${s}</code>`;
+
+const GROUPS = [
+{ id: 's1', title: '1. Start, banner and assets', desc: 'Run the command from the ROMnomicon folder, then open the address in Chrome, Edge or Firefox with DevTools open (Console and Network tabs).', tests: [
+  { id: '1.1', title: 'Demo opens on Library at /romnomicon/', cmds: [EXE, URL_],
+    steps: ['Start the dev server and open the address.'],
+    expect: ['The app opens on <b>Library</b> with the sample collection at ' + c('E:\\ROMnomicon Library') + ' (368 ROMs, 12 systems).', 'A banner at the top says <b>Live demo</b> and offers <b>Reset demo</b>.'] },
+  { id: '1.2', title: 'Logos, fonts, themes and box art load',
+    steps: ['Scroll the ROM list of a few systems.', 'Switch themes in <b>Settings</b>.'],
+    expect: ['System logos, the pixel font and theme borders appear.', 'Box art thumbnails load as rows scroll into view.', 'Network shows no 404s. The only external requests go to ' + c('raw.githubusercontent.com/libretro-thumbnails') + '.'] },
+  { id: '1.3', title: 'No native runtime errors',
+    steps: ['Visit every page once: Setup, Library, SD Cards, Compare, ROM Lists, Art, BIOS, Settings.'],
+    expect: ['The Console shows no errors, in particular nothing about Tauri, ' + c('__TAURI_INTERNALS__') + ' or plugins.'] },
+  { id: '1.4', title: 'Banner in every menu position',
+    steps: ['In Settings, set the menu position to Left, then Right, then Top. Narrow the browser below 650 px.'],
+    expect: ['The banner always spans the top. Navigation and pages stay usable.'] },
+]},
+{ id: 's2', title: '2. Cross-page workflows', desc: '', tests: [
+  { id: '2.1', title: 'List → Compare → copy → Compare again',
+    steps: ['On <b>Compare</b>, choose Source <b>Saved ROM list → Pocket Classics</b> and Destination <b>SD card → SD Card (F:)</b>, then compare.', 'Copy all source-only ROMs (approve the artwork review).', 'Compare again and open <b>SD Cards</b>.'],
+    expect: ['First comparison shows 6 ROMs only in the source.', 'Copy shows progress and a report. The second comparison has none left.', 'The Miyoo card\'s free space dropped and its last sync time is now.'] },
+  { id: '2.2', title: 'Removal review',
+    steps: ['Compare Pocket Classics with the Miyoo card again and choose <b>Remove Unlisted ROMs…</b>. Cancel once, then confirm.'],
+    expect: ['The review lists 4 files, including ' + c('GB/Tobu Tobu Girl (World).gb') + '. Cancel changes nothing; confirming removes them and Compare refreshes.'] },
+  { id: '2.3', title: 'Register a card with Scan Card',
+    steps: ['On <b>SD Cards</b>, select the unregistered card (H:), choose <b>Register</b> → <b>Scan Card</b>, then register with a new handheld name.'],
+    expect: ['Allium v0.24.0 is detected and prefilled. The card becomes connected and the new handheld appears in the handheld list.'] },
+  { id: '2.4', title: 'Lists',
+    steps: ['On <b>ROM Lists</b>, create a list, add ROMs, rename it, then set it as a card\'s default list on SD Cards.'],
+    expect: ['The list appears on Compare and SD Cards with its name.'] },
+  { id: '2.5', title: 'Art scraping and BIOS',
+    steps: ['On <b>Art</b>, pick Nintendo 64 and scrape the system.', 'On <b>BIOS</b>, choose the local BIOS folder. Back on Compare, tick <b>Include BIOS</b> for the Miyoo card and copy the ready BIOS.'],
+    expect: ['N64 box art appears after scraping; titles without libretro art are reported unmatched.', 'The BIOS review shows GBA present and GB ready; after copying, GB shows as present.'] },
+  { id: '2.6', title: 'Setup import',
+    steps: ['On <b>Setup</b>, add source folders (the demo answers ' + c('C:\\Demo\\New Finds') + '), scan, map <b>Pocket Misc</b> to Game Boy Color, and import the identified new titles.'],
+    expect: ['Progress shows finding and fingerprinting. After import, Library shows Tetris, Super Mario Land and Shantae.'] },
+  { id: '2.7', title: 'Honest native limits',
+    steps: ['On SD Cards, choose <b>Open folder</b>. In Settings, look at Window size and the ScreenScraper account.'],
+    expect: ['Open folder explains File Explorer is not available in the browser.', 'Window size explains the browser decides the size.', 'Saving a ScreenScraper account is refused with an explanation; nothing is sent.'] },
+]},
+{ id: 's3', title: '3. Reset and isolation', desc: '', tests: [
+  { id: '3.1', title: 'Reset demo restores everything',
+    steps: ['After the changes above (new list, removed files, theme change), press <b>Reset demo</b>.'],
+    expect: ['The page reloads on Library with the original sample data, lists, cards and the Retro Vibes theme.'] },
+  { id: '3.2', title: 'Refresh restores everything',
+    steps: ['Make a change (for example delete a list), then refresh the browser page.'],
+    expect: ['Everything is back to the sample state. Refreshing on any page works without a 404.'] },
+  { id: '3.3', title: 'Tabs are independent',
+    steps: ['Open the demo in two tabs. Delete a list in one and refresh the SD Cards page in the other.'],
+    expect: ['The second tab is unaffected.', 'DevTools → Application shows nothing stored in Local Storage, Session Storage or IndexedDB for the site.'] },
+]},
+{ id: 's4', title: '4. Static build at the project path', desc: 'Checks the files GitHub Pages will publish (issue #14).', tests: [
+  { id: '4.1', title: 'Build the static demo', cmds: ['npm.cmd run build:demo'],
+    steps: ['Run the build.'],
+    expect: ['It finishes without errors and writes ' + c('dist\\romnomicon-demo\\browser\\index.html') + ' with ' + c('&lt;base href="/romnomicon/"&gt;') + '.'] },
+  { id: '4.2', title: 'Desktop app unchanged', cmds: ['npm.cmd --silent run release'],
+    steps: ['Build and start the desktop executable.'],
+    expect: ['No demo banner appears, the window size settings are present, and your real library loads.'] },
+]},
+];
+
+const KEY = 'romnomicon-web-demo-v1';
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { state = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable */ } };
+const all = GROUPS.flatMap(g => g.tests);
+const LABELS = { pass: 'Pass', fail: 'Fail', blocked: 'Blocked', skip: 'Skip' };
+const COLORS = { pass: 'var(--pass)', fail: 'var(--fail)', blocked: 'var(--block)', skip: 'var(--skip)' };
+
+function render() {
+  const host = document.getElementById('groups');
+  host.innerHTML = GROUPS.map(g => `
+    <section class="group" id="${g.id}"><details open><summary><h2>${g.title}</h2><span class="group-meta" data-gm="${g.id}"></span></summary>
+    <div class="group-body"><p class="group-desc">${g.desc}</p>
+    ${g.tests.map(t => `
+      <article class="test" data-id="${t.id}">
+        <div class="test-head"><span class="test-id">${t.id}</span><span class="test-title">${t.title}</span>${t.tag ? `<span class="tag">${t.tag}</span>` : ''}</div>
+        ${(t.cmds || []).map(x => `<div class="cmdrow"><span class="cmd">${esc(x)}</span><button data-copy="${esc(x)}">Copy</button></div>`).join('')}
+        <div class="cols">
+          <div><h3>Steps</h3><ol>${t.steps.map(s => `<li>${s}</li>`).join('')}</ol></div>
+          <div><h3>Expected</h3><ul>${t.expect.map(s => `<li>${s}</li>`).join('')}</ul></div>
+        </div>
+        ${t.known ? `<div class="known"><b>Known behavior:</b> ${t.known}</div>` : ''}
+        <div class="status" role="group" aria-label="Result for ${t.id}">
+          ${Object.keys(LABELS).map(s => `<button data-s="${s}" data-t="${t.id}" aria-pressed="${state[t.id]?.s === s}">${LABELS[s]}</button>`).join('')}
+        </div>
+        <textarea data-n="${t.id}" placeholder="Notes: what you saw, error text, screenshots taken…" aria-label="Notes for ${t.id}">${esc(state[t.id]?.n || '')}</textarea>
+      </article>`).join('')}
+    </div></details></section>`).join('');
+  update();
+}
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function update() {
+  const tally = { pass: 0, fail: 0, blocked: 0, skip: 0 };
+  all.forEach(t => { const s = state[t.id]?.s; if (s) tally[s]++; });
+  const done = Object.values(tally).reduce((a, b) => a + b, 0);
+  document.getElementById('counts').innerHTML =
+    `<span class="chip">${done}/${all.length} run</span>` + Object.keys(LABELS).map(s => `<span class="chip" style="color:${COLORS[s]}">${LABELS[s]} ${tally[s]}</span>`).join('');
+  document.getElementById('bar').innerHTML = Object.keys(LABELS).map(s => `<span style="width:${tally[s] * 100 / all.length}%;background:${COLORS[s]}"></span>`).join('');
+  GROUPS.forEach(g => {
+    const n = g.tests.filter(t => state[t.id]?.s).length;
+    const bad = g.tests.filter(t => ['fail', 'blocked'].includes(state[t.id]?.s)).length;
+    document.querySelector(`[data-gm="${g.id}"]`).textContent = `${n}/${g.tests.length} run${bad ? ` · ${bad} need attention` : ''}`;
+  });
+  const f = document.getElementById('filter').value;
+  document.querySelectorAll('article.test').forEach(a => {
+    const s = state[a.dataset.id]?.s;
+    a.classList.toggle('hidden', (f === 'todo' && !!s) || (f === 'fail' && !['fail', 'blocked'].includes(s)));
+  });
+}
+function markdown() {
+  const strip = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
+  let md = `# ROMnomicon web demo test results\n\nRun on ${new Date().toLocaleString()}\n\n`;
+  GROUPS.forEach(g => {
+    md += `## ${g.title}\n\n`;
+    g.tests.forEach(t => {
+      const r = state[t.id] || {};
+      md += `- **${t.id} ${t.title}**: ${r.s ? LABELS[r.s].toUpperCase() : 'not run'}`;
+      if (r.n && r.n.trim()) md += `\n  - Notes: ${r.n.trim().replace(/\n/g, '\n    ')}`;
+      if (['fail', 'blocked'].includes(r.s)) md += `\n  - Expected: ${t.expect.map(strip).join(' / ')}`;
+      md += '\n';
+    });
+    md += '\n';
+  });
+  return md;
+}
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800); }
+async function copyText(text, msg) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast(msg);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.s) {
+    const id = b.dataset.t; state[id] = state[id] || {};
+    state[id].s = state[id].s === b.dataset.s ? undefined : b.dataset.s;
+    b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(state[id].s === x.dataset.s)));
+    save(); update();
+  } else if (b.dataset.copy !== undefined) copyText(b.dataset.copy, 'Command copied');
+});
+document.addEventListener('input', e => {
+  const id = e.target.dataset?.n; if (!id) return;
+  state[id] = state[id] || {}; state[id].n = e.target.value; save();
+});
+document.getElementById('filter').addEventListener('change', update);
+document.getElementById('copy').addEventListener('click', () => copyText(markdown(), 'Results copied as Markdown'));
+document.getElementById('download').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([markdown()], { type: 'text/markdown' }));
+  a.download = `romnomicon-manual-test-results-${new Date().toISOString().slice(0, 10)}.md`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+document.getElementById('reset').addEventListener('click', () => {
+  if (!confirm('Clear all results and notes on this page?')) return;
+  state = {}; save(); render();
+});
+document.getElementById('expand').addEventListener('click', e => {
+  const ds = [...document.querySelectorAll('section.group > details')];
+  const open = !ds.every(d => d.open);
+  ds.forEach(d => d.open = open);
+  e.target.textContent = open ? 'Collapse all' : 'Expand all';
+});
+document.getElementById('theme').addEventListener('click', () => {
+  const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  r.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem(KEY + '-theme', r.dataset.theme); } catch {}
+});
+try { const t = localStorage.getItem(KEY + '-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+render();
+document.getElementById('expand').textContent = 'Collapse all';
+</script>
+</body>
+</html>

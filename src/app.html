@@ -1,4 +1,10 @@
-<div class="app-shell" [class.menu-left]="settings.menu_position === 'left'" [class.menu-right]="settings.menu_position === 'right'" [attr.data-theme]="settings.theme">
+<div class="app-shell" [class.menu-left]="settings.menu_position === 'left'" [class.menu-right]="settings.menu_position === 'right'" [class.has-demo]="!!demo" [attr.data-theme]="settings.theme">
+@if (demo) {
+<aside class="demo-banner" aria-label="Demo notice">
+  <p><strong>Live demo</strong> · Sample library and SD cards · Every action is simulated in your browser · Refreshing starts over.</p>
+  <button type="button" (click)="resetDemo()">Reset demo</button>
+</aside>
+}
 <header class="bar"><div class="bar-inner">
   <strong class="brand"><span class="mark" aria-hidden="true">RN</span> ROMnomicon</strong>
   <nav aria-label="Workspace">
@@ -764,6 +770,7 @@
             </label>
           </div>
         </div>
+        @if (resizableWindow) {
         <div class="settings-row">
           <div>
             <h3 id="window-size-label">Window size</h3>
@@ -794,6 +801,14 @@
             </div>
           </div>
         </div>
+        } @else {
+        <div class="settings-row">
+          <div>
+            <h3 id="window-size-label">Window size</h3>
+            <p class="muted">In the browser demo, the window size follows your browser window.</p>
+          </div>
+        </div>
+        }
       </section>
       <section class="panel settings-section" aria-labelledby="settings-theme-title">
         <header class="settings-section-header">

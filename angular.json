@@ -21,11 +21,23 @@
             ],
             "styles": ["src/styles.css", "src/retro-themes.css"],
             "optimization": { "styles": { "minify": true, "inlineCritical": false } }
+          },
+          "configurations": {
+            "demo": {
+              "outputPath": "dist/romnomicon-demo",
+              "baseHref": "/romnomicon/",
+              "fileReplacements": [
+                { "replace": "src/backend/providers.ts", "with": "src/demo/demo-providers.ts" }
+              ]
+            }
           }
         },
         "serve": {
           "builder": "@angular/build:dev-server",
-          "options": { "buildTarget": "rom-curator:build" }
+          "options": { "buildTarget": "rom-curator:build" },
+          "configurations": {
+            "demo": { "buildTarget": "rom-curator:build:demo" }
+          }
         },
         "test": {
           "builder": "@angular/build:unit-test",

@@ -1,7 +1,7 @@
 import { afterNextRender, ChangeDetectorRef, Component, Injector, OnInit, inject } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Backend, NativePlatform } from './backend/backend';
+import { Backend, DemoMode, NativePlatform } from './backend/backend';
 import { provideBackend } from './backend/providers';
 import type {
   ArtImportRow, ArtUploadRow, BiosPreview, BiosPreviewRow, Comparison, ComparisonProgress, ComparisonRequest,
@@ -51,6 +51,9 @@ class RomCurator implements OnInit {
   private readonly injector = inject(Injector);
   private readonly backend = inject(Backend);
   private readonly platform = inject(NativePlatform);
+  /** Present only in the web demo build. */
+  readonly demo = inject(DemoMode, { optional: true });
+  readonly resizableWindow = this.platform.resizableWindow;
   settings: Settings = { left: null, menu_position: 'top', theme: 'retro-vibes', systems_sidebar_width: 380, window_width: 1050, window_height: 760, bios_folder: null, bios_scan: null, profiles: [], devices: {}, library_display: libraryDisplayDefaults };
   readonly libraryDisplayControls: readonly LibraryDisplayControl[] = [
     { key: 'listingArt', label: 'ROM listing art type', options: libraryRomArtOptions },
@@ -196,7 +199,7 @@ class RomCurator implements OnInit {
   loaded=false;
   ngOnInit() {
     void this.perform('Loading lists…', async () => {
-      await this.platform.onWindowResized(() => this.scheduleWindowSizeSave());
+      if (this.resizableWindow) await this.platform.onWindowResized(() => this.scheduleWindowSizeSave());
       const [settings, systems, drives, artworkDefaults] = await Promise.all([
         this.backend.call('dashboard'),
         this.backend.call('system_options'),
@@ -836,6 +839,10 @@ class RomCurator implements OnInit {
   updateWindowHeightInput(value: string) {
     this.windowHeightInput = value;
     this.windowSizeDraftDirty = true;
+  }
+
+  resetDemo() {
+    this.demo?.reset();
   }
 
   applyWindowSize() {

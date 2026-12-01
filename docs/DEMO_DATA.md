@@ -1,6 +1,6 @@
 # Web demo data
 
-The browser demo (epic #9) runs the shared Angular UI against `DemoBackend` in `src/demo/`, an in-memory implementation of the [frontend backend boundary](ARCHITECTURE.md#frontend-backend-boundary). This page covers its seed data and simulation rules. Status: the backend and seed are implemented (issue #11); the demo build, banner and reset control arrive with issue #12.
+The browser demo (epic #9) runs the shared Angular UI against `DemoBackend` in `src/demo/`, an in-memory implementation of the [frontend backend boundary](ARCHITECTURE.md#frontend-backend-boundary). This page covers its seed data and simulation rules. Status: the backend and seed are implemented (issue #11), and so is the demo build with its banner and reset control (issue #12; run it with `npm.cmd run start:demo`, see [development](DEVELOPMENT.md#web-demo)). Automated browser tests and deployment are issues #13 and #14.
 
 ## Rules
 
