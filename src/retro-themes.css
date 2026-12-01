@@ -158,7 +158,7 @@
   /* Pixel borders and the inset button edge adapted from NES.css 2.3.0
      (.nes-btn, .nes-input, .nes-select, .nes-progress and rounded dialogs/containers).
      Local images preserve Tauri's same-origin CSP. */
-  :is(button:not(.quiet, .system-toggle, .systems button, nav button, .filters button, .menu-panel button),
+  :is(button:not(.quiet, .system-toggle, .systems button, nav button, .filters button, .menu-panel button, .card-nav-row),
       .menu > summary, select, input:not([type="checkbox"], [type="radio"]), progress) {
     border: 2px solid var(--strong-line);
     border-radius: 0;
@@ -167,12 +167,12 @@
 
   :is(button, .theme-swatch, .settings-choice, .systems, .editor) { border-radius: 0; }
 
-  :is(button:not(.quiet, .system-toggle, .systems button, nav button, .filters button, .menu-panel button),
+  :is(button:not(.quiet, .system-toggle, .systems button, nav button, .filters button, .menu-panel button, .card-nav-row),
       .menu > summary) {
     box-shadow: inset -3px -3px var(--shadow);
   }
 
-  :is(button:not(.quiet, .system-toggle, .systems button, nav button, .filters button, .menu-panel button):active:not(:disabled),
+  :is(button:not(.quiet, .system-toggle, .systems button, nav button, .filters button, .menu-panel button, .card-nav-row):active:not(:disabled),
       .menu > summary:active) {
     box-shadow: inset 3px 3px var(--shadow);
   }

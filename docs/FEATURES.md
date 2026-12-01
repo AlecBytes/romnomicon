@@ -26,26 +26,31 @@ After an interruption, the app reconciles verified published files when the libr
 
 The **SD Cards** page lists every detected SD card and every card registered on this PC, including disconnected ones. It works without an active library. Choose **Refresh** after inserting or removing a card; the page does not watch for device changes yet.
 
-Each card shows its friendly name, handheld and variant, firmware, slot and role, the current drive letter (with the volume icon from the card's `autorun.inf` `icon=` entry when it names a `.ico` or `.png` file on the card), a status, storage, its default ROM list (with a **N ROMs in N systems** summary), the card's registration time and its last successful upload (**Never** until one completes). The statuses are:
+The page has two parts:
+
+- **Card navigator** (left; stacked above the details in narrow windows): a search box that matches card name, handheld, firmware, drive letter and status, and compact rows grouped as **Connected**, **Unregistered** and **Disconnected**. Each row shows the card name, firmware and live drive letter (or **Last seen** date while offline), the volume icon, and a status badge for conflicts. The registered/connected summary above counts every card, not only search matches. Arrow keys, **Home** and **End** move between rows.
+- **Selected card**: one card's details and actions. The page selects the card chosen with **Manage in SD Cards** on Compare; otherwise the first connected registered card, then a mounted card, then a disconnected one. The selection stays on the same card across Refresh, registration, a new card ID, eject and forget. When the card's key changes, it follows only the Windows volume identity the app reports, never the name or drive letter. If the card is gone or hidden by the search, the next card in that order is shown.
+
+The selected card shows its friendly name, handheld and variant, firmware and version, a status, and the current drive letter (with the volume icon from the card's `autorun.inf` `icon=` entry when it names a `.ico` or `.png` file on the card). Conflict and missing-folder warnings appear directly below. Then come **Storage** (used, available and total with one bar), the **Default ROM list** (with a **N ROMs in N systems** summary) and **Configuration**: slot, role, ROM folder, the card's registration time, its last successful upload (**Never** until one completes), notes, and for a disconnected card its last-seen time and drive letter. The statuses are:
 
 - **Connected**: registered here, and the Windows volume identity matches.
 - **Disconnected**: the last-seen time and drive letter are shown, and storage is labeled **Last known**.
 - **Not registered**.
 - **Duplicate card ID**, **Identity changed** or **Unreadable card details**: a conflict that needs resolving.
 
-The page fills in storage from Windows while the card is connected and shows **Storage unknown** when Windows reports nothing. If a configured ROM folder is missing on the card, the page warns about it.
+The page fills in storage from Windows while the card is connected, labels a disconnected card's storage **last known**, and shows **Storage unknown** when Windows reports nothing. If a configured ROM folder is missing on the card, the page warns about it and offers **Edit details** when the card can be edited.
 
-Actions appear only when they apply:
+Actions appear only when they apply. **Register** (for an unregistered card) or **Compare** (for a connected registered card) is the primary action; **Open folder** and **Eject** sit beside it, and the **More** menu holds **Edit details**, **Import from SD** and, separated, **Forget card…**. Identity-conflict actions appear inside their warning. The menu supports the arrow keys, and **Escape** closes it and returns focus to **More**.
 
 - **Register**:
   - A mounted card with no `.romnomicon/card.json` (including a card with only the legacy `roms-curator.txt`) offers **Scan Card** or **Manual Registration**, then opens the details editor and creates a new card ID. See [Scan a card during registration](#scan-a-card-during-registration).
   - A card with a valid record that is not registered on this PC (made elsewhere, or after **Forget…**) offers the same choice with its saved details. Registering unchanged details only links the card to this PC without writing to it.
-- **Manage**: edits the name, handheld, slot, role, firmware, firmware version, ROM folder and notes. **Browse…** picks the ROM folder on that card, and **Use detected** applies the folder ROMnomicon would use. Leave the ROM folder empty for automatic detection or a system-only card.
+- **Edit details**: edits the name, handheld, slot, role, firmware, firmware version, ROM folder and notes. **Browse…** picks the ROM folder on that card, and **Use detected** applies the folder ROMnomicon would use. Leave the ROM folder empty for automatic detection or a system-only card.
 - **Compare**: opens Compare with the card selected, its saved ROM folder and firmware applied, and its default list chosen if that list is still valid; otherwise no list is selected. It works without a library, where you choose another card or a directory as the source. Nothing is compared or copied automatically.
-- **Open in Explorer**: revalidates the volume first, then opens it in File Explorer.
+- **Open folder**: revalidates the volume first, then opens it in File Explorer.
 - **Import from SD**: opens Setup with the card as an import source.
 - **Eject**: see [Eject the SD card](#eject-the-sd-card).
-- **Forget…**: removes the card from this PC's list after confirmation. ROMs and the card's own record are untouched, and the card can be registered again.
+- **Forget card…**: removes the card from this PC's list after confirmation. ROMs and the card's own record are untouched, and the card can be registered again.
 
 The default ROM list belongs to the active library. It can be changed or cleared while the card is disconnected. If the list is deleted or missing, the card shows a warning, and ROMnomicon never substitutes another list.
 

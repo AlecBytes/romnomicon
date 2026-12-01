@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SD Cards Layout Tests</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #66645e; --line: #dedbd2;
+  --accent: #5b3fd0; --accent-ink: #ffffff; --code: #f0eee8;
+  --pass: #1f7a3f; --pass-bg: #e3f3e8; --fail: #b3261e; --fail-bg: #fbe6e4;
+  --block: #9a5b00; --block-bg: #fdf0db; --skip: #5c5c5c; --skip-bg: #ececec;
+  --note: #f4f1ff; --note-line: #c9bdf5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a3a199; --line: #34332f;
+    --accent: #a694ff; --accent-ink: #151514; --code: #2a2a27;
+    --pass: #6fd08f; --pass-bg: #1d3325; --fail: #ff8a80; --fail-bg: #3a2120;
+    --block: #f0b45a; --block-bg: #3a2c16; --skip: #b5b5b5; --skip-bg: #2c2c2c;
+    --note: #25213a; --note-line: #4b3f88;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a3a199; --line: #34332f;
+  --accent: #a694ff; --accent-ink: #151514; --code: #2a2a27;
+  --pass: #6fd08f; --pass-bg: #1d3325; --fail: #ff8a80; --fail-bg: #3a2120;
+  --block: #f0b45a; --block-bg: #3a2c16; --skip: #b5b5b5; --skip-bg: #2c2c2c;
+  --note: #25213a; --note-line: #4b3f88;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 0 16px 80px; }
+header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+.top-inner { max-width: 980px; margin: 0 auto; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+h1 { font-size: 20px; margin: 0; flex: 1 1 auto; }
+h2 { font-size: 17px; margin: 0; }
+.bar { flex: 1 1 100%; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; display: flex; }
+.bar span { display: block; height: 100%; }
+.counts { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.chip { padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; }
+button, select { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.intro { margin: 20px 0; color: var(--muted); }
+.intro p { margin: 6px 0; }
+section.group { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin: 14px 0; }
+section.group > details > summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+section.group > details > summary::-webkit-details-marker { display: none; }
+section.group > details > summary::before { content: "\25B8"; color: var(--muted); transition: transform .15s; }
+section.group > details[open] > summary::before { transform: rotate(90deg); }
+.group-meta { color: var(--muted); font-size: 13px; margin-left: auto; }
+.group-body { padding: 0 16px 8px; }
+.group-desc { color: var(--muted); margin: 0 0 8px; }
+article.test { border-top: 1px solid var(--line); padding: 14px 0; }
+article.test.hidden { display: none; }
+.test-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.test-id { font-family: Consolas, monospace; font-size: 12px; color: var(--muted); }
+.test-title { font-weight: 600; flex: 1 1 260px; }
+.tag { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border: 1px dashed var(--line); border-radius: 4px; padding: 0 5px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; margin-top: 6px; }
+@media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
+.cols h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 6px 0 2px; }
+.cols ol, .cols ul { margin: 0; padding-left: 20px; }
+.cols li { margin: 2px 0; }
+.known { margin-top: 8px; background: var(--note); border-left: 3px solid var(--note-line); padding: 6px 10px; border-radius: 4px; font-size: 14px; }
+code, .cmd { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; background: var(--code); border-radius: 4px; padding: 1px 4px; overflow-wrap: anywhere; }
+.cmdrow { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0; }
+.cmdrow .cmd { flex: 1; padding: 6px 8px; display: block; white-space: pre-wrap; }
+.status { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+.status button[aria-pressed="true"][data-s="pass"] { background: var(--pass-bg); color: var(--pass); border-color: var(--pass); }
+.status button[aria-pressed="true"][data-s="fail"] { background: var(--fail-bg); color: var(--fail); border-color: var(--fail); }
+.status button[aria-pressed="true"][data-s="blocked"] { background: var(--block-bg); color: var(--block); border-color: var(--block); }
+.status button[aria-pressed="true"][data-s="skip"] { background: var(--skip-bg); color: var(--skip); border-color: var(--skip); }
+textarea { width: 100%; min-height: 38px; margin-top: 8px; font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; resize: vertical; }
+.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <h1>SD Cards master/detail manual tests</h1>
+    <div class="tools">
+      <select id="filter" aria-label="Show tests">
+        <option value="all">All tests</option>
+        <option value="todo">Not yet run</option>
+        <option value="fail">Failed or blocked</option>
+      </select>
+      <button id="expand">Expand all</button>
+      <button id="copy" class="primary">Copy results</button>
+      <button id="download">Download .md</button>
+      <button id="reset">Reset</button>
+      <button id="theme" aria-label="Toggle theme">Theme</button>
+    </div>
+    <div class="counts" id="counts" aria-live="polite"></div>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+  </div>
+</header>
+<main>
+  <div class="intro">
+    <p>Tests the redesigned <strong>SD Cards</strong> page: card navigator and selected-card workspace (issue #7). Run the sections in order; mark tests you cannot set up as Skip.</p>
+    <p><strong>Safety:</strong> registration, Edit details, new card IDs and forgetting write to <code>.romnomicon/card.json</code> or this PC's card list. Use disposable cards for tests tagged <em>disposable card</em>; never use your only copy of a card. Real ROMs come from <code>D:\RetroGames\ROMS</code>.</p>
+    <p>Results and notes save in this browser as you go. When you finish or get stuck, click <strong>Copy results</strong> and paste the Markdown into the chat.</p>
+  </div>
+  <div id="groups"></div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const EXE = String.raw`D:\RetroGames\Tools\ROMnomicon\target\x86_64-pc-windows-msvc\release\ROMnomicon.exe`;
+const c = s => `<code>${s}</code>`;
+
+const GROUPS = [
+{ id: 's1', title: '1. Layout and themes', desc: 'Have at least one registered connected card, one unregistered card and one registered card that is ejected.', tests: [
+  { id: '1.1', title: 'Desktop master/detail layout', cmds: [EXE],
+    steps: ['Start the executable with a maximized window and open <b>SD Cards</b>.'],
+    expect: ['A card navigator (search box and grouped rows) sits on the left at roughly 260–300px, and the selected card\'s details fill the rest.', 'The summary above shows the total registered and connected counts.', 'No card has its own tall row or vertical stack of buttons.'] },
+  { id: '1.2', title: 'Narrow window stacks the layout',
+    steps: ['Make the window narrow (about 700px wide), then try Settings → Menu position <b>Left</b> and <b>Right</b>.'],
+    expect: ['The navigator stacks above the details. Nothing scrolls horizontally, and long names and paths wrap.'] },
+  { id: '1.3', title: 'Every theme is readable',
+    steps: ['Switch through each theme on Settings and return to SD Cards each time.'],
+    expect: ['The selected row, focus outlines, warnings, badges, the More menu and the storage bar are readable in every theme. Navigator rows have no chunky button frame.'] },
+]},
+{ id: 's2', title: '2. Navigator, search and selection', desc: '', tests: [
+  { id: '2.1', title: 'Groups and row contents',
+    steps: ['Look at the navigator.'],
+    expect: ['Rows are grouped as <b>Connected</b>, <b>Unregistered</b> and <b>Disconnected</b> with counts; empty groups are hidden.', 'Rows show the name, firmware and drive letter (or <b>Last seen</b> date when disconnected) and the volume icon if the card has one.', 'Duplicate, Identity changed and Unreadable card details rows show a status badge.'] },
+  { id: '2.2', title: 'Default selection',
+    steps: ['Open SD Cards from another page (not from Compare).'],
+    expect: ['The first connected registered card is selected (highlighted, details shown). With none, a mounted card, then a disconnected one.'] },
+  { id: '2.3', title: 'Search',
+    steps: ['Search for part of a card name, then a firmware name, a drive letter (e.g. <code>E:</code>), and a status word such as <code>disconnected</code>. Use mixed case.', 'Search for text that matches nothing, then clear the search.'],
+    expect: ['Only matching rows remain, grouped. The summary counts do not change.', 'No match: "No cards match …" in the navigator and "No card selected" in the details.', 'Clearing the search restores the previously selected card.'] },
+  { id: '2.4', title: 'Keyboard navigation',
+    steps: ['Tab into the navigator, use <b>Arrow Up/Down</b>, <b>Home</b> and <b>End</b>, then press <b>Enter</b> or <b>Space</b>.'],
+    expect: ['Focus moves between rows with a visible outline; Enter/Space selects the focused row.'] },
+  { id: '2.5', title: 'Selection survives Refresh',
+    steps: ['Select a card other than the default, then press <b>Refresh</b>.'],
+    expect: ['The same card stays selected.'] },
+  { id: '2.6', title: 'Compare → Manage in SD Cards handoff',
+    steps: ['On Compare, choose a card that is not the default selection, then press <b>Manage in SD Cards</b>.'],
+    expect: ['SD Cards opens with that card selected and its navigator row focused.'] },
+]},
+{ id: 's3', title: '3. Card states and actions', desc: 'Actions should match what was available before the redesign.', tests: [
+  { id: '3.1', title: 'Connected registered card',
+    steps: ['Select a healthy connected card.'],
+    expect: ['<b>Compare</b> is primary; <b>Open folder</b> and <b>Eject</b> are beside it.', '<b>More</b> contains Edit details, Import from SD and, after a separator, Forget card… in a warning color.', 'Storage shows used, available and total with one bar; Configuration lists handheld, firmware, slot, role, ROM folder, registered, last upload and notes (if any).'] },
+  { id: '3.2', title: 'Disconnected registered card',
+    steps: ['Select an ejected registered card.'],
+    expect: ['No Compare, Open folder, Eject, Edit details or Import. <b>More</b> holds only Forget card….', 'Storage is labeled <b>(last known)</b>; Last upload says (last known); Last seen shows the time and drive letter.', 'The default ROM list can still be changed or cleared.'] },
+  { id: '3.3', title: 'Unregistered card',
+    steps: ['Select a mounted card with no ROMnomicon details.'],
+    expect: ['<b>Register</b> is primary, with Compare, Open folder and Eject; More holds Import from SD (no Forget).', 'An explanation says to register the card; the default list says to register first.'] },
+  { id: '3.4', title: 'Duplicate card ID', tag: 'disposable card', known: 'Needs the same card.json on two mounted volumes; mark Skip if not available.',
+    steps: ['Mount two volumes with the same card.json and select one.'],
+    expect: ['A prominent warning with <b>Assign a new ID…</b> inside it. Compare, Open folder and Eject stay available as before; no Edit details.'] },
+  { id: '3.5', title: 'Identity changed', tag: 'disposable card', known: 'Needs a reformatted card that kept its marker; mark Skip if not available.',
+    steps: ['Select a card reported as Identity changed.'],
+    expect: ['A prominent warning containing <b>This is the same card</b> and <b>Treat as a new card…</b>.'] },
+  { id: '3.6', title: 'Unreadable card details', tag: 'disposable card',
+    steps: [`On a disposable card, make ${c('.romnomicon/card.json')} invalid JSON, Refresh and select it.`],
+    expect: ['A warning shows the error and says the existing file was preserved. No Register or Edit details; the file is not changed.'] },
+  { id: '3.7', title: 'Missing ROM folder', tag: 'disposable card',
+    steps: ['Rename the configured ROM folder of a registered connected card in Explorer and Refresh.'],
+    expect: ['A warning names the configured folder and has an <b>Edit details</b> button that opens the editor.'] },
+]},
+{ id: 's4', title: '4. Overflow menu', desc: '', tests: [
+  { id: '4.1', title: 'Pointer use',
+    steps: ['Click <b>More</b>, then click outside the menu. Open it again and choose <b>Import from SD</b>.'],
+    expect: ['Clicking outside closes the menu. Import opens Setup with the card as the import source.'] },
+  { id: '4.2', title: 'Keyboard use',
+    steps: ['Tab to More and press Enter. Use Arrow Up/Down, Home and End. Press <b>Escape</b>.', 'Open it again, choose <b>Forget card…</b>, then Cancel the dialog.'],
+    expect: ['The first item is focused when the menu opens; arrows cycle through items.', 'Escape closes the menu and focus returns to More.', 'After cancelling the dialog, focus is back on More and nothing is forgotten.'] },
+  { id: '4.3', title: 'Screen reader names', tag: 'optional',
+    steps: ['With Narrator on, focus More and the menu items.'],
+    expect: ['More is announced as "More actions for &lt;card name&gt;", a menu button; items are announced as menu items.'] },
+]},
+{ id: 's5', title: '5. Registration, editing and reconciliation', desc: 'Writes go to the card. Use disposable media.', tests: [
+  { id: '5.1', title: 'Manual registration keeps the selection', tag: 'disposable card',
+    steps: ['Select an unregistered card with no card.json, press <b>Register</b>, choose <b>Manual Registration</b> and register it.'],
+    expect: ['The card moves to Connected and stays selected under its new name (its key changed from the volume to the new card ID).'] },
+  { id: '5.2', title: 'Scan Card only at registration', tag: 'disposable card',
+    steps: ['Forget a card, press Register → <b>Scan Card</b>, cancel once, then scan again and register.', 'Select other cards and Refresh several times.'],
+    expect: ['Scan progress, cancel and the review work as before. No scan runs on selection, Refresh or Edit details.'] },
+  { id: '5.3', title: 'Edit details', tag: 'disposable card',
+    steps: ['More → <b>Edit details</b>; change the name, notes and ROM folder and save.'],
+    expect: ['The editor opens directly (no scan choice). The navigator row and details update and the card stays selected.'] },
+  { id: '5.4', title: 'Assign a new ID keeps the selection', tag: 'disposable card', known: 'Needs a duplicate; mark Skip if not available.',
+    steps: ['On a duplicate card choose Assign a new ID… → Assign new ID.'],
+    expect: ['The same volume stays selected after the reload; a different card is never selected in its place.'] },
+  { id: '5.5', title: 'Eject', tag: 'disposable card',
+    steps: ['Eject a selected registered card; then eject a selected unregistered card.', 'If you have a multi-slot reader, eject one card in it.'],
+    expect: ['The registered card stays selected and moves to Disconnected. After the unregistered card disappears, another card is selected.', 'The multi-slot reader confirmation still appears; Cancel keeps the cards mounted.'] },
+  { id: '5.6', title: 'Forget', tag: 'disposable card',
+    steps: ['Forget a mounted registered card; then Forget a disconnected card.'],
+    expect: ['The mounted card stays selected and moves to Unregistered. The disconnected card disappears and another card is selected. ROMs and card.json are unchanged.'] },
+]},
+{ id: 's6', title: '6. Default list, Compare and busy states', desc: '', tests: [
+  { id: '6.1', title: 'Default ROM list', steps: ['Assign a default list on a connected card, then change it on a disconnected card. Archive a list on ROM Lists that a card uses.'],
+    expect: ['Saving shows "Default ROM list saved." and the N ROMs in N systems summary. Offline assignment works. An archived/missing list shows its warning and is not replaced.'] },
+  { id: '6.2', title: 'No active library', tag: 'optional',
+    steps: ['With no library open, open SD Cards.'],
+    expect: ['The default list section says to open a managed library. Register, Edit details, Open folder and Eject still work.'] },
+  { id: '6.3', title: 'Compare handoff',
+    steps: ['Press <b>Compare</b> on a connected card with a default list.'],
+    expect: ['Compare opens with the card and its list chosen; nothing is compared or copied automatically.'] },
+  { id: '6.4', title: 'Open folder',
+    steps: ['Press <b>Open folder</b>.'],
+    expect: ['File Explorer opens at the card root.'] },
+  { id: '6.5', title: 'Busy prevents duplicate actions',
+    steps: ['Press Refresh and immediately try to click other actions, change rows or open More.'],
+    expect: ['Action buttons are disabled while busy; nothing runs twice. Selecting rows while busy only changes the view.'] },
+]},
+];
+
+const KEY = 'romnomicon-sd-cards-master-detail-v1';
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { state = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable */ } };
+const all = GROUPS.flatMap(g => g.tests);
+const LABELS = { pass: 'Pass', fail: 'Fail', blocked: 'Blocked', skip: 'Skip' };
+const COLORS = { pass: 'var(--pass)', fail: 'var(--fail)', blocked: 'var(--block)', skip: 'var(--skip)' };
+
+function render() {
+  const host = document.getElementById('groups');
+  host.innerHTML = GROUPS.map(g => `
+    <section class="group" id="${g.id}"><details open><summary><h2>${g.title}</h2><span class="group-meta" data-gm="${g.id}"></span></summary>
+    <div class="group-body"><p class="group-desc">${g.desc}</p>
+    ${g.tests.map(t => `
+      <article class="test" data-id="${t.id}">
+        <div class="test-head"><span class="test-id">${t.id}</span><span class="test-title">${t.title}</span>${t.tag ? `<span class="tag">${t.tag}</span>` : ''}</div>
+        ${(t.cmds || []).map(x => `<div class="cmdrow"><span class="cmd">${esc(x)}</span><button data-copy="${esc(x)}">Copy</button></div>`).join('')}
+        <div class="cols">
+          <div><h3>Steps</h3><ol>${t.steps.map(s => `<li>${s}</li>`).join('')}</ol></div>
+          <div><h3>Expected</h3><ul>${t.expect.map(s => `<li>${s}</li>`).join('')}</ul></div>
+        </div>
+        ${t.known ? `<div class="known"><b>Known behavior:</b> ${t.known}</div>` : ''}
+        <div class="status" role="group" aria-label="Result for ${t.id}">
+          ${Object.keys(LABELS).map(s => `<button data-s="${s}" data-t="${t.id}" aria-pressed="${state[t.id]?.s === s}">${LABELS[s]}</button>`).join('')}
+        </div>
+        <textarea data-n="${t.id}" placeholder="Notes: what you saw, error text, screenshots taken…" aria-label="Notes for ${t.id}">${esc(state[t.id]?.n || '')}</textarea>
+      </article>`).join('')}
+    </div></details></section>`).join('');
+  update();
+}
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function update() {
+  const tally = { pass: 0, fail: 0, blocked: 0, skip: 0 };
+  all.forEach(t => { const s = state[t.id]?.s; if (s) tally[s]++; });
+  const done = Object.values(tally).reduce((a, b) => a + b, 0);
+  document.getElementById('counts').innerHTML =
+    `<span class="chip">${done}/${all.length} run</span>` + Object.keys(LABELS).map(s => `<span class="chip" style="color:${COLORS[s]}">${LABELS[s]} ${tally[s]}</span>`).join('');
+  document.getElementById('bar').innerHTML = Object.keys(LABELS).map(s => `<span style="width:${tally[s] * 100 / all.length}%;background:${COLORS[s]}"></span>`).join('');
+  GROUPS.forEach(g => {
+    const n = g.tests.filter(t => state[t.id]?.s).length;
+    const bad = g.tests.filter(t => ['fail', 'blocked'].includes(state[t.id]?.s)).length;
+    document.querySelector(`[data-gm="${g.id}"]`).textContent = `${n}/${g.tests.length} run${bad ? ` · ${bad} need attention` : ''}`;
+  });
+  const f = document.getElementById('filter').value;
+  document.querySelectorAll('article.test').forEach(a => {
+    const s = state[a.dataset.id]?.s;
+    a.classList.toggle('hidden', (f === 'todo' && !!s) || (f === 'fail' && !['fail', 'blocked'].includes(s)));
+  });
+}
+function markdown() {
+  const strip = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
+  let md = `# ROMnomicon SD Cards master/detail test results\n\nRun on ${new Date().toLocaleString()}\n\n`;
+  GROUPS.forEach(g => {
+    md += `## ${g.title}\n\n`;
+    g.tests.forEach(t => {
+      const r = state[t.id] || {};
+      md += `- **${t.id} ${t.title}**: ${r.s ? LABELS[r.s].toUpperCase() : 'not run'}`;
+      if (r.n && r.n.trim()) md += `\n  - Notes: ${r.n.trim().replace(/\n/g, '\n    ')}`;
+      if (['fail', 'blocked'].includes(r.s)) md += `\n  - Expected: ${t.expect.map(strip).join(' / ')}`;
+      md += '\n';
+    });
+    md += '\n';
+  });
+  return md;
+}
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800); }
+async function copyText(text, msg) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast(msg);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.s) {
+    const id = b.dataset.t; state[id] = state[id] || {};
+    state[id].s = state[id].s === b.dataset.s ? undefined : b.dataset.s;
+    b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(state[id].s === x.dataset.s)));
+    save(); update();
+  } else if (b.dataset.copy !== undefined) copyText(b.dataset.copy, 'Command copied');
+});
+document.addEventListener('input', e => {
+  const id = e.target.dataset?.n; if (!id) return;
+  state[id] = state[id] || {}; state[id].n = e.target.value; save();
+});
+document.getElementById('filter').addEventListener('change', update);
+document.getElementById('copy').addEventListener('click', () => copyText(markdown(), 'Results copied as Markdown'));
+document.getElementById('download').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([markdown()], { type: 'text/markdown' }));
+  a.download = `romnomicon-manual-test-results-${new Date().toISOString().slice(0, 10)}.md`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+document.getElementById('reset').addEventListener('click', () => {
+  if (!confirm('Clear all results and notes on this page?')) return;
+  state = {}; save(); render();
+});
+document.getElementById('expand').addEventListener('click', e => {
+  const ds = [...document.querySelectorAll('section.group > details')];
+  const open = !ds.every(d => d.open);
+  ds.forEach(d => d.open = open);
+  e.target.textContent = open ? 'Collapse all' : 'Expand all';
+});
+document.getElementById('theme').addEventListener('click', () => {
+  const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  r.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem(KEY + '-theme', r.dataset.theme); } catch {}
+});
+try { const t = localStorage.getItem(KEY + '-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+render();
+document.getElementById('expand').textContent = 'Collapse all';
+</script>
+</body>
+</html>

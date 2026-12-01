@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectorRef, Component, EventEmitter, inject, Injector, Input, OnDestroy, OnInit, Output } from '@angular/core';
+import { afterNextRender, ChangeDetectorRef, Component, ElementRef, EventEmitter, HostListener, inject, Injector, Input, OnDestroy, OnInit, Output } from '@angular/core';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import {
@@ -20,21 +20,29 @@ function iconBlobUrl(dataUrl: string): string | null {
   }
 }
 
+type CardGroupId = 'connected' | 'unregistered' | 'disconnected';
+interface CardGroup { id: CardGroupId; label: string; cards: CardView[]; }
+const groupLabels: Record<CardGroupId, string> = { connected: 'Connected', unregistered: 'Unregistered', disconnected: 'Disconnected' };
+
+/** Storage figures for the selected card; values are null when Windows reported nothing. */
+interface StorageFacts { state: 'live' | 'lastKnown' | 'unknown'; used: string | null; free: string | null; total: string | null; percent: number | null; }
+
 const statusLabels: Record<CardStatus, string> = {
   connected: 'Connected', disconnected: 'Disconnected', unregistered: 'Not registered',
   duplicate: 'Duplicate card ID', identityChanged: 'Identity changed', invalidMarker: 'Unreadable card details',
 };
 
 /**
- * SD Cards page: detected and registered cards, card details, identity
- * conflicts, storage, default ROM list, Explorer, eject and the Compare handoff.
+ * SD Cards page: a card navigator (search, groups, selection) and one selected-card
+ * workspace with details, identity conflicts, storage, default ROM list, Explorer,
+ * eject and the Compare handoff. Selection is presentation state only.
  */
 @Component({ selector: 'sd-cards', templateUrl: './sd-cards.html' })
 export class SdCards implements OnInit, OnDestroy {
   @Input() devices: Record<string, DeviceProfile> = {};
   @Input() lists: ListOption[] = [];
   @Input() hasLibrary = false;
-  /** Row to focus when the page opens, e.g. from Compare's "Manage in SD Cards". */
+  /** Card key to select and focus when the page opens, e.g. from Compare's "Manage in SD Cards". */
   @Input() focusKey: string | null = null;
   @Output() activity = new EventEmitter<string>();
   /** Card details or registration changed devices or bindings in local settings. */
@@ -44,6 +52,7 @@ export class SdCards implements OnInit, OnDestroy {
   @Output() ejected = new EventEmitter<string>();
   private readonly cd = inject(ChangeDetectorRef);
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly firmwareOptions = firmwareOptions;
   readonly cardSlots = cardSlots;
@@ -77,9 +86,111 @@ export class SdCards implements OnInit, OnDestroy {
   private nextScanJob = 0;
   scanCancelPending = false;
 
+  /** Navigator search text; filters rows but never changes the remembered selection. */
+  search = '';
+  /** Key of the selected card. Reconciled after each reload by key, then by validated volume identity. */
+  selectedKey: string | null = null;
+  /** Windows volume identity of the selected card while it was mounted. */
+  private selectedIdentity: string | null = null;
+  menuOpen = false;
+
   get cards() { return this.overview?.cards ?? []; }
   get registeredCount() { return this.cards.filter(card => card.registered).length; }
   get connectedCount() { return this.cards.filter(card => card.drive).length; }
+
+  get filtered() {
+    const query = this.search.trim().toLowerCase();
+    if (!query) return this.cards;
+    return this.cards.filter(card => [
+      this.title(card), card.record ? this.device(card) : '', card.record ? this.firmware(card) : '',
+      card.drive ? driveLetter(card.drive.root) : '', this.statusLabel(card),
+    ].some(text => text.toLowerCase().includes(query)));
+  }
+
+  /** Visible cards grouped as Connected, Unregistered and Disconnected; empty groups are omitted. */
+  get groups(): CardGroup[] {
+    const groups: Record<CardGroupId, CardView[]> = { connected: [], unregistered: [], disconnected: [] };
+    for (const card of this.filtered) groups[this.groupOf(card)].push(card);
+    return (Object.keys(groups) as CardGroupId[])
+      .filter(id => groups[id].length)
+      .map(id => ({ id, label: groupLabels[id], cards: groups[id] }));
+  }
+
+  private groupOf(card: CardView): CardGroupId {
+    return !card.drive ? 'disconnected' : card.registered ? 'connected' : 'unregistered';
+  }
+
+  /** The remembered card if visible, otherwise the first visible connected, then mounted, then offline card. */
+  get selected(): CardView | null {
+    const visible = this.filtered;
+    return visible.find(card => card.key === this.selectedKey)
+      ?? visible.find(card => card.status === 'connected')
+      ?? visible.find(card => card.drive)
+      ?? visible[0]
+      ?? null;
+  }
+
+  select(card: CardView) {
+    this.selectedKey = card.key;
+    this.selectedIdentity = card.drive?.identity ?? null;
+    this.menuOpen = false;
+  }
+
+  /** Arrow, Home and End keys move focus between navigator rows in visible order. */
+  onRowKeydown(event: KeyboardEvent) {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const rows = Array.from(this.host.nativeElement.querySelectorAll<HTMLButtonElement>('.card-nav-row'));
+    const index = rows.indexOf(event.target as HTMLButtonElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1
+      : Math.min(rows.length - 1, Math.max(0, index + (event.key === 'ArrowDown' ? 1 : -1)));
+    rows[next].focus();
+  }
+
+  // ----- Overflow menu -----
+
+  /** Edit details is offered only for a healthy registered card, as before the redesign. */
+  canEdit(card: CardView) { return this.canEditDetails(card) && card.status === 'connected'; }
+  hasMenu(card: CardView) { return this.canEdit(card) || !!card.drive || card.registered; }
+
+  toggleMenu() {
+    if (this.menuOpen) { this.closeMenu(); return; }
+    this.menuOpen = true;
+    afterNextRender(() => this.menuItems()[0]?.focus(), { injector: this.injector });
+  }
+
+  /**
+   * Closes the menu. Menu items call this before their action so focus is back on the
+   * trigger and a dialog opened by the action restores focus to a live control.
+   */
+  closeMenu(returnFocus = true) {
+    if (!this.menuOpen) return;
+    this.menuOpen = false;
+    if (returnFocus) this.host.nativeElement.querySelector<HTMLElement>('.card-menu-trigger')?.focus();
+  }
+
+  private menuItems() {
+    return Array.from(this.host.nativeElement.querySelectorAll<HTMLButtonElement>('.card-menu [role="menuitem"]:not(:disabled)'));
+  }
+
+  onMenuKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.closeMenu(); return; }
+    if (event.key === 'Tab') { this.closeMenu(false); return; }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const items = this.menuItems();
+    if (!items.length) return;
+    event.preventDefault();
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+      : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    items[next].focus();
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent) {
+    if (this.menuOpen && !(event.target as Element | null)?.closest('.card-menu-wrap')) this.closeMenu(false);
+  }
 
   ngOnInit() { void this.refresh(); }
 
@@ -101,6 +212,8 @@ export class SdCards implements OnInit, OnDestroy {
       const focus = this.focusKey;
       if (focus) {
         this.focusKey = null;
+        const card = this.cards.find(item => item.key === focus);
+        if (card) { this.search = ''; this.select(card); }
         afterNextRender(() => document.getElementById(this.rowId(focus))?.focus(), { injector: this.injector });
       }
     });
@@ -114,6 +227,20 @@ export class SdCards implements OnInit, OnDestroy {
       if (url) this.icons.set(card.key, url);
     }
     this.overview = overview;
+    this.menuOpen = false;
+    this.reconcileSelection(overview.cards);
+  }
+
+  /**
+   * Keeps the selection on the same card after a reload. A changed key (registration
+   * or a new card ID) is followed only through the backend-reported volume identity,
+   * never by name, position or drive letter; otherwise the fallback selection applies.
+   */
+  private reconcileSelection(cards: CardView[]) {
+    const kept = cards.find(card => card.key === this.selectedKey)
+      ?? (this.selectedIdentity ? cards.find(card => card.drive?.identity === this.selectedIdentity) : undefined);
+    this.selectedKey = kept?.key ?? null;
+    this.selectedIdentity = kept?.drive?.identity ?? null;
   }
 
   /** Volume icons as blob URLs; the app's content policy does not allow `data:` images. */
@@ -154,12 +281,23 @@ export class SdCards implements OnInit, OnDestroy {
     if (!storage || storage.available === null || !storage.total) return null;
     return Math.round(((storage.total - storage.available) / storage.total) * 100);
   }
-  storageText(card: CardView) {
+  storageFacts(card: CardView): StorageFacts {
     const storage = card.storage;
-    if (!storage) return 'Storage unknown';
-    const prefix = storage.live ? '' : 'Last known: ';
-    if (storage.available === null) return `${prefix}${formatCardCapacity(storage.total)} total`;
-    return `${prefix}${formatBytes(storage.total - storage.available)} used · ${formatBytes(storage.available)} free of ${formatCardCapacity(storage.total)}`;
+    if (!storage) return { state: 'unknown', used: null, free: null, total: null, percent: null };
+    const available = storage.available;
+    return {
+      state: storage.live ? 'live' : 'lastKnown',
+      used: available === null ? null : formatBytes(storage.total - available),
+      free: available === null ? null : formatBytes(available),
+      total: formatCardCapacity(storage.total),
+      percent: this.usedPercent(card),
+    };
+  }
+  /** Navigator subtitle: firmware and live drive letter, or the last-seen date while offline. */
+  rowSubtitle(card: CardView) {
+    if (!card.drive) return card.lastSeenAt ? `Last seen ${new Date(card.lastSeenAt).toLocaleDateString()}` : 'Not seen on this PC yet';
+    const firmware = card.record?.firmware ? this.profileLabel(card.record.firmware) : '';
+    return [firmware, driveLetter(card.drive.root)].filter(Boolean).join(' · ');
   }
   defaultListValue(card: CardView) { return card.defaultList?.state === 'ok' ? card.defaultList.id : ''; }
   /** "N ROMs in N systems" for the card's valid default list, otherwise empty. */

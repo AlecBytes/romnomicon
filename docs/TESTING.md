@@ -99,6 +99,8 @@ Manual checks with the Windows executable:
 
 ## SD Cards
 
+Interactive checklist for the master/detail page: [sd-cards-master-detail-manual-tests.html](../testing/UI/sd-cards-master-detail-manual-tests.html).
+
 - Run `cargo test --workspace --locked` to cover the following with synthetic data:
   - old settings without registry fields, and an unreadable snapshot;
   - every card status from `merge_cards`;
@@ -109,16 +111,16 @@ Manual checks with the Windows executable:
   - `bind_card` preserving the registration time and default lists;
   - the ROM-root states;
   - `Library::list_states`.
-- With no library active, open SD Cards. Check that cards are detected, that Compare and default-list controls are hidden or explained, and that Register, Manage, Open in Explorer and Eject still work.
+- With no library active, open SD Cards. Check that cards are detected, that Compare and default-list controls are hidden or explained, and that Register, Edit details, Open folder and Eject still work.
 - On a disposable FAT32 or exFAT card:
   - Register a card with no marker, and then a card that has only `roms-curator.txt`. Verify that the legacy file is unchanged.
   - Edit the name, handheld (new and existing), slot, role, firmware, ROM folder (**Browse…**, **Use detected**, empty) and notes. Restart the app and confirm the details.
   - Rename the configured ROM folder in Explorer and check the missing-folder warning.
 - Eject a registered card, restart the app, and verify that it stays listed as **Disconnected** with its last-seen time and **Last known** storage. Reinsert it under a different drive letter and confirm that it is recognized as the same card.
 - Assign a default list, then archive that list on ROM Lists. Verify the warning and that Compare from SD Cards does not preselect another list. Clear the default list while the card is disconnected.
-- Choose **Compare** on a connected card and check that the card, ROM folder, firmware and default list are prefilled and that nothing is compared or copied. On Compare, check that **Manage in SD Cards** focuses the selected card and that conflicts link back to SD Cards.
+- Choose **Compare** on a connected card and check that the card, ROM folder, firmware and default list are prefilled and that nothing is compared or copied. On Compare, check that **Manage in SD Cards** selects and focuses the card and that conflicts link back to SD Cards.
 - Mount a cloned card, or the same marker on two volumes, and check **Duplicate card ID**. Reformat a card that keeps its marker and check **Identity changed**. Resolve each one through **This is the same card** or a new ID. Check that an invalid or newer-version marker is reported and preserved.
-- Check **Open in Explorer** and **Eject**, including the multi-slot reader confirmation and a card held open by another app. Check that **Forget…** removes only the local entry and that the card can be registered again.
+- Check **Open folder** and **Eject**, including the multi-slot reader confirmation and a card held open by another app. Check that **Forget card…** removes only the local entry and that the card can be registered again.
 
 ## Compare endpoints
 
