@@ -148,6 +148,34 @@ impl Libretro {
         url: &Url,
         cancelled: &AtomicBool,
     ) -> ProviderResult<Option<ScrapedArtwork>> {
+        let Some(mut bytes) = self.fetch_image_bytes(url, cancelled)? else {
+            return Ok(None);
+        };
+        // GitHub's raw mirror serves symlinks as their target filename.
+        if url.host_str() == Some("raw.githubusercontent.com") {
+            if let Some(name) = std::str::from_utf8(&bytes).ok().filter(|name| safe_png_name(name)) {
+                let mut target = url.clone();
+                target
+                    .path_segments_mut()
+                    .expect("Libretro mirror URL has a path")
+                    .pop()
+                    .push(name);
+                if target != *url {
+                    let Some(image) = self.fetch_image_bytes(&target, cancelled)? else {
+                        return Ok(None);
+                    };
+                    bytes = image;
+                }
+            }
+        }
+        ScrapedArtwork::from_png(bytes).map(Some).map_err(ProviderError::Failed)
+    }
+
+    fn fetch_image_bytes(
+        &self,
+        url: &Url,
+        cancelled: &AtomicBool,
+    ) -> ProviderResult<Option<Vec<u8>>> {
         let rate_limited = || {
             ProviderError::Paused(
                 "Libretro is limiting artwork requests. Try again after its rate limit resets."
@@ -161,9 +189,7 @@ impl Libretro {
         }
         let response = self.http.get(url, MAX_IMAGE_BYTES, cancelled)?;
         match response.status {
-            200 => ScrapedArtwork::from_png(response.body)
-                .map(Some)
-                .map_err(ProviderError::Failed),
+            200 => Ok(Some(response.body)),
             404 => Ok(None),
             429 => {
                 self.pause_host(
@@ -723,6 +749,56 @@ mod tests {
             };
             assert_eq!(artwork.url.host_str(), Some("raw.githubusercontent.com"));
             assert!(provider.download(&artwork, &cancelled).is_ok());
+        }
+    }
+
+    #[test]
+    fn mirror_resolves_same_folder_artwork_aliases() {
+        const STEM: &str = "Super Mario Land 2 - 6 Golden Coins (USA, Europe) (Rev 2)";
+        const TARGET: &str = "Super Mario Land 2 - 6 Golden Coins (USA, Europe).png";
+        let alias = mirror("Nintendo_-_Game_Boy", 0, &thumbnail_name(STEM));
+        let artwork = mirror("Nintendo_-_Game_Boy", 0, TARGET);
+        let http = Http::mock(move |url, _| match url.host_str() {
+            Some("thumbnails.libretro.com") => http_response(404, b""),
+            Some("raw.githubusercontent.com") if *url == alias.url => {
+                http_response(200, TARGET.as_bytes())
+            }
+            Some("raw.githubusercontent.com") if *url == artwork.url => http_response(200, PNG),
+            _ => panic!("unexpected artwork request: {url}"),
+        });
+        let mut provider = Libretro::new(http, None);
+        let cancelled = AtomicBool::new(false);
+        let Lookup::Found(artwork) = provider
+            .lookup(&rom("gb", STEM), Media::BoxArt, &cancelled)
+            .unwrap()
+        else {
+            panic!("expected an exact match through the alias");
+        };
+        assert_eq!(artwork.title, STEM);
+        provider.download(&artwork, &cancelled).unwrap();
+        provider.download(&artwork, &cancelled).unwrap();
+    }
+
+    #[test]
+    fn mirror_rejects_aliases_outside_the_artwork_folder_and_chained_aliases() {
+        let alias = mirror("Nintendo_-_Game_Boy", 0, "Variant.png");
+        let target = mirror("Nintendo_-_Game_Boy", 0, "Shared.png");
+        for body in [b"../Other.png".as_slice(), b"Shared.png".as_slice()] {
+            let alias_url = alias.url.clone();
+            let target_url = target.url.clone();
+            let http = Http::mock(move |url, _| {
+                if *url == alias_url {
+                    return http_response(200, body);
+                }
+                assert_eq!(body, b"Shared.png");
+                assert_eq!(*url, target_url);
+                http_response(200, b"Second.png")
+            });
+            let mut provider = Libretro::new(http, None);
+            assert!(matches!(
+                provider.download(&alias, &AtomicBool::new(false)),
+                Err(ProviderError::Failed(_))
+            ));
         }
     }
 
