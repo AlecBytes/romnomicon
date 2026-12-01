@@ -8,6 +8,8 @@ import type { DemoState } from './demo-state';
  * Unknown pickers behave as if the owner cancelled.
  */
 export class DemoPlatform extends NativePlatform {
+  override readonly resizableWindow = false;
+
   constructor(private readonly state: DemoState) {
     super();
   }

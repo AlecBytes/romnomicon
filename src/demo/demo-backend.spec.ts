@@ -1,4 +1,4 @@
-import { Backend, NativePlatform } from '../backend/backend';
+import { Backend, DemoMode, NativePlatform } from '../backend/backend';
 import type { EndpointRequest, TransferOptions } from '../backend/contracts';
 import { DemoBackend } from './demo-backend';
 import { DemoPlatform } from './demo-platform';
@@ -278,6 +278,8 @@ describe('demo providers', () => {
     expect(value(Backend)).toBeInstanceOf(DemoBackend);
     expect(value(DemoBackend)).toBe(value(Backend));
     expect(value(NativePlatform)).toBeInstanceOf(DemoPlatform);
+    expect((value(NativePlatform) as DemoPlatform).resizableWindow).toBe(false);
+    expect(typeof (value(DemoMode) as DemoMode).reset).toBe('function');
   });
 });
 

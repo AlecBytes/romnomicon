@@ -14,6 +14,8 @@ export interface FolderPickerOptions { title: string; defaultPath?: string; }
 
 /** Desktop shell capabilities that are not backend commands: pickers and the window. */
 export abstract class NativePlatform {
+  /** Whether the app controls its own window size (false in a browser, where the browser window decides). */
+  readonly resizableWindow: boolean = true;
   /** Asks for one folder; `null` when the picker is dismissed. */
   abstract chooseFolder(options: FolderPickerOptions): Promise<string | null>;
   /** Asks for one or more folders; `null` when the picker is dismissed. */
@@ -22,4 +24,12 @@ export abstract class NativePlatform {
   abstract onWindowResized(listener: () => void): Promise<() => void>;
   /** Current inner window size in logical pixels. */
   abstract windowLogicalSize(): Promise<{ width: number; height: number }>;
+}
+
+/**
+ * Provided only by the web demo build. Its presence shows the demo banner;
+ * `reset()` discards every simulated change and starts again from the sample data.
+ */
+export abstract class DemoMode {
+  abstract reset(): void;
 }
