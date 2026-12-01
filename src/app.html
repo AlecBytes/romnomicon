@@ -855,13 +855,18 @@
             </label>
           </div>
           <div class="scrape-toolbar">
-            <label class="scrape-check"><input type="checkbox" [checked]="scraperDraft.fallback" [disabled]="!!busy"
+            <label class="scrape-check"><input type="checkbox" [checked]="scraperApiConfigured === true && scraperDraft.fallback"
+              [disabled]="!!busy || scraperApiConfigured !== true"
+              [attr.aria-describedby]="scraperApiConfigured === false ? 'scraper-fallback-hint' : null"
               (change)="scraperDraft.fallback = $any($event.target).checked">Try another provider when needed</label>
             <label class="scrape-check"><input type="checkbox" [checked]="scraperDraft.regionFallback" [disabled]="!!busy"
               (change)="scraperDraft.regionFallback = $any($event.target).checked">Allow other regions on ScreenScraper</label>
           </div>
+          @if (scraperApiConfigured === false) {
+            <p id="scraper-fallback-hint" class="muted">Provider fallback requires ScreenScraper API credentials in the local <code>.env</code> file. Reopen Settings after setup.</p>
+          }
           <div class="actions">
-            <button class="primary" type="submit" [disabled]="!!busy">Save artwork preferences</button>
+            <button class="primary" type="submit" [disabled]="!!busy || scraperApiConfigured === null">Save artwork preferences</button>
             @if (settings.left) { <button type="button" (click)="showArtworkLibrary()" [disabled]="!!busy">Browse library artwork</button> }
           </div>
         </form>

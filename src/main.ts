@@ -12,7 +12,7 @@ import { LibraryBrowser } from './library-browser';
 import { libraryDisplayDefaults, type LibraryDisplaySettings } from './library-display';
 import { ScraperAccountSettings, mediaOptions, providerOptions, regionOptions, scrapeStatusLabels, scraperDefaults,
   type ScrapeCandidate, type ScrapeItem, type ScrapeMedia, type ScrapeOptions, type ScrapeProgress, type ScrapeReport,
-  type ScrapeResult, type ScrapeTarget, type ScraperAccount, type ScraperPreferences, type ScreenScraperIssue } from './artwork-scraper';
+  type ScrapeResult, type ScrapeTarget, type ScraperPreferences, type ScreenScraperIssue } from './artwork-scraper';
 
 interface ListItem extends ScrapeItem { artwork?: string; artworkTypes?: ScrapeMedia[]; }
 type ListArt = ScrapeMedia | 'none';
@@ -193,6 +193,7 @@ class RomCurator implements OnInit {
   readonly regionOptions = regionOptions;
   readonly scrapeStatusLabels = scrapeStatusLabels;
   scraperDraft: ScraperPreferences = { ...scraperDefaults };
+  scraperApiConfigured: boolean | null = null;
   scrapeMediaOverride: ScrapeMedia | null = null;
   scrapeMissingOnly = false;
   scrapeReplace = false;
@@ -455,9 +456,11 @@ class RomCurator implements OnInit {
 
   saveScraperSettings(event: Event) {
     event.preventDefault();
+    if (this.scraperApiConfigured === null) return;
     return this.perform('Saving artwork preferences…', async () => {
       const previousMedia = this.scraperPreferences.media;
-      this.settings = await invoke<Settings>('update_scraper_settings', { scraper: { ...this.scraperDraft } });
+      const fallback = this.scraperApiConfigured === true && this.scraperDraft.fallback;
+      this.settings = await invoke<Settings>('update_scraper_settings', { scraper: { ...this.scraperDraft, fallback } });
       this.scraperDraft = { ...this.scraperPreferences };
       if (previousMedia !== this.scraperPreferences.media) this.scrapeMediaOverride = null;
       this.clearScrapeResults();
@@ -476,8 +479,7 @@ class RomCurator implements OnInit {
     const { provider, fallback } = this.scraperPreferences;
     const { media } = run.options;
     const libretroSupportsType = media === 'boxArt' || media === 'screenshot' || media === 'titleScreen';
-    const libretroEnabled = provider !== 'screenscraper' || fallback;
-    const needsScreenScraper = candidate ? candidate.provider === 'ScreenScraper' : !libretroSupportsType || !libretroEnabled;
+    const needsScreenScraper = candidate ? candidate.provider === 'ScreenScraper' : !libretroSupportsType || provider === 'screenscraper';
     if (needsScreenScraper && !candidate && provider === 'libretro' && !fallback) {
       this.openScrapeSetup({
         title: 'Artwork type unavailable', message: `Libretro does not support ${this.mediaLabel(media)}.`,
@@ -485,12 +487,12 @@ class RomCurator implements OnInit {
       });
       return;
     } else if (needsScreenScraper) {
-      let account: ScraperAccount | undefined;
+      let configured: boolean | undefined;
       await this.perform('Checking ScreenScraper setup…', async () => {
-        account = await invoke<ScraperAccount>('scraper_account_status');
+        configured = await invoke<boolean>('scraper_api_configured');
       });
-      if (!account || !this.hasScrapeCatalogue) return;
-      if (!account.configured) {
+      if (configured === undefined || !this.hasScrapeCatalogue) return;
+      if (!configured) {
         this.openScreenScraperIssue('apiSetupMissing', trigger);
         return;
       }
@@ -508,7 +510,8 @@ class RomCurator implements OnInit {
 
   private openScreenScraperIssue(issue: ScreenScraperIssue, trigger: HTMLElement | null) {
     const { provider, fallback } = this.scraperPreferences;
-    const hint = provider !== 'screenscraper' || fallback
+    const libretroEnabled = provider !== 'screenscraper' || (fallback && issue !== 'apiSetupMissing');
+    const hint = libretroEnabled
       ? 'Libretro can scrape 2D box art, screenshots, and title screens without ScreenScraper.'
       : 'Your provider setting requires ScreenScraper for every artwork type.';
     const apiIssue = issue === 'apiSetupMissing' || issue === 'apiCredentialsRejected';
@@ -732,6 +735,10 @@ class RomCurator implements OnInit {
         .then(status => { this.referenceStatus = status; this.change.markForCheck(); })
         .catch(error => { this.referenceStatus = { info: null, error: String(error) }; this.change.markForCheck(); });
       this.scraperDraft = { ...this.scraperPreferences };
+      this.scraperApiConfigured = null;
+      void invoke<boolean>('scraper_api_configured')
+        .then(configured => { this.scraperApiConfigured = configured; this.change.markForCheck(); })
+        .catch(() => { this.scraperApiConfigured = false; this.change.markForCheck(); });
       this.error = '';
       this.notice = '';
       if (openScraperCredentials) {

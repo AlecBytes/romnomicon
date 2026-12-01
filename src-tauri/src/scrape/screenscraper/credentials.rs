@@ -61,6 +61,10 @@ fn developer_login() -> Option<Login> {
     parse_developer_login(&fs::read_to_string(file).ok()?)
 }
 
+pub(in crate::scrape) fn developer_configured() -> bool {
+    developer_login().is_some()
+}
+
 fn parse_developer_login(contents: &str) -> Option<Login> {
     let mut username = None;
     let mut password = None;

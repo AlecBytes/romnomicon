@@ -128,7 +128,7 @@ impl Service {
 }
 
 impl Preferences {
-    fn providers(&self, media: Media) -> (Service, Option<Service>) {
+    fn providers(&self, media: Media, api_configured: bool) -> (Service, Option<Service>) {
         use Service::*;
         let standard = matches!(
             media,
@@ -145,7 +145,7 @@ impl Preferences {
             ScreenScraper if standard => Some(Libretro),
             ScreenScraper => None,
         };
-        (first, second.filter(|_| self.fallback))
+        (first, second.filter(|_| self.fallback && api_configured))
     }
 }
 
@@ -183,6 +183,7 @@ impl Attempt {
 struct Router {
     http: Http,
     prefs: Preferences,
+    api_configured: bool,
     libretro: Libretro,
     screen: Option<ScreenScraper>,
     paused_screen: Option<ProviderError>,
@@ -190,11 +191,12 @@ struct Router {
 }
 
 impl Router {
-    fn new(http: Http, prefs: Preferences, cache: Option<PathBuf>) -> Self {
+    fn new(http: Http, prefs: Preferences, cache: Option<PathBuf>, api_configured: bool) -> Self {
         Self {
             libretro: Libretro::new(http.clone(), cache),
             http,
             prefs,
+            api_configured,
             screen: None,
             paused_screen: None,
             screen_scraper_issue: None,
@@ -292,7 +294,7 @@ impl Router {
         media: Media,
         cancelled: &AtomicBool,
     ) -> ProviderResult<Attempt> {
-        let (first, second) = self.prefs.providers(media);
+        let (first, second) = self.prefs.providers(media, self.api_configured);
         let mut primary = self.attempt(first, rom, media, cancelled)?;
         if matches!(primary, Attempt::Download(..)) {
             return Ok(primary);
@@ -694,7 +696,7 @@ fn run(
     };
     let mut results = Vec::new();
     let cache = state.path.parent().map(|path| path.join("artwork-cache"));
-    let mut router = Router::new(http, settings.scraper, cache);
+    let mut router = Router::new(http, settings.scraper, cache, scraper_api_configured());
     let _ = channel.send(progress.clone());
     for work in work {
         if cancelled.load(Ordering::Relaxed) {
@@ -887,7 +889,7 @@ pub(crate) fn cancel_scrape_artwork(
 #[tauri::command]
 pub(crate) fn update_scraper_settings(
     state: tauri::State<'_, State>,
-    scraper: Preferences,
+    mut scraper: Preferences,
 ) -> Outcome<Settings> {
     if !matches!(
         scraper.region.as_str(),
@@ -895,6 +897,7 @@ pub(crate) fn update_scraper_settings(
     ) {
         return Err("Choose a supported artwork region.".into());
     }
+    scraper.fallback &= scraper_api_configured();
     state.update(|settings| {
         settings.scraper = scraper;
         Ok(())
@@ -921,6 +924,11 @@ pub(crate) fn open_screenscraper_registration() -> Outcome<()> {
         }
     }
     Err("Could not open the ScreenScraper sign-up page in your browser.".into())
+}
+
+#[tauri::command]
+pub(crate) fn scraper_api_configured() -> bool {
+    screenscraper::developer_configured()
 }
 
 #[tauri::command]
@@ -1418,14 +1426,40 @@ mod tests {
             response(200, PNG)
         });
         let prefs = Preferences::default();
-        let mut router = Router::new(http, prefs.clone(), None);
+        let mut router = Router::new(http, prefs.clone(), None, false);
         assert!(matches!(
             router.acquire(&rom, Media::BoxArt, &AtomicBool::new(false)).unwrap(),
             Attempt::Download(candidate, _) if candidate.provider == "Libretro"
         ));
-        assert!(prefs.providers(Media::Box3d) == (Service::ScreenScraper, None));
-        assert!(prefs.providers(Media::Cartridge) == (Service::ScreenScraper, None));
-        assert!(prefs.providers(Media::Logo) == (Service::ScreenScraper, None));
+        assert!(prefs.providers(Media::Box3d, false) == (Service::ScreenScraper, None));
+        assert!(prefs.providers(Media::Cartridge, false) == (Service::ScreenScraper, None));
+        assert!(prefs.providers(Media::Logo, false) == (Service::ScreenScraper, None));
+    }
+
+    #[test]
+    fn keeps_libretro_review_without_api_setup_even_with_saved_fallback_enabled() {
+        let rom = Rom {
+            system: "gb".into(),
+            stem: "Adventure Quest (USA)".into(),
+            path: PathBuf::new(),
+        };
+        let http = Http::mock(|url, _| match url.host_str() {
+            Some("thumbnails.libretro.com" | "raw.githubusercontent.com") => response(404, Vec::new()),
+            Some("api.github.com") => response(200, json!({"truncated": false, "tree": [
+                {"type": "blob", "path": "Named_Boxarts/Adventure Quest (Europe).png"}
+            ]}).to_string()),
+            _ => panic!("Unexpected provider request"),
+        });
+        let prefs = Preferences { fallback: true, ..Preferences::default() };
+        let mut router = Router::new(http, prefs, None, false);
+        let attempt = router.acquire(&rom, Media::BoxArt, &AtomicBool::new(false)).unwrap();
+        assert!(matches!(
+            attempt,
+            Attempt::Review(candidates, message)
+                if candidates.len() == 1 && candidates[0].provider == "Libretro"
+                    && message == "Review the suggested titles before downloading."
+        ));
+        assert_eq!(router.screen_scraper_issue, None);
     }
 
     #[test]
@@ -1442,7 +1476,7 @@ mod tests {
             _ => panic!("Unexpected provider request"),
         });
         let prefs = Preferences { provider: PreferredProvider::Screenscraper, ..Preferences::default() };
-        let mut router = Router::new(http.clone(), prefs, None);
+        let mut router = Router::new(http.clone(), prefs, None, true);
         router.screen = Some(ScreenScraper::mock_with_credentials(http));
         let cancel = AtomicBool::new(false);
         assert!(matches!(router.acquire(&rom, Media::BoxArt, &cancel).unwrap(), Attempt::Download(..)));
@@ -1481,7 +1515,7 @@ mod tests {
                 _ => panic!("Unexpected provider request"),
             }
         });
-        let mut router = Router::new(http.clone(), Preferences::default(), None);
+        let mut router = Router::new(http.clone(), Preferences::default(), None, true);
         router.screen = Some(ScreenScraper::mock_with_credentials(http));
         let cancel = AtomicBool::new(false);
         assert!(matches!(

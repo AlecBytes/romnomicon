@@ -2,7 +2,7 @@ mod credentials;
 mod hashes;
 mod quota;
 
-pub(super) use credentials::{disconnect, save, status};
+pub(super) use credentials::{developer_configured, disconnect, save, status};
 pub(crate) use credentials::{CredentialStatus, CredentialUpdate};
 
 use std::{

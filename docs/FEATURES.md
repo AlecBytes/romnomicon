@@ -62,9 +62,11 @@ ROM Lists can show existing thumbnails from the managed artwork store. Compare s
 
 ## Scrape library artwork
 
+**Try another provider when needed** stays off until you configure ScreenScraper API credentials in the [local `.env` file](DEVELOPMENT.md#configure-screenscraper). Reopen Settings after setup. With Automatic selected, Libretro can still scrape and offer matches for 2D box art, screenshots, and title screens.
+
 Libretro ROM variants can share artwork. When the GitHub mirror points to another PNG in the same artwork folder, ROMnomicon resolves that reference and validates the image before saving it.
 
-Art distinguishes missing or rejected ScreenScraper API credentials from issues with the optional personal account. The API warning points to the [local `.env` file](DEVELOPMENT.md#configure-screenscraper). The personal account warning opens Settings so you can update or disconnect the login. If ScreenScraper gives no specific reason, Art reports a sign-in failure. You can change the artwork type or dismiss the warning and keep any completed downloads.
+Art distinguishes missing or rejected ScreenScraper API credentials from issues with the optional personal account. The API warning points to the local `.env` file. The personal account warning opens Settings so you can update or disconnect the login. If ScreenScraper gives no specific reason, Art reports a sign-in failure. You can change the artwork type or dismiss the warning and keep any completed downloads.
 
 Open **Art** to scrape one ROM, the checked ROMs, the current system or the entire master library. **Show missing only** filters the selected type. ROMnomicon stores one image per ROM and artwork type under the active library's `.romnomicon/artwork`. Use **Import existing artwork** to review and copy images you already have. Turn on **Replace existing artwork** and confirm to refresh a stored image.
 
