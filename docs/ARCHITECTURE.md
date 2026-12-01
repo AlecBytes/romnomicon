@@ -10,7 +10,14 @@ Dependency versions are maintained in [package.json](../package.json), the [core
 
 ## Subsystem boundaries
 
-Angular has **Setup**, **Library**, **SD Cards**, **Compare**, **ROM Lists**, **Art**, **BIOS**, and **Settings** views. SD Cards (`src/sd-cards.ts`) owns card registration, details, identity conflicts, Explorer, eject and the Compare handoff; it shares card types and helpers with Compare through `src/cards-shared.ts`. Setup (`src/library.ts`) owns library location and the reviewed import flow; Library (`src/library-browser.ts`) browses managed records and runs index maintenance; both share types, status labels and the progress component in `src/library-shared.ts`. Tauri handles folder pickers and list/settings storage. Rust handles inventory, comparison and additive copies.
+Angular has **Setup**, **Library**, **SD Cards**, **Compare**, **ROM Lists**, **Art**, **BIOS**, and **Settings** views. SD Cards (`src/sd-cards.ts`) owns card registration, details, identity conflicts, Explorer, eject and the Compare handoff; it shares card types and helpers with Compare through `src/cards-shared.ts`. Setup (`src/library.ts`) owns library location and the reviewed import flow; Library (`src/library-browser.ts`) browses managed records and runs index maintenance; both share types, status labels and the progress component in `src/library-shared.ts`. Folder pickers and window access go through `NativePlatform`; Tauri handles list/settings storage. Rust handles inventory, comparison and additive copies.
+
+### Frontend backend boundary
+
+- Shared UI never imports `@tauri-apps/*`. Components inject two abstract contracts from `src/backend/backend.ts`: `Backend.call(command, args)` for backend commands and `NativePlatform` for folder pickers, window resize events and the logical window size. Plain classes and helpers that need the backend (`CompareEndpoint`, `ejectCard`) receive it from their owning component.
+- `src/backend/commands.ts` is the typed command map. Each key is the exact Tauri command name registered in `src-tauri/src/main.rs`, with its invoke payload and result. Shared request/response shapes live in `src/backend/contracts.ts` or beside the UI module that already exports them. Progress is a `ProgressSink<T>` callback in the payload; implementations stop delivering updates once the call settles.
+- `src/backend/tauri-backend.ts` forwards each call to `invoke` unchanged, turns progress sinks into Tauri channels, and passes rejections through unchanged so existing error messages stay the same. `src/backend/tauri-platform.ts` wraps the dialog plugin and the current window. `src/backend/providers.ts` registers both for the desktop build; a browser demo build replaces that one file.
+- `npm run check:native-boundary` fails if any file outside `src/backend/tauri-*.ts` imports Tauri. Adding or changing a Tauri command means updating the command map and every backend implementation together.
 
 ## Persistence
 

@@ -7,6 +7,7 @@ For app behavior, read the [feature reference](FEATURES.md). See the [architectu
 ## Project layout
 
 - `src/`: Angular presentation, styles, and bundled theme assets.
+- `src/backend/`: the typed backend contracts the UI injects, plus the Tauri adapters (`tauri-*.ts`), the only frontend files allowed to import Tauri ([boundary](ARCHITECTURE.md#frontend-backend-boundary)).
 - `src-tauri/`: desktop integration, native dialogs, persistence, and artwork provider clients.
 - `core/`: Rust inventory, comparison, transfer guards, BIOS policy, and bundled reference catalogs.
 - `tools/reference-builder/`: developer utility that regenerates the bundled ROM reference database from No-Intro and Redump DATs ([reference data](REFERENCE_DATA.md)).
@@ -38,6 +39,7 @@ Run the Rust tests and build the frontend:
 ```powershell
 cargo test --workspace --locked
 npm.cmd run build
+npm.cmd run check:native-boundary
 ```
 
 The managed index uses bundled SQLite through `rusqlite`. Run `cargo test -p rom-curator-core managed::tests --locked` for the synthetic import and recovery fixtures. Use a fresh dedicated directory for manual testing.

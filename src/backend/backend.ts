@@ -1,0 +1,25 @@
+import type { CallArgs, CommandName, ResultOf } from './commands';
+
+/**
+ * Backend commands for the shared UI. Inject this instead of calling a native
+ * runtime directly; the build selects the implementation in `providers.ts`.
+ * A call rejects with the backend's error value unchanged, and progress sinks
+ * in the payload receive updates only until the call settles.
+ */
+export abstract class Backend {
+  abstract call<K extends CommandName>(command: K, ...args: CallArgs<K>): Promise<ResultOf<K>>;
+}
+
+export interface FolderPickerOptions { title: string; defaultPath?: string; }
+
+/** Desktop shell capabilities that are not backend commands: pickers and the window. */
+export abstract class NativePlatform {
+  /** Asks for one folder; `null` when the picker is dismissed. */
+  abstract chooseFolder(options: FolderPickerOptions): Promise<string | null>;
+  /** Asks for one or more folders; `null` when the picker is dismissed. */
+  abstract chooseFolders(options: FolderPickerOptions): Promise<string[] | null>;
+  /** Calls `listener` whenever the app window is resized. Resolves to an unsubscribe function. */
+  abstract onWindowResized(listener: () => void): Promise<() => void>;
+  /** Current inner window size in logical pixels. */
+  abstract windowLogicalSize(): Promise<{ width: number; height: number }>;
+}

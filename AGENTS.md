@@ -17,6 +17,7 @@ The workspace-level [instructions](../../AGENTS.md) apply. Read this file first,
 - Update the bundled BIOS catalog from reference metadata only. Record source revisions, check firmware layouts before adding placement rules, and preserve upstream metadata attribution.
 - Managed library deletion requires a confirmed preview bound to the exact inventory. Delete only the library's `Roms` and `.romnomicon` trees after revalidating identity and drive, refuse links, keep other items, and never touch source folders.
 - SD card removal requires a separately confirmed preview. Revalidate the selected card and files before removal. Preserve listed ROMs and their dependencies, protected directories, and the local library.
+- Shared Angular UI calls native capabilities only through the injected `Backend` and `NativePlatform` contracts in `src/backend/`; only `src/backend/tauri-*.ts` may import Tauri (`npm.cmd run check:native-boundary`). When adding or changing a Tauri command, update the typed command map in `src/backend/commands.ts` and every backend implementation in the same change. A browser implementation must reject unsupported operations explicitly, never return false success.
 - The earlier Card Settings workflow is preserved on `card-settings-checkpoint`.
 - Verified canonical filenames and collision suffixes apply to managed imports only. Custom ROM naming (display names and renamed SD card copies) was abandoned at the owner's request. Its last state is preserved on `custom-naming-checkpoint`. Do not reintroduce it unless the owner asks.
 
@@ -26,6 +27,7 @@ The workspace-level [instructions](../../AGENTS.md) apply. Read this file first,
 | --- | --- |
 | App overview / current behavior | [README](README.md), then the applicable [feature section](docs/FEATURES.md) |
 | Implementation boundaries / data flow | [Architecture](docs/ARCHITECTURE.md#subsystem-boundaries), then its subsystem section |
+| Frontend ↔ backend calls / Tauri commands / web demo parity | [Frontend backend boundary](docs/ARCHITECTURE.md#frontend-backend-boundary) and `src/backend/commands.ts` |
 | Prior choices / excluded features | [Decision index](docs/DECISIONS.md) |
 | Setup / commands / Windows builds | [Developer guide](docs/DEVELOPMENT.md) |
 | Validation | Applicable scenarios in the [testing plan](docs/TESTING.md) |
@@ -42,7 +44,7 @@ The workspace-level [instructions](../../AGENTS.md) apply. Read this file first,
 
 ## Validation and documentation
 
-- Run relevant synthetic Rust tests (`cargo test --workspace --locked` for workspace validation) and `npm.cmd run build` for frontend changes; use the developer guide and testing plan for task-specific checks. Frontend/browser or release builds do not establish physical-card correctness.
+- Run relevant synthetic Rust tests (`cargo test --workspace --locked` for workspace validation) and `npm.cmd run build` plus `npm.cmd run check:native-boundary` for frontend changes; use the developer guide and testing plan for task-specific checks. Frontend/browser or release builds do not establish physical-card correctness.
 - When writing a manual test checklist for the owner to run in the app, produce a self-contained interactive HTML file in `testing/UI/` (not Markdown), following the [manual test checklist conventions](docs/TESTING.md#manual-test-checklists).
 - Skip release checks for documentation-only changes. Run `npm.cmd --silent run release` from the project root when the owner needs a Windows executable to see or test application changes. On success, link the executable the script verifies.
 - Keep the README focused on the app overview and feature highlights, the feature reference on current behavior, and the developer guide on development workflows. Update the feature reference when behavior changes.

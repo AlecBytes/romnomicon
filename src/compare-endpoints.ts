@@ -1,4 +1,5 @@
-import { invoke } from '@tauri-apps/api/core';
+import type { Backend } from './backend/backend';
+import type { EndpointRequest } from './backend/contracts';
 import type { Drive } from './cards-shared';
 
 /** Compare's independent Source and Destination selections. */
@@ -34,7 +35,7 @@ export class CompareEndpoint {
   directory: string | null = null;
   layout: FolderClassification[] = [];
 
-  constructor(readonly role: EndpointRole, public kind: EndpointKind) {}
+  constructor(private readonly backend: Backend, readonly role: EndpointRole, public kind: EndpointKind) {}
 
   get title() { return this.role === 'source' ? 'Source' : 'Destination'; }
   /** ROM folder of a card or directory selection. */
@@ -61,7 +62,7 @@ export class CompareEndpoint {
   }
 
   /** The typed endpoint the backend resolves and validates. */
-  request(listId: string) {
+  request(listId: string): EndpointRequest {
     if (this.kind === 'library') return { kind: 'library' };
     if (this.kind === 'list') return { kind: 'list', profileId: listId };
     if (this.kind === 'directory') return { kind: 'directory', path: this.directory };
@@ -72,7 +73,7 @@ export class CompareEndpoint {
   }
 
   async resolveCardFolder(drive: Drive, fallback: string | null = null) {
-    this.folder = await invoke<string | null>('resolve_sd_folder', { root: drive.root, identity: drive.identity, fallback });
+    this.folder = await this.backend.call('resolve_sd_folder', { root: drive.root, identity: drive.identity, fallback });
     this.needsFolder = !this.folder || this.folder === fallback;
     this.fallback = fallback;
     await this.scanLayout();
@@ -82,9 +83,9 @@ export class CompareEndpoint {
   async scanLayout() {
     this.layout = [];
     if (this.kind === 'directory' && this.directory) {
-      this.layout = await invoke<FolderClassification[]>('scan_directory_layout', { path: this.directory });
+      this.layout = await this.backend.call('scan_directory_layout', { path: this.directory });
     } else if (this.kind === 'card' && this.drive && this.folder) {
-      this.layout = await invoke<FolderClassification[]>('scan_folder_layout', {
+      this.layout = await this.backend.call('scan_folder_layout', {
         root: this.drive.root, identity: this.drive.identity, fallback: this.fallback, sdFolder: this.folder,
       });
     }

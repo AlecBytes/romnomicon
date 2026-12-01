@@ -1,5 +1,5 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
-import { invoke } from '@tauri-apps/api/core';
+import { Backend } from './backend/backend';
 
 export type ScrapeMedia = 'boxArt' | 'screenshot' | 'titleScreen' | 'box3d' | 'cartridge' | 'logo';
 export type ScrapeProvider = 'automatic' | 'libretro' | 'screenscraper';
@@ -74,13 +74,14 @@ export interface ScraperAccount { configured: boolean; username?: string; }
 })
 export class ScraperAccountSettings implements OnInit {
   private readonly change = inject(ChangeDetectorRef);
+  private readonly backend = inject(Backend);
   account: ScraperAccount | null = null;
   busy = false;
   message = '';
   error = '';
 
   ngOnInit() {
-    void this.run('scraper_account_status');
+    void this.run(() => this.backend.call('scraper_account_status'));
   }
 
   async save(event: Event, username: HTMLInputElement, password: HTMLInputElement) {
@@ -91,26 +92,26 @@ export class ScraperAccountSettings implements OnInit {
       password: password.value || undefined,
     };
     password.value = '';
-    if (await this.run('save_scraper_account', { credentials }, 'ScreenScraper account saved.')) {
+    if (await this.run(() => this.backend.call('save_scraper_account', { credentials }), 'ScreenScraper account saved.')) {
       username.value = '';
     }
   }
 
   test() {
-    return this.run('test_scraper_account', {}, 'ScreenScraper connection verified.');
+    return this.run(() => this.backend.call('test_scraper_account'), 'ScreenScraper connection verified.');
   }
 
   disconnect() {
-    return this.run('disconnect_scraper_account', {}, 'ScreenScraper account disconnected.');
+    return this.run(() => this.backend.call('disconnect_scraper_account'), 'ScreenScraper account disconnected.');
   }
 
-  private async run(command: string, args = {}, message = '') {
+  private async run(request: () => Promise<ScraperAccount>, message = '') {
     if (this.busy) return;
     this.busy = true;
     this.message = '';
     this.error = '';
     try {
-      this.account = await invoke<ScraperAccount>(command, args);
+      this.account = await request();
       this.message = message;
       return true;
     } catch (error) {

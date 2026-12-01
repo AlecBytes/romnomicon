@@ -1,18 +1,14 @@
 import { ChangeDetectorRef, Component, EventEmitter, inject, Input, OnInit, Output } from '@angular/core';
-import { invoke } from '@tauri-apps/api/core';
-import { open } from '@tauri-apps/plugin-dialog';
+import { Backend, NativePlatform } from './backend/backend';
+import type { DeletePreview, ImportItem as Item, ImportPlan as Plan, ImportReport, LibraryLocation } from './backend/contracts';
 import {
   LibraryProgress, LibraryStatus, ProgressTracker, STATUS, SystemOption,
   formatDate, gigabytes, statusHelp, statusLabel, systemName,
 } from './library-shared';
 
-interface Item { source:string; path:string; system:string; status:string; duplicate:boolean; detected:string; parts:{path:string;hashes:{size:number};existing:boolean}[]; artwork:{source:string;kind:string;size:number}[]; }
-interface Plan { id:string; items:Item[]; issues:string[]; unmapped:string[]; bytes:number; largest:number; free:number; datasets:Record<string,string>; }
-interface DeletePreview { root:string; rom_files:number; metadata_files:number; bytes:number; kept:string[]; token:string; }
 interface ReviewGroup { id:string; name:string; dat:string|null; indices:number[]; counts:Partial<Record<string,number>>; duplicates:number; }
 interface ResultRow { id:string; name:string; selected:number; copied:number; duplicates:number; failed:number; }
 interface ImportResults { imported:number; duplicates:number; failed:string[]; notes:string[]; systems:ResultRow[]; }
-interface LibraryLocation { root: string; volume: string; }
 interface CreateLocation {
   kind: 'create';
   parent: string;
@@ -33,6 +29,8 @@ export class ManagedLibrary implements OnInit {
   /** Open the Library page, optionally on a system. */
   @Output() openLibrary=new EventEmitter<string|null>();
   private cd=inject(ChangeDetectorRef);
+  private readonly backend=inject(Backend);
+  private readonly platform=inject(NativePlatform);
   readonly tracker=new ProgressTracker();
   status:LibraryStatus|null=null;
   selection=new Set<number>();
@@ -71,17 +69,15 @@ export class ManagedLibrary implements OnInit {
   size(n:number){return n.toLocaleString()+' bytes';}
   get hasRoms(){return !!this.status?.records.length;}
   async ngOnInit(){if(this.source)this.roots=[this.source];await this.run('Opening library',()=>this.refresh());}
-  async refresh(){this.status=await invoke<LibraryStatus>('library_status');}
+  async refresh(){this.status=await this.backend.call('library_status');}
   async run(label:string,task:()=>Promise<void>){
     if(this.busy)return;this.busy=label;this.tracker.reset();this.error='';this.notes=[];this.activity.emit(label);
     try{await task();}catch(e){this.error=String(e);}finally{this.busy='';this.activity.emit('');this.cd.markForCheck();}
   }
-  channel(){return this.tracker.channel(()=>this.cd.markForCheck());}
+  progress(){return this.tracker.sink(()=>this.cd.markForCheck());}
   async choose(create: boolean) {
     await this.run('Choosing library', async () => {
-      const folder = await open({
-        directory: true,
-        multiple: false,
+      const folder = await this.platform.chooseFolder({
         title: create ? 'Choose where to create the library' : 'Open an existing managed library',
       });
       if (!folder) return;
@@ -98,7 +94,7 @@ export class ManagedLibrary implements OnInit {
     this.location = location;
     this.error = '';
     try {
-      const preview = await invoke<LibraryLocation>('preview_library_creation', { parent, name });
+      const preview = await this.backend.call('preview_library_creation', { parent, name });
       if (this.location === location) location.preview = preview;
     } catch (e) {
       if (this.location === location) location.error = String(e);
@@ -117,13 +113,13 @@ export class ManagedLibrary implements OnInit {
       if (location.kind === 'create') {
         const { parent, name, preview } = location;
         try {
-          await invoke('create_library', { parent, name, expected: preview });
+          await this.backend.call('create_library', { parent, name, expected: preview });
         } catch (e) {
           location.error = String(e);
           return;
         }
       } else {
-        await invoke('activate_library', { folder: location.folder });
+        await this.backend.call('activate_library', { folder: location.folder });
       }
       this.location = null;
       this.plan = null;
@@ -133,8 +129,8 @@ export class ManagedLibrary implements OnInit {
       this.changed.emit();
     });
   }
-  addSources(){return this.run('Choosing source folders',async()=>{const roots=await open({directory:true,multiple:true,title:'Choose ROM source folders'});if(roots){this.roots=[...new Set([...this.roots,...roots])];this.plan=null;}});}
-  preview(){return this.run('Scanning and identifying',async()=>{this.plan=null;this.results=null;this.adjusting=null;this.selection.clear();this.plan=await invoke<Plan>('preview_library_import',{roots:this.roots,art:this.art,progress:this.channel()});this.buildReview(this.plan);const preferred=this.preferred?.replaceAll('\\','/').toLowerCase();
+  addSources(){return this.run('Choosing source folders',async()=>{const roots=await this.platform.chooseFolders({title:'Choose ROM source folders'});if(roots){this.roots=[...new Set([...this.roots,...roots])];this.plan=null;}});}
+  preview(){return this.run('Scanning and identifying',async()=>{this.plan=null;this.results=null;this.adjusting=null;this.selection.clear();this.plan=await this.backend.call('preview_library_import',{roots:this.roots,art:this.art,progress:this.progress()});this.buildReview(this.plan);const preferred=this.preferred?.replaceAll('\\','/').toLowerCase();
     this.plan.items.forEach((v,i)=>{if(preferred?v.source.replaceAll('\\','/').toLowerCase().endsWith('/'+preferred):v.status==='identified')this.selection.add(i);});this.stage='review';});}
   select(i:number,on:boolean){if(on)this.selection.add(i);else this.selection.delete(i);}
   group(g:ReviewGroup,on:boolean){g.indices.forEach(i=>this.select(i,on));}
@@ -143,13 +139,13 @@ export class ManagedLibrary implements OnInit {
     const plan=this.plan;if(!plan)return;
     const chosen=[...this.selection].sort((a,b)=>a-b).map(i=>plan.items[i]);
     return this.run('Importing reviewed files',async()=>{try{
-      const r=await invoke<{imported:number;duplicates:number;issues:string[]}>('execute_library_import',{id:plan.id,selected:[...this.selection],progress:this.channel()});
+      const r=await this.backend.call('execute_library_import',{id:plan.id,selected:[...this.selection],progress:this.progress()});
       this.results=this.summarize(chosen,r);this.plan=null;this.selection.clear();this.adjusting=null;this.stage='done';
     }finally{await this.refresh();this.changed.emit();}});
   }
   /** Per-system results. Item failures are reported as "<system>/<file>: reason";
    * other issues (for example artwork notes) are listed separately. */
-  private summarize(chosen:Item[],r:{imported:number;duplicates:number;issues:string[]}):ImportResults{
+  private summarize(chosen:Item[],r:ImportReport):ImportResults{
     const paths=new Set(chosen.map(i=>i.path));
     const failed=r.issues.filter(x=>paths.has(x.slice(0,x.indexOf(': '))));
     const failedPaths=new Set(failed.map(x=>x.slice(0,x.indexOf(': '))));
@@ -164,11 +160,11 @@ export class ManagedLibrary implements OnInit {
   goToLibrary(){const first=this.results?.systems.find(s=>s.copied||s.duplicates);this.openLibrary.emit(first?.id??null);}
   importMore(){this.results=null;this.stage='sources';}
   /** Save a folder mapping, then rescan so the review reflects it. */
-  async mapping(folder:string,value:string){if(!value)return;await this.run('Saving system mapping',async()=>{await invoke('save_folder_mapping',{folder,system:value==='ignore'?null:value});});if(!this.error)await this.preview();}
+  async mapping(folder:string,value:string){if(!value)return;await this.run('Saving system mapping',async()=>{await this.backend.call('save_folder_mapping',{folder,system:value==='ignore'?null:value});});if(!this.error)await this.preview();}
   rebuild(){return this.run('Rebuilding index',async()=>{
-    this.plan=null;this.rebuildReview=false;this.notes=await invoke<string[]>('library_maintenance',{action:'rebuild',progress:this.channel()});await this.refresh();this.changed.emit();});}
+    this.plan=null;this.rebuildReview=false;this.notes=await this.backend.call('library_maintenance',{action:'rebuild',progress:this.progress()});await this.refresh();this.changed.emit();});}
   deletion:DeletePreview|null=null; deleteAcknowledged=false;
-  reviewDelete(){return this.run('Checking what would be deleted',async()=>{this.deleteAcknowledged=false;this.plan=null;this.results=null;this.deletion=await invoke<DeletePreview>('library_delete_preview');});}
-  confirmDelete(){const d=this.deletion;if(!d||!this.deleteAcknowledged)return;return this.run('Deleting library',async()=>{try{await invoke('delete_library',{token:d.token});this.notes=['Library deleted from '+d.root+'. Create or open a library to continue.'];this.roots=[];}finally{this.deletion=null;this.deleteAcknowledged=false;await this.refresh();this.changed.emit();}});}
-  cancel(){void invoke('cancel_library_job');}
+  reviewDelete(){return this.run('Checking what would be deleted',async()=>{this.deleteAcknowledged=false;this.plan=null;this.results=null;this.deletion=await this.backend.call('library_delete_preview');});}
+  confirmDelete(){const d=this.deletion;if(!d||!this.deleteAcknowledged)return;return this.run('Deleting library',async()=>{try{await this.backend.call('delete_library',{token:d.token});this.notes=['Library deleted from '+d.root+'. Create or open a library to continue.'];this.roots=[];}finally{this.deletion=null;this.deleteAcknowledged=false;await this.refresh();this.changed.emit();}});}
+  cancel(){void this.backend.call('cancel_library_job');}
 }

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { Channel } from '@tauri-apps/api/core';
+import type { ProgressSink } from './backend/commands';
 
 export type SystemOption = [string, string, string[]];
 export interface Hashes { size: number; crc: string; md5: string; sha1: string; sha256: string; }
@@ -34,9 +34,8 @@ export class ProgressTracker {
   current = '';
   private phaseStarted = 0;
   reset() { this.progress = null; this.current = ''; }
-  channel(onUpdate: () => void) {
-    const c = new Channel<string | Progress>();
-    c.onmessage = p => {
+  sink(onUpdate: () => void): ProgressSink<string | Progress> {
+    return p => {
       if (typeof p === 'string') this.current = p;
       else {
         if (p.phase !== this.progress?.phase) this.phaseStarted = Date.now();
@@ -44,7 +43,6 @@ export class ProgressTracker {
       }
       onUpdate();
     };
-    return c;
   }
   remaining(p: Progress) {
     const elapsed = Date.now() - this.phaseStarted;
