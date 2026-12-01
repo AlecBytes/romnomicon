@@ -2,7 +2,16 @@
 
 ## Status
 
-Proposed feature specification; not implemented. This document extends the current [feature reference](FEATURES.md) and [portable card metadata specification](CARD_METADATA_FEATURE.md). Existing safety constraints remain in force until the implementation and documentation are updated together.
+Partly implemented (2026-11-30). Phases 1 and 2 of the [implementation sequence](#implementation-sequence) are implemented: the SD Cards page, the local card registry and the Compare handoff. Phase 3, generalized Compare, remains proposed. The [feature reference](FEATURES.md#sd-cards) describes current behavior.
+
+Open items for the implemented phases:
+
+- When a card has no valid default list, the Compare handoff keeps the previously selected ROM list instead of leaving the source unselected.
+- The card list refreshes on entry and on request; device events are not used.
+- Optional card ROM counts are not shown.
+- There are no frontend tests, and physical FAT32/exFAT validation has not been recorded.
+
+This document extends the current [feature reference](FEATURES.md) and [portable card metadata specification](CARD_METADATA_FEATURE.md). Existing safety constraints remain in force until the implementation and documentation are updated together.
 
 ## Goal
 
