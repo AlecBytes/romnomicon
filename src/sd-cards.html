@@ -187,6 +187,13 @@
         <section class="scan-result" aria-labelledby="scan-result-title">
           <h3 id="scan-result-title">Scan result</h3>
           <p>{{scanHeadline(result)}}</p>
+          @if (result.status === 'match') {
+            <dl class="card-details-list scan-found" aria-label="Found on the card">
+              <div><dt>Firmware:</dt><dd>{{profileLabel(result.profile)}}</dd></div>
+              <div><dt>Version:</dt><dd>{{result.firmwareVersion ?? 'Not found'}}</dd></div>
+              <div><dt>ROM folder:</dt><dd>@if (result.romRoot) { <code>{{result.romRoot}}</code> } @else { Not found }</dd></div>
+            </dl>
+          }
           @for (candidate of result.candidates; track candidate.id) {
             <div class="scan-candidate">
               <strong>{{candidate.label}}</strong>

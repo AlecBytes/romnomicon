@@ -332,6 +332,10 @@ export class SdCards implements OnInit, OnDestroy {
     this.detected.delete(field);
   }
 
+  profileLabel(profile: string | null) {
+    return firmwareOptions.find(option => option.id === profile)?.label ?? 'Not set';
+  }
+
   scanHeadline(result: FirmwareDetection) {
     if (result.status === 'match') return `Found ${result.candidates[0]?.label ?? 'a known firmware'}. Check the prefilled fields before registering.`;
     if (result.status === 'ambiguous') return 'The scan found evidence that does not identify one supported firmware, so nothing was selected. Choose the details manually.';
