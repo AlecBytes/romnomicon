@@ -183,7 +183,7 @@
       <div class="result-head">
         <div><h2 id="comparison-title" tabindex="-1">Results</h2>
           @if (comparison; as result) {
-            <small>{{profile?.name}} · {{selectedDrive?.label || selectedDrive?.root}} · {{result.rows.length}} listed</small>
+            <small>{{profile?.name}} · {{selectedDrive?.name || selectedDrive?.root}} · {{result.rows.length}} listed</small>
           }
         </div>
       </div>

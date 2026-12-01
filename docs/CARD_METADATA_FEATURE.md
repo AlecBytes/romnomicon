@@ -150,7 +150,8 @@ Preferred selector labels:
 
 - Named card: `RG280V Silver INT — Anbernic RG280V (E:)`
 - Name without device: `Miyoo Games — SD2 (F:)`
-- No valid metadata: retain the current volume-label/drive-letter presentation.
+- No valid metadata: the name the operating system shows for the drive, then the drive letter and capacity, such as `MinUI-MMF-Lyla (E:) 32GB`. On Windows this is the Explorer display name, which can come from an `autorun.inf` `label=` entry or a registry label rather than the volume label. It is display-only and never used for identity. The same name is suggested as the card name during setup.
+- Every selector label ends with the mounted volume's capacity. A volume within 10% below a standard card size (8GB, 16GB, 32GB, …, 1TB) shows that printed size, because usable space is slightly smaller than the nominal size; other volumes, such as partitions, show their actual decimal size (for example `20GB`). Capacity is display-only.
 
 The drive letter is always secondary because it is not stable. Empty optional values are omitted cleanly rather than shown as `Unknown` repeatedly.
 

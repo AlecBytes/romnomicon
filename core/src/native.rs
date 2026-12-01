@@ -215,6 +215,104 @@ pub fn mounted_drive(root: &Path) -> Outcome<MountedDrive> {
     })
 }
 
+/// The drive name the operating system's file manager shows (for example the
+/// Explorer name from an `autorun.inf` label, a registry label, the volume
+/// label, or a generic name such as "USB Drive"), without the drive letter.
+/// Display only: never use it for identity or safety checks.
+#[cfg(windows)]
+pub fn display_name(root: &Path) -> Option<String> {
+    #[repr(C)]
+    struct ShFileInfo {
+        icon: *mut c_void,
+        icon_index: i32,
+        attributes: u32,
+        display_name: [u16; 260],
+        type_name: [u16; 80],
+    }
+    #[link(name = "shell32")]
+    extern "system" {
+        fn SHGetFileInfoW(
+            path: *const u16,
+            attributes: u32,
+            info: *mut ShFileInfo,
+            size: u32,
+            flags: u32,
+        ) -> usize;
+    }
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoInitializeEx(reserved: *mut c_void, mode: u32) -> i32;
+        fn CoUninitialize();
+    }
+    const SHGFI_DISPLAYNAME: u32 = 0x200;
+    const COINIT_APARTMENTTHREADED: u32 = 0x2;
+
+    let path: Vec<_> = root.as_os_str().encode_wide().chain([0]).collect();
+    let mut info = ShFileInfo {
+        icon: std::ptr::null_mut(),
+        icon_index: 0,
+        attributes: 0,
+        display_name: [0; 260],
+        type_name: [0; 80],
+    };
+    // The Shell requires COM on the calling thread. S_OK and S_FALSE must be balanced.
+    let com = unsafe { CoInitializeEx(std::ptr::null_mut(), COINIT_APARTMENTTHREADED) };
+    let ok = unsafe {
+        SHGetFileInfoW(
+            path.as_ptr(),
+            0,
+            &mut info,
+            std::mem::size_of::<ShFileInfo>() as u32,
+            SHGFI_DISPLAYNAME,
+        )
+    };
+    if com >= 0 {
+        unsafe { CoUninitialize() };
+    }
+    if ok == 0 {
+        return None;
+    }
+    let shown = String::from_utf16_lossy(
+        info.display_name
+            .split(|unit| *unit == 0)
+            .next()
+            .unwrap_or_default(),
+    );
+    name_without_letter(&shown, root)
+}
+
+#[cfg(not(windows))]
+pub fn display_name(_: &Path) -> Option<String> {
+    None
+}
+
+/// Removes the " (E:)" suffix (or "(E:) " prefix when drive letters are shown
+/// first) that Explorer adds to drive display names.
+fn name_without_letter(shown: &str, root: &Path) -> Option<String> {
+    let letter = root.to_str()?.chars().next()?.to_ascii_uppercase();
+    let tag = format!("({letter}:)");
+    let shown = shown.trim();
+    let name = shown
+        .strip_suffix(&tag)
+        .or_else(|| shown.strip_prefix(&tag))
+        .unwrap_or(shown)
+        .trim();
+    (!name.is_empty() && !name.eq_ignore_ascii_case(&tag)).then(|| name.to_owned())
+}
+
+#[cfg(test)]
+#[test]
+fn drive_display_names_drop_the_drive_letter() {
+    let root = Path::new("E:\\");
+    let name = |shown| name_without_letter(shown, root);
+    assert_eq!(name("MinUI-MMF-Lyla (E:)").as_deref(), Some("MinUI-MMF-Lyla"));
+    assert_eq!(name("(E:) MinUI-MMF-Lyla").as_deref(), Some("MinUI-MMF-Lyla"));
+    assert_eq!(name("USB Drive (E:)").as_deref(), Some("USB Drive"));
+    assert_eq!(name("Card (F:)").as_deref(), Some("Card (F:)"));
+    assert_eq!(name("(E:)"), None);
+    assert_eq!(name("  "), None);
+}
+
 #[cfg(not(windows))]
 pub fn mounted_drives() -> Vec<MountedDrive> {
     Vec::new()
@@ -257,6 +355,27 @@ pub(crate) fn check_space(path: &Path, total: u64, largest: u64) -> Outcome<()> 
         return Err(format!("Insufficient space on {}.", drive.root.display()));
     }
     Ok(())
+}
+
+/// Total size of the mounted volume in bytes (display only).
+#[cfg(windows)]
+pub fn capacity(root: &Path) -> Option<u64> {
+    let wide: Vec<_> = root.as_os_str().encode_wide().chain([0]).collect();
+    let mut total = 0;
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            std::ptr::null_mut(),
+            &mut total,
+            std::ptr::null_mut(),
+        )
+    };
+    (ok != 0 && total > 0).then_some(total)
+}
+
+#[cfg(not(windows))]
+pub fn capacity(_: &Path) -> Option<u64> {
+    None
 }
 
 #[cfg(windows)]

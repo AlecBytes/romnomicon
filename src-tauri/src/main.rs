@@ -520,6 +520,10 @@ async fn list_drives(app: AppHandle) -> Outcome<Vec<DriveView>> {
 struct DriveView {
     root: PathBuf,
     label: String,
+    /// Name shown by the OS file manager (display only; falls back to the volume label).
+    name: String,
+    /// Total volume size in bytes, when Windows reports it (display only).
+    capacity: Option<u64>,
     identity: String,
     metadata: core::CardFile,
     duplicate_id: bool,
@@ -592,6 +596,8 @@ fn drive_views(state: &State) -> Outcome<Vec<DriveView>> {
                 .as_ref()
                 .map(|record| record.card_id.as_str());
             DriveView {
+                name: native::display_name(&drive.root).unwrap_or_else(|| drive.label.clone()),
+                capacity: native::capacity(&drive.root),
                 root: drive.root,
                 label: drive.label,
                 identity_changed: card_id

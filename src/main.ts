@@ -48,6 +48,27 @@ const libraryRomArtOptions = [noArtwork, ...mediaOptions.map(({ id, label }) => 
 const onOffOptions = [{ value: true, label: 'On' }, { value: false, label: 'Off' }] as const;
 type CardSlot = 'int' | 'ext' | 'sd1' | 'sd2' | 'single' | 'unknown';
 type CardRole = 'system' | 'games' | 'system-and-games' | 'saves' | 'backup' | 'test' | 'unknown';
+/**
+ * Card capacity as printed on the card. Usable space is slightly below the
+ * nominal decimal size, so a volume within 10% under a standard size (…, 16GB,
+ * 32GB, 64GB, …) shows that size; anything else, such as a partition, shows its
+ * actual size.
+ */
+function formatCardCapacity(bytes: number): string {
+  for (let megabytes = 64; megabytes <= 4 * 1024 * 1024; megabytes *= 2) {
+    const nominal = megabytes * 1e6;
+    if (bytes <= nominal && bytes >= nominal * 0.9) {
+      return megabytes >= 1024 * 1024 ? `${megabytes / (1024 * 1024)}TB`
+        : megabytes >= 1024 ? `${megabytes / 1024}GB` : `${megabytes}MB`;
+    }
+  }
+  const gigabytes = bytes / 1e9;
+  if (gigabytes >= 1000) return `${Number((gigabytes / 1000).toFixed(1))}TB`;
+  if (gigabytes >= 10) return `${Math.round(gigabytes)}GB`;
+  if (gigabytes >= 1) return `${Number(gigabytes.toFixed(1))}GB`;
+  return `${Math.max(1, Math.round(bytes / 1e6))}MB`;
+}
+
 interface CardDevice { id: string; name: string; variant: string; }
 /** Mirrors `.romnomicon/card.json`; the Rust core validates every read and write. */
 interface CardRecord {
@@ -57,7 +78,7 @@ interface CardRecord {
 }
 interface CardFile { status: 'missing' | 'valid' | 'invalid' | 'unsupported'; record: CardRecord | null; revision: string | null; error: string | null; }
 interface CardSaveResult { file: CardFile; warning: string | null; }
-interface Drive { root: string; label: string; identity: string; metadata: CardFile; duplicateId: boolean; identityChanged: boolean; }
+interface Drive { root: string; label: string; name: string; capacity: number | null; identity: string; metadata: CardFile; duplicateId: boolean; identityChanged: boolean; }
 interface Comparison { rows: Row[]; issues: string[]; transferArtwork: ResolvedTransferArtwork; }
 type ComparisonProgress = { phase: 'scan-library' | 'scan-card' } | { phase: 'match-names'; checked: number; total: number };
 interface CopyReport { copied: number; bios_copied: number; artwork_copied: number; artwork_issues: string[]; issues: string[]; cancelled: boolean; cardWarning: string | null; }
@@ -1142,8 +1163,9 @@ class RomCurator implements OnInit {
   driveDisplay(drive: Drive) {
     const letter = drive.root.replace(/[\\/]$/, '');
     const card = drive.metadata.record;
-    if (!card) return drive.label ? `${drive.label} · ${letter}` : letter;
-    return `${card.name}${card.device?.name ? ` — ${card.device.name}` : ''} (${letter})`;
+    const size = drive.capacity ? ` ${formatCardCapacity(drive.capacity)}` : '';
+    if (!card) return `${drive.name ? `${drive.name} (${letter})` : letter}${size}`;
+    return `${card.name}${card.device?.name ? ` — ${card.device.name}` : ''} (${letter})${size}`;
   }
 
   formatCardTime(value: string | null) {
@@ -1192,7 +1214,7 @@ class RomCurator implements OnInit {
         const relative = this.sdFolder?.toLowerCase().startsWith(drive.root.toLowerCase())
           ? this.sdFolder.slice(drive.root.length).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '') : '';
         this.cardDraft = {
-          schemaVersion: 1, cardId: '', name: drive.label.trim(), device: null,
+          schemaVersion: 1, cardId: '', name: drive.name.trim(), device: null,
           firmware: this.firmware || null, slot: 'unknown', role: 'unknown', romRoot: relative, notes: '',
           createdAt: '', lastSyncedAt: null,
         };
@@ -1282,7 +1304,7 @@ class RomCurator implements OnInit {
       this.drives = this.drives.filter(item => item.root !== drive.root);
       this.resetSdFolder(null);
       const letter = drive.root.replace(/[\\/]$/, '');
-      this.notice = `${drive.label ? drive.label + ' (' + letter + ')' : letter} is safe to remove.`;
+      this.notice = `${drive.name ? drive.name + ' (' + letter + ')' : letter} is safe to remove.`;
       if (allowReader) {
         const mounted = await invoke<Drive[]>('list_drives').catch(() => this.drives);
         this.drives = mounted.filter(item => item.root !== drive.root);
