@@ -7,7 +7,7 @@ import {
   type CompareHandoff, type DeviceProfile, type Drive,
 } from './cards-shared';
 
-interface ListOption { id: string; name: string; }
+interface ListOption { id: string; name: string; items?: { system: string }[]; }
 
 function iconBlobUrl(dataUrl: string): string | null {
   const match = /^data:(image\/(?:x-icon|png));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
@@ -123,17 +123,16 @@ export class SdCards implements OnInit, OnDestroy {
   }
   device(card: CardView) {
     const device = card.record?.device;
-    return device ? `${device.name}${device.variant ? ' — ' + device.variant : ''}` : 'No device';
+    return device ? `${device.name}${device.variant ? ` (${device.variant})` : ''}` : 'Not set';
   }
   firmware(card: CardView) {
-    return firmwareOptions.find(option => option.id === card.record?.firmware)?.label ?? 'Firmware not set';
+    return firmwareOptions.find(option => option.id === card.record?.firmware)?.label ?? 'Not set';
   }
-  placement(card: CardView) {
-    const record = card.record;
-    if (!record) return '';
-    const slot = cardSlots.find(option => option.id === record.slot)?.label ?? record.slot;
-    const role = cardRoles.find(option => option.id === record.role)?.label ?? record.role;
-    return `Slot ${slot} · Role ${role}`;
+  slot(card: CardView) {
+    return cardSlots.find(option => option.id === card.record?.slot)?.label ?? 'Unknown';
+  }
+  role(card: CardView) {
+    return cardRoles.find(option => option.id === card.record?.role)?.label ?? 'Unknown';
   }
   capacity(card: CardView) { return card.storage ? formatCardCapacity(card.storage.total) : ''; }
   usedPercent(card: CardView) {
@@ -149,6 +148,14 @@ export class SdCards implements OnInit, OnDestroy {
     return `${prefix}${formatBytes(storage.total - storage.available)} used · ${formatBytes(storage.available)} free of ${formatCardCapacity(storage.total)}`;
   }
   defaultListValue(card: CardView) { return card.defaultList?.state === 'ok' ? card.defaultList.id : ''; }
+  /** "N ROMs in N systems" for the card's valid default list, otherwise empty. */
+  defaultListSummary(card: CardView) {
+    const list = this.lists.find(option => option.id === this.defaultListValue(card));
+    if (!list) return '';
+    const items = list.items ?? [];
+    const systems = new Set(items.map(item => item.system)).size;
+    return `${items.length.toLocaleString()} ${items.length === 1 ? 'ROM' : 'ROMs'} in ${systems} ${systems === 1 ? 'system' : 'systems'}`;
+  }
   defaultListWarning(card: CardView) {
     const list = card.defaultList;
     if (!list || list.state === 'ok') return '';

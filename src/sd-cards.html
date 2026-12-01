@@ -38,7 +38,12 @@
               }
             </div>
             @if (card.record) {
-              <p class="muted">{{device(card)}} · {{firmware(card)}} · {{placement(card)}}</p>
+              <dl class="card-details-list">
+                <div><dt>Device:</dt><dd>{{device(card)}}</dd></div>
+                <div><dt>Firmware/OS:</dt><dd>{{firmware(card)}}</dd></div>
+                <div><dt>Slot Type:</dt><dd>{{slot(card)}}</dd></div>
+                <div><dt>Role:</dt><dd>{{role(card)}}</dd></div>
+              </dl>
             } @else if (card.status === 'unregistered') {
               <p class="muted">Register this card to name it, link it to a handheld and remember it while it is disconnected.</p>
             }
@@ -81,6 +86,7 @@
                       <option [value]="list.id" [selected]="list.id === defaultListValue(card)">{{list.name}}</option>
                     }
                   </select>
+                  @if (defaultListSummary(card); as summary) { <small class="muted">{{summary}}</small> }
                   @if (defaultListWarning(card); as warning) { <small class="setup-note error">{{warning}}</small> }
                 }
               </dd></div>
