@@ -980,7 +980,7 @@ async fn catalogue(app: AppHandle, folder: PathBuf) -> Outcome<Vec<ListRow>> {
         let _access = state.card_access()?;
         let lib=managed::active(&state.snapshot()?)?;
         if lib.roms()!=folder{return Err("Select the active managed library.".into())}
-        artwork::library_rows(&state,&folder,core::ArtworkKind::BoxArt)
+        artwork::library_rows(&state,&folder,core::ArtworkKind::BoxArt,false)
     })
     .await
     .map_err(describe)?

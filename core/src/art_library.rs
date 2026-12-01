@@ -45,10 +45,62 @@ impl ArtLibrary {
         })
     }
 
+    /// Stored kinds for one ROM, read with one directory listing per artwork folder.
+    /// Agrees with `has` for every kind; writes still recheck each file through `has`.
     pub fn kinds(&self, relative_rom: &str) -> Vec<ArtworkKind> {
+        let Some(slot) = self
+            .source(relative_rom, ArtworkKind::BoxArt)
+            .map(|source| source.key().0)
+        else {
+            return Vec::new();
+        };
+        if !fs::symlink_metadata(&slot).is_ok_and(|meta| meta.is_dir() && !native::is_link(&meta)) {
+            return Vec::new();
+        }
+        let Ok(_slot) = native::lock_path(&slot) else {
+            return Vec::new();
+        };
+        // `has` treats an unreadable folder or an unsafe matching entry as "not stored".
+        let mut found = BTreeSet::new();
+        let mut unsafe_kinds = BTreeSet::new();
+        for base in ["Imgs", ".previews"] {
+            let folder = slot.join(base);
+            match fs::symlink_metadata(&folder) {
+                Ok(_) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(_) => return Vec::new(),
+            }
+            let Ok(_folder) = native::lock_dir(&folder) else {
+                return Vec::new();
+            };
+            let Ok(entries) = fs::read_dir(&folder) else {
+                return Vec::new();
+            };
+            for entry in entries.filter_map(Result::ok) {
+                let path = entry.path();
+                let (Some(stem), Some(extension)) = (
+                    path.file_stem().and_then(|s| s.to_str()),
+                    path.extension().and_then(|s| s.to_str()),
+                ) else {
+                    continue;
+                };
+                if !["png", "jpg", "jpeg", "webp"].contains(&extension.to_ascii_lowercase().as_str()) {
+                    continue;
+                }
+                let stem = fold(stem);
+                let Some(kind) = ArtworkKind::ALL.into_iter().find(|kind| fold(&format!("{kind:?}")) == stem) else {
+                    continue;
+                };
+                if fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file() && !native::is_link(&meta)) {
+                    found.insert(kind as usize);
+                } else {
+                    unsafe_kinds.insert(kind as usize);
+                }
+            }
+        }
         ArtworkKind::ALL
             .into_iter()
-            .filter(|&kind| self.has(relative_rom, kind))
+            .filter(|&kind| found.contains(&(kind as usize)) && !unsafe_kinds.contains(&(kind as usize)))
             .collect()
     }
 
@@ -418,6 +470,35 @@ mod tests {
             other_rom
         );
         assert_eq!(fs::read(file).unwrap(), original);
+    }
+
+    #[test]
+    fn kinds_lists_each_slot_once_and_agrees_with_has() {
+        let (temp, _, _) = fixture();
+        let root = temp.path().join("managed");
+        let id = uuid::Uuid::new_v4().to_string();
+        let empty = uuid::Uuid::new_v4().to_string();
+        let store = ArtLibrary::managed(
+            &root,
+            BTreeMap::from([("GB/Game.gb".into(), id.clone()), ("GB/None.gb".into(), empty)]),
+        );
+        let slot = root.join(".romnomicon/artwork").join(&id);
+        put(&slot, "Imgs/BoxArt.png", b"box");
+        put(&slot, "Imgs/screenshot.JPG", b"snap");
+        put(&slot, ".previews/Logo.webp", b"logo");
+        put(&slot, "Imgs/Unrelated.png", b"other");
+        put(&slot, "Imgs/Cartridge.txt", b"not an image");
+        fs::create_dir_all(slot.join("Imgs/TitleScreen.png")).unwrap();
+        put(&slot, ".previews/Box3d.png", b"3d");
+        fs::create_dir_all(slot.join("Imgs/Box3d.jpg")).unwrap();
+        let expected: Vec<_> = ArtworkKind::ALL
+            .into_iter()
+            .filter(|&kind| store.has("GB/Game.gb", kind))
+            .collect();
+        assert_eq!(expected, [ArtworkKind::BoxArt, ArtworkKind::Screenshot, ArtworkKind::Logo]);
+        assert_eq!(store.kinds("GB/Game.gb"), expected);
+        assert!(store.kinds("GB/None.gb").is_empty());
+        assert!(store.kinds("GB/Unknown.gb").is_empty());
     }
 
     #[test]
