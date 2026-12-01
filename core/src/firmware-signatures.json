@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "onion",
+      "label": "OnionOS",
+      "family": "onion",
+      "profile": "onion",
+      "confidence": "strong",
+      "required": [{ "path": ".tmp_update/onionVersion/version.txt", "kind": "file" }],
+      "version": { "path": ".tmp_update/onionVersion/version.txt", "shape": "version" },
+      "romRoot": "Roms",
+      "biosFolder": "BIOS",
+      "corroborating": [".tmp_update/bin", "RetroArch", "Saves"],
+      "warnings": [
+        "RedOnion and other Onion-based forks write the same version file, so ROMnomicon cannot tell them apart. They share the OnionOS folder layout."
+      ],
+      "labelHints": [
+        { "startsWith": "RedOnion", "note": "The volume label suggests RedOnion, an Onion-based fork. Volume labels can be renamed, so this is only a hint." }
+      ],
+      "sources": [
+        "https://github.com/OnionUI/Onion/blob/main/Makefile (echo -n \"v$(VERSION)\" > .tmp_update/onionVersion/version.txt; VERSION=4.4.0-beta-20260120)",
+        "https://github.com/Amiga500/Onion/blob/release/4.5.0/Makefile (RedOnion: same file and format)",
+        "https://raw.githubusercontent.com/Abdess/retrobios/main/install.py (Onion rule: file_exists .tmp_update/onionVersion/version.txt, BIOS folder BIOS)"
+      ]
+    },
+    {
+      "id": "minui",
+      "label": "MinUI",
+      "family": "minui",
+      "profile": "minui",
+      "confidence": "strong",
+      "required": [{ "path": ".system/version.txt", "kind": "file", "firstLineStartsWith": "MinUI-" }],
+      "version": { "path": ".system/version.txt", "shape": "release" },
+      "romRoot": "Roms",
+      "biosFolder": "Bios",
+      "corroborating": [".system/res", "MinUI.zip", "Saves"],
+      "sources": [
+        "https://github.com/shauninman/MinUI/blob/main/makefile (version.txt line 1 is RELEASE_NAME MinUI-YYYYMMDD-N, line 2 the build hash)",
+        "https://raw.githubusercontent.com/Abdess/retrobios/main/install.py (card marker .system/version.txt, prefix MinUI-)"
+      ]
+    },
+    {
+      "id": "nextui",
+      "label": "NextUI",
+      "family": "minui",
+      "confidence": "strong",
+      "required": [{ "path": ".system/version.txt", "kind": "file", "firstLineStartsWith": "NextUI-" }],
+      "version": { "path": ".system/version.txt", "shape": "release" },
+      "warnings": [
+        "NextUI is a MinUI-based firmware without its own ROMnomicon profile. Choose the closest firmware manually if you want BIOS or artwork layouts."
+      ],
+      "sources": [
+        "https://github.com/LoveRetro/NextUI/blob/main/makefile (RELEASE_BASE=NextUI-...)",
+        "https://raw.githubusercontent.com/Abdess/retrobios/main/install.py (prefix NextUI-)"
+      ]
+    },
+    {
+      "id": "myminui",
+      "label": "MyMinUI",
+      "family": "minui",
+      "confidence": "strong",
+      "required": [{ "path": ".system/version.txt", "kind": "file", "firstLineStartsWith": "MyMinUI-" }],
+      "version": { "path": ".system/version.txt", "shape": "release" },
+      "warnings": [
+        "MyMinUI is a MinUI-based firmware without its own ROMnomicon profile. Choose the closest firmware manually if you want BIOS or artwork layouts."
+      ],
+      "sources": ["https://raw.githubusercontent.com/Abdess/retrobios/main/install.py (prefix MyMinUI-)"]
+    },
+    {
+      "id": "minui-family",
+      "label": "MinUI-based firmware",
+      "family": "minui",
+      "confidence": "family",
+      "required": [{ "path": ".system/res", "kind": "dir" }],
+      "warnings": [
+        "The card has MinUI-style system folders but no recognized version file, so the exact firmware is unknown."
+      ],
+      "sources": ["https://raw.githubusercontent.com/Abdess/retrobios/main/install.py (.system/res is shared by MinUI, NextUI and MyMinUI)"]
+    },
+    {
+      "id": "tortos",
+      "label": "TortOS",
+      "family": "tortos",
+      "profile": "tortos",
+      "confidence": "strong",
+      "required": [{ "path": "TortOS", "kind": "dir" }],
+      "anyOf": [
+        { "path": "TortOS/tortos.elf", "kind": "file" },
+        { "path": "TortOS/systems.cfg", "kind": "file" }
+      ],
+      "version": { "path": "TortOS/VERSION", "shape": "version" },
+      "romRoot": "Roms",
+      "biosFolder": "Bios",
+      "corroborating": ["Licenses/TortOS.md", "Saves"],
+      "warnings": ["TortOS 1.x layouts have not been verified."],
+      "sources": ["https://github.com/ericreinsmidt/TortOS/blob/main/mk/payload.sh (TortOS/ with tortos.elf and systems.cfg; optional TortOS/VERSION)"]
+    },
+    {
+      "id": "allium",
+      "label": "Allium",
+      "family": "allium",
+      "profile": "allium",
+      "confidence": "strong",
+      "required": [{ "path": ".allium", "kind": "dir" }],
+      "romRoot": "Roms",
+      "biosFolder": "BIOS",
+      "sources": ["https://raw.githubusercontent.com/Abdess/retrobios/main/install.py (Allium rule: file_exists .allium, BIOS folder BIOS)"]
+    }
+  ]
+}

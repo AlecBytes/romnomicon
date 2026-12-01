@@ -1,6 +1,6 @@
 # Firmware detection reference
 
-Research snapshot: 2026-11-30. Related feature: [#5](https://github.com/AlecBytes/romnomicon/issues/5). This is a research reference, not a claim that ROMnomicon currently supports detection.
+Research snapshot: 2026-11-30. Related feature: [#5](https://github.com/AlecBytes/romnomicon/issues/5). Implemented rules are listed under [Implementation status](#implementation-status); everything else here remains research.
 
 ## Scope
 
@@ -66,3 +66,19 @@ The initial Windows desktop implementation can only inspect volumes mounted and 
 ## Local verification workflow
 
 Inspect a known card from each initial firmware target after installation/first boot. Compare with the matching official release archive or installer source. Record only minimal non-sensitive evidence and add a synthetic test fixture. Revalidate when firmware layout changes. No real card fixtures were inspected for this research snapshot.
+
+## Implementation status
+
+Implemented 2026-11-30 in `core/src/firmware-signatures.json`, from upstream build scripts and the RetroBIOS installer rules (each rule lists its sources). No physical card fixtures were inspected; tests use synthetic fixtures.
+
+| Rule | Status | Evidence used |
+| --- | --- | --- |
+| OnionOS | Implemented, selects `onion` | OnionUI and RedOnion Makefiles write `v$(VERSION)` without a newline to `.tmp_update/onionVersion/version.txt`. |
+| RedOnion | Reported as OnionOS with a fork warning | Same file and format as OnionOS; the `RedOnion-v…` volume label is a hint only. |
+| MinUI | Implemented, selects `minui` | MinUI makefile writes the release name `MinUI-YYYYMMDD-N` as line 1 of `.system/version.txt`. |
+| NextUI, MyMinUI | Named, no profile | Line 1 prefixes `NextUI-` and `MyMinUI-`. |
+| MinUI family | Ambiguous only | `.system/res` without a recognized version line. |
+| TortOS | Implemented, selects `tortos` | `mk/payload.sh` installs `TortOS/` with `tortos.elf` and `systems.cfg`, and `TortOS/VERSION` only when the build sets a version. TortOS 1.x is unverified. |
+| Allium | Implemented, selects `allium` | RetroBIOS `.allium` card rule. |
+
+Other candidates in this document are not implemented.

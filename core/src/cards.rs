@@ -20,8 +20,12 @@ use std::{
 pub const DIRECTORY: &str = ".romnomicon";
 /// Card metadata file inside [`DIRECTORY`].
 pub const FILE: &str = "card.json";
-pub const SCHEMA_VERSION: u32 = 1;
+/// Version written by this build. Version 1 records (without `firmwareVersion`)
+/// are still read and are upgraded the next time they are saved.
+pub const SCHEMA_VERSION: u32 = 2;
 const MAX_RECORD: u64 = 64 * 1024;
+const MAX_FIRMWARE_VERSION: usize = 40;
+/// Properties required by every supported version; version 2 adds `firmwareVersion`.
 const REQUIRED_FIELDS: [&str; 11] = [
     "schemaVersion",
     "cardId",
@@ -83,6 +87,9 @@ pub struct CardRecord {
     pub name: String,
     pub device: Option<CardDevice>,
     pub firmware: Option<Firmware>,
+    /// Owner-confirmed firmware version, such as `v4.3.1`. Version 2 only.
+    #[serde(default)]
+    pub firmware_version: Option<String>,
     pub slot: CardSlot,
     pub role: CardRole,
     pub rom_root: String,
@@ -100,6 +107,7 @@ impl CardRecord {
             name,
             device: None,
             firmware: None,
+            firmware_version: None,
             slot: CardSlot::Unknown,
             role: CardRole::Unknown,
             rom_root: String::new(),
@@ -110,8 +118,21 @@ impl CardRecord {
     }
 
     pub fn validate(&self) -> Outcome<()> {
-        if self.schema_version != SCHEMA_VERSION {
-            return Err("Unsupported ROMnomicon card file version.".into());
+        match (self.schema_version, &self.firmware_version) {
+            (1, None) | (2, _) => {}
+            (1, Some(_)) => return Err("Version 1 card files have no firmware version.".into()),
+            _ => return Err("Unsupported ROMnomicon card file version.".into()),
+        }
+        if let Some(version) = &self.firmware_version {
+            if version.is_empty()
+                || version.chars().count() > MAX_FIRMWARE_VERSION
+                || version.chars().any(char::is_control)
+                || version.trim() != version
+            {
+                return Err(format!(
+                    "The firmware version must be 1 to {MAX_FIRMWARE_VERSION} characters on one line."
+                ));
+            }
         }
         let id = uuid::Uuid::parse_str(&self.card_id).map_err(|_| "Invalid card ID.")?;
         if id.to_string() != self.card_id {
@@ -156,6 +177,12 @@ impl CardRecord {
             device.variant = device.variant.trim().to_owned();
         }
         self.rom_root = self.rom_root.trim().trim_matches('/').to_owned();
+        self.firmware_version = self
+            .firmware_version
+            .as_deref()
+            .map(str::trim)
+            .filter(|version| !version.is_empty())
+            .map(str::to_owned);
         self.notes = self
             .notes
             .replace(['\r', '\n'], " ")
@@ -356,7 +383,8 @@ fn decode(bytes: &[u8]) -> CardFile {
             rev,
         );
     };
-    if object.get("schemaVersion").and_then(|value| value.as_u64()) != Some(SCHEMA_VERSION.into()) {
+    let version = object.get("schemaVersion").and_then(|value| value.as_u64());
+    if !matches!(version, Some(1 | 2)) {
         return CardFile {
             status: CardStatus::Unsupported,
             record: None,
@@ -364,11 +392,11 @@ fn decode(bytes: &[u8]) -> CardFile {
             error: Some("Unsupported ROMnomicon card file version.".into()),
         };
     }
-    // Serde treats an absent Option as None; every property is required in version 1.
-    if let Some(missing) = REQUIRED_FIELDS
+    // Serde treats an absent Option as None; every property of the version is required.
+    let required = REQUIRED_FIELDS
         .iter()
-        .find(|field| !object.contains_key(**field))
-    {
+        .chain((version == Some(2)).then_some(&"firmwareVersion"));
+    if let Some(missing) = required.into_iter().find(|field| !object.contains_key(**field)) {
         return CardFile::invalid(
             format!("Invalid ROMnomicon card file: missing field `{missing}`"),
             rev,
@@ -762,7 +790,7 @@ mod tests {
 
     fn record() -> CardRecord {
         CardRecord {
-            schema_version: 1,
+            schema_version: SCHEMA_VERSION,
             card_id: "cc321f17-b8d6-4815-abd6-6f767c35ec83".into(),
             name: "RG280V Silver INT".into(),
             device: Some(CardDevice {
@@ -771,6 +799,7 @@ mod tests {
                 variant: "Silver".into(),
             }),
             firmware: Some(Firmware::Minui),
+            firmware_version: Some("MinUI-20250126-0".into()),
             slot: CardSlot::Int,
             role: CardRole::SystemAndGames,
             rom_root: "ROMS".into(),
@@ -785,7 +814,7 @@ mod tests {
     }
 
     #[test]
-    fn version_one_round_trips_with_documented_shape() {
+    fn current_version_round_trips_with_documented_shape() {
         let value = record();
         let bytes = serde_json::to_vec_pretty(&value).unwrap();
         let parsed = decode(&bytes);
@@ -795,7 +824,46 @@ mod tests {
         assert_eq!(json["firmware"], "minui");
         assert_eq!(json["device"]["name"], "Anbernic RG280V");
         assert!(json["lastSyncedAt"].is_null());
-        assert_eq!(json.as_object().unwrap().len(), REQUIRED_FIELDS.len());
+        assert_eq!(json["schemaVersion"], 2);
+        assert_eq!(json["firmwareVersion"], "MinUI-20250126-0");
+        assert_eq!(json.as_object().unwrap().len(), REQUIRED_FIELDS.len() + 1);
+    }
+
+    #[test]
+    fn version_one_records_still_read_and_upgrade_on_save() {
+        let mut json = serde_json::to_value(record()).unwrap();
+        json["schemaVersion"] = 1.into();
+        json.as_object_mut().unwrap().remove("firmwareVersion");
+        let parsed = decode(&serde_json::to_vec(&json).unwrap());
+        assert_eq!(parsed.status, CardStatus::Valid, "{:?}", parsed.error);
+        let saved = parsed.record.unwrap();
+        assert_eq!((saved.schema_version, saved.firmware_version.as_deref()), (1, None));
+        // A version 1 file must not carry the version 2 property.
+        json["firmwareVersion"] = "v1".into();
+        assert_eq!(status(&json), CardStatus::Invalid);
+        let mut edit = saved.clone();
+        edit.firmware_version = Some(" v4.3.1 ".into());
+        let next = next_record(CardChange::Details(edit), Some(&saved), "2026-12-01T00:00:00Z").unwrap();
+        assert_eq!(next.schema_version, SCHEMA_VERSION);
+        assert_eq!(next.firmware_version.as_deref(), Some("v4.3.1"));
+        assert_eq!(next.card_id, saved.card_id);
+        assert_eq!(next.created_at, saved.created_at);
+        let unchanged = next_record(CardChange::Synced, Some(&saved), "2026-12-01T00:00:00Z").unwrap();
+        assert_eq!((unchanged.schema_version, unchanged.firmware_version), (SCHEMA_VERSION, None));
+    }
+
+    #[test]
+    fn firmware_versions_are_short_single_lines() {
+        let mut value = record();
+        for bad in ["", " v1", "v1\nv2", &"9".repeat(41)] {
+            value.firmware_version = Some(bad.into());
+            assert!(value.validate().is_err(), "accepted {bad:?}");
+        }
+        value.firmware_version = Some("v4.4.0-beta-20260120".into());
+        assert!(value.validate().is_ok());
+        let mut json = serde_json::to_value(record()).unwrap();
+        json.as_object_mut().unwrap().remove("firmwareVersion");
+        assert_eq!(status(&json), CardStatus::Invalid, "version 2 requires the property");
     }
 
     #[test]
@@ -844,7 +912,7 @@ mod tests {
     #[test]
     fn higher_and_missing_versions_are_unsupported() {
         let mut json = serde_json::to_value(record()).unwrap();
-        json["schemaVersion"] = 2.into();
+        json["schemaVersion"] = 3.into();
         assert_eq!(status(&json), CardStatus::Unsupported);
         json.as_object_mut().unwrap().remove("schemaVersion");
         assert_eq!(status(&json), CardStatus::Unsupported);
@@ -1041,7 +1109,7 @@ mod tests {
     fn invalid_and_unsupported_files_are_preserved() {
         let card = fixture();
         fs::create_dir(card.path().join(DIRECTORY)).unwrap();
-        for bytes in [&b"{ broken"[..], br#"{"schemaVersion":2,"future":true}"#] {
+        for bytes in [&b"{ broken"[..], br#"{"schemaVersion":3,"future":true}"#] {
             fs::write(card_path(card.path()), bytes).unwrap();
             let file = inspect(card.path());
             assert_ne!(file.status, CardStatus::Valid);

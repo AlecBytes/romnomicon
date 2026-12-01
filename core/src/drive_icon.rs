@@ -1,11 +1,7 @@
 //! Read-only lookup of the volume icon that Windows Explorer shows from a
 //! card's root `autorun.inf` (`[autorun]` section, `icon=` key). Display only:
 //! never used for identity or safety checks.
-use std::{
-    fs::{self, File},
-    io::Read,
-    path::Path,
-};
+use std::path::Path;
 
 const MAX_AUTORUN: u64 = 64 * 1024;
 const MAX_ICON: u64 = 1024 * 1024;
@@ -70,21 +66,7 @@ fn icon_path(value: &str) -> Option<String> {
 
 /// Reads a regular file below `root`, refusing links in every path component.
 fn read_bounded(root: &Path, relative: &str, limit: u64) -> Option<Vec<u8>> {
-    let mut path = root.to_path_buf();
-    for part in relative.split('/') {
-        path.push(part);
-        let meta = fs::symlink_metadata(&path).ok()?;
-        if crate::native::is_link(&meta) {
-            return None;
-        }
-    }
-    let meta = fs::symlink_metadata(&path).ok()?;
-    if !meta.is_file() || meta.len() > limit {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    File::open(&path).ok()?.take(limit + 1).read_to_end(&mut bytes).ok()?;
-    (bytes.len() as u64 <= limit).then_some(bytes)
+    crate::native::read_under(root, relative, limit).ok().flatten()
 }
 
 fn base64(bytes: &[u8]) -> String {
@@ -107,6 +89,7 @@ fn base64(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use super::*;
 
     const ICO: &[u8] = &[0, 0, 1, 0, 1, 0, 16, 16];

@@ -1963,6 +1963,8 @@ fn main() {
             cards::open_card_in_explorer,
             cards::set_card_default_list,
             cards::forget_card,
+            cards::detect_card_firmware,
+            cards::cancel_firmware_scan,
             scan_folder_layout,
             save_folder_mapping,
             save_profile,

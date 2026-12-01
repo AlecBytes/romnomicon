@@ -30,6 +30,7 @@ The workspace-level [instructions](../../AGENTS.md) apply. Read this file first,
 | Setup / commands / Windows builds | [Developer guide](docs/DEVELOPMENT.md) |
 | Validation | Applicable scenarios in the [testing plan](docs/TESTING.md) |
 | Library / imports / recovery | [Current library behavior](docs/FEATURES.md#managed-master-library), [persistence](docs/ARCHITECTURE.md#persistence), and [import flow](docs/ARCHITECTURE.md#library-and-import-flow); consult the historical [product specification](docs/MANAGED_MASTER_LIBRARY_FEATURE.md) and [implementation plan](docs/plans/managed-master-library.md) for design background |
+| Firmware detection at card registration | [Scan a card](docs/FEATURES.md#scan-a-card-during-registration), [card operations](docs/ARCHITECTURE.md#card-operations), and the [research reference](docs/references/firmware-detection.md); signatures live in `core/src/firmware-signatures.json` and must cite upstream evidence |
 | Compare endpoints / sessions | [Compare](docs/FEATURES.md#compare-and-copy), [card operations](docs/ARCHITECTURE.md#card-operations), and the [specification](docs/SD_CARDS_AND_COMPARE_FEATURE.md) |
 | Card detection / identity / registry / transfers / removal / eject | [Card operations](docs/ARCHITECTURE.md#card-operations), applicable [features](docs/FEATURES.md#sd-cards) ([Compare](docs/FEATURES.md#compare-and-copy)), and [metadata specification](docs/CARD_METADATA_FEATURE.md) |
 | System folder recognition | [Implemented resolver design](docs/GENERAL_ROM_FOLDER_RECOGNITION_PLAN.md) |

@@ -437,6 +437,77 @@ pub(crate) async fn forget_card(app: AppHandle, card_id: String) -> Outcome<()> 
     .map_err(describe)?
 }
 
+/// The firmware scan in progress, if any, with its cancellation flag.
+static SCAN: Mutex<Option<ActiveCopy>> = Mutex::new(None);
+
+/// Firmware scans are a registration aid. A card can be scanned while it has no
+/// ROMnomicon details, or has valid details but is not registered on this PC (for
+/// example after Forget). A card registered here is never rescanned.
+pub(crate) fn check_scan_allowed(file: &core::CardFile, registry: &BTreeMap<String, CardBinding>) -> Outcome<()> {
+    let allowed = match (file.status, &file.record) {
+        (core::CardStatus::Missing, _) => true,
+        (core::CardStatus::Valid, Some(record)) => !registry.contains_key(&record.card_id),
+        _ => false,
+    };
+    if !allowed {
+        return Err("Card scans are only available while registering a card that is not registered on this PC.".into());
+    }
+    Ok(())
+}
+
+/// Read-only firmware detection for a card being registered. Nothing is written;
+/// the result only prefills the registration form for the owner to confirm.
+#[tauri::command]
+pub(crate) async fn detect_card_firmware(
+    app: AppHandle,
+    root: PathBuf,
+    identity: String,
+    job_id: u32,
+) -> Outcome<core::firmware::Detection> {
+    let cancelled = Arc::new(AtomicBool::new(false));
+    {
+        let mut scan = SCAN.lock().map_err(|_| "Card scan state unavailable.")?;
+        if scan.is_some() {
+            return Err("A card scan is already running.".into());
+        }
+        *scan = Some(ActiveCopy {
+            id: job_id,
+            cancelled: cancelled.clone(),
+        });
+    }
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<State>();
+        let _access = state.card_access()?;
+        if native::sd_identity(&root)? != identity {
+            return Err("The selected SD card changed. Refresh the card list.".into());
+        }
+        check_scan_allowed(&core::cards::inspect(&root), &state.snapshot()?.cards)?;
+        let label = native::mounted_drive(&root)?.label;
+        let check = || {
+            if cancelled.load(Ordering::Relaxed) {
+                return Err("Card scan cancelled.".into());
+            }
+            check_card(&root, &identity)
+        };
+        let detection = core::firmware::detect(&root, &label, &check)?;
+        check()?;
+        Ok(detection)
+    })
+    .await;
+    *SCAN.lock().map_err(|_| "Card scan state unavailable.")? = None;
+    outcome.map_err(describe)?
+}
+
+#[tauri::command]
+pub(crate) fn cancel_firmware_scan(job_id: u32) -> Outcome<bool> {
+    let scan = SCAN.lock().map_err(|_| "Card scan state unavailable.")?;
+    let Some(job) = scan.as_ref().filter(|job| job.id == job_id) else {
+        return Ok(false);
+    };
+    job.cancelled.store(true, Ordering::Relaxed);
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -508,7 +579,7 @@ mod tests {
     #[test]
     fn an_unreadable_snapshot_is_dropped_instead_of_failing_settings() {
         let json = format!(
-            r#"{{"cards":{{"{ID_A}":{{"volumeIdentity":"v","lastRoot":"E:\\","lastLabel":"","snapshot":{{"schemaVersion":2}},"defaultLists":{{"{LIBRARY}":"keep"}}}}}}}}"#
+            r#"{{"cards":{{"{ID_A}":{{"volumeIdentity":"v","lastRoot":"E:\\","lastLabel":"","snapshot":{{"schemaVersion":3}},"defaultLists":{{"{LIBRARY}":"keep"}}}}}}}}"#
         );
         let settings: Settings = serde_json::from_str(&json).unwrap();
         assert!(settings.cards[ID_A].snapshot.is_none());
@@ -677,6 +748,19 @@ mod tests {
         assert!(state.snapshot().unwrap().cards[ID_B].registered_at.is_some());
         drop(state);
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn scans_are_only_allowed_while_registering() {
+        let registry = BTreeMap::from([(ID_A.to_owned(), binding("vol-a"))]);
+        let valid = |id| file(core::CardStatus::Valid, Some(record(id, "Card")));
+        assert!(check_scan_allowed(&file(core::CardStatus::Missing, None), &registry).is_ok());
+        // A forgotten card, or one registered on another PC, can be registered again with a scan.
+        assert!(check_scan_allowed(&valid(ID_B), &registry).is_ok());
+        assert!(check_scan_allowed(&valid(ID_A), &registry).is_err(), "registered cards are never rescanned");
+        for status in [core::CardStatus::Invalid, core::CardStatus::Unsupported] {
+            assert!(check_scan_allowed(&file(status, None), &registry).is_err(), "{status:?}");
+        }
     }
 
     #[test]
