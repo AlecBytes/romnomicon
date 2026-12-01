@@ -1,0 +1,118 @@
+/**
+ * Typed map of every backend command the frontend calls. Keys are the exact
+ * Tauri command names registered in `src-tauri/src/lib.rs`; `args` is the
+ * invoke payload (`void` when the command takes none) and `result` its resolved
+ * value. Adding or changing a desktop command means updating this map, and with
+ * it every backend implementation.
+ */
+import type { ScrapeOptions, ScrapeProgress, ScrapeReport, ScrapeTarget, ScraperAccount, ScraperPreferences, ScrapeMedia } from '../artwork-scraper';
+import type { CardFile, CardRecord, CardSaveResult, CardsOverview, Drive, Firmware, FirmwareDetection } from '../cards-shared';
+import type { FolderClassification } from '../compare-endpoints';
+import type { LibraryStatus, Progress } from '../library-shared';
+import type { LibraryDisplaySettings } from '../library-display';
+import type {
+  ArtImportChoice, ArtImportRow, ArtReview, ArtUploadRow, BiosOptions, BiosPreview, CopySelection, BiosScan, Comparison, ComparisonProgress,
+  ComparisonRequest, CopyFolderPlan, CopyProgress, CopyReport, DeletePreview, EndpointRequest, ImportPlan, ImportReport,
+  LibraryArtworkRow, LibraryLocation, ListArt, ListItem, MaintenanceAction, MenuPosition, RemovalPreview, RemovalReport,
+  ReferenceStatus, Settings, Systems, Theme, TransferArtwork, TransferRequest,
+} from './contracts';
+
+/** Receives progress updates while a command runs. Backends stop delivering once the command settles. */
+export type ProgressSink<T> = (update: T) => void;
+
+type Command<Args, Result> = { args: Args; result: Result };
+type CardTarget = { root: string; identity: string };
+
+export interface BackendCommands {
+  // Settings, appearance and window
+  dashboard: Command<void, Settings>;
+  system_options: Command<void, Systems>;
+  update_appearance: Command<{ menuPosition: MenuPosition; theme: Theme }, Settings>;
+  update_systems_sidebar_width: Command<{ width: number }, Settings>;
+  save_window_size: Command<{ width: number; height: number }, Settings>;
+  apply_window_size: Command<{ width: number; height: number }, Settings>;
+  reset_window_size: Command<void, Settings>;
+  update_library_display: Command<{ display: LibraryDisplaySettings }, LibraryDisplaySettings>;
+  reset_library_display: Command<void, LibraryDisplaySettings>;
+  remember_library_system: Command<{ libraryId: string; system: string }, void>;
+
+  // Managed library
+  preview_library_creation: Command<{ parent: string; name: string }, LibraryLocation>;
+  create_library: Command<{ parent: string; name: string; expected: LibraryLocation | null }, void>;
+  activate_library: Command<{ folder: string }, void>;
+  library_status: Command<void, LibraryStatus>;
+  preview_library_import: Command<{ roots: string[]; art: boolean; progress: ProgressSink<string | Progress> }, ImportPlan>;
+  execute_library_import: Command<{ id: string; selected: number[]; progress: ProgressSink<string | Progress> }, ImportReport>;
+  library_maintenance: Command<{ action: MaintenanceAction; progress: ProgressSink<string | Progress> }, string[]>;
+  reference_status: Command<void, ReferenceStatus>;
+  library_delete_preview: Command<void, DeletePreview>;
+  delete_library: Command<{ token: string }, void>;
+  cancel_library_job: Command<void, void>;
+  save_folder_mapping: Command<{ folder: string; system: string | null }, void>;
+
+  // Lists
+  catalogue: Command<{ folder: string }, ListItem[]>;
+  save_profile: Command<{ id: string | null; name: string; items: ListItem[]; artworkType: ListArt }, string>;
+  delete_profile: Command<{ id: string }, void>;
+
+  // SD cards and drives
+  list_drives: Command<void, Drive[]>;
+  list_cards: Command<void, CardsOverview>;
+  inspect_card: Command<CardTarget, CardFile>;
+  save_card_metadata: Command<CardTarget & { record: CardRecord; expectedRevision: string | null }, CardSaveResult>;
+  accept_card_identity: Command<CardTarget, void>;
+  assign_new_card_id: Command<CardTarget, CardSaveResult>;
+  eject_sd_card: Command<CardTarget & { allowReader: boolean }, 'ejected' | 'confirmReader'>;
+  resolve_sd_folder: Command<CardTarget & { fallback: string | null }, string | null>;
+  open_card_in_explorer: Command<CardTarget, void>;
+  set_card_default_list: Command<{ cardId: string; listId: string | null }, void>;
+  forget_card: Command<{ cardId: string }, void>;
+  detect_card_firmware: Command<CardTarget & { jobId: number }, FirmwareDetection>;
+  cancel_firmware_scan: Command<{ jobId: number }, boolean>;
+  scan_folder_layout: Command<CardTarget & { fallback: string | null; sdFolder: string }, FolderClassification[]>;
+
+  // Compare, copy and removal
+  scan_directory_layout: Command<{ path: string }, FolderClassification[]>;
+  compare_endpoints: Command<{
+    source: EndpointRequest; destination: EndpointRequest; jobId: number; artworkFirmware: Firmware | null;
+    transferArtwork: TransferArtwork; progress: ProgressSink<ComparisonProgress>;
+  }, Comparison>;
+  cancel_compare: Command<{ jobId: number }, boolean>;
+  preview_copy_folders: Command<{ request: TransferRequest }, CopyFolderPlan[]>;
+  copy_roms: Command<{ request: TransferRequest; jobId: number; progress: ProgressSink<CopyProgress> }, CopyReport>;
+  cancel_copy: Command<{ jobId: number }, boolean>;
+  preview_bios: Command<{ request: ComparisonRequest & { selections: CopySelection[]; bios: BiosOptions | null } }, BiosPreview>;
+  preview_removal: Command<{ request: ComparisonRequest }, RemovalPreview>;
+  remove_unlisted: Command<{ request: ComparisonRequest; approved: RemovalPreview }, RemovalReport>;
+
+  // BIOS
+  scan_bios: Command<{ folder: string | null }, BiosScan>;
+
+  // Artwork
+  read_rom_artwork: Command<{ reference: string; cursor: number }, ArrayBuffer | number[]>;
+  library_artwork: Command<{ libraryId: string }, LibraryArtworkRow[]>;
+  art_catalogue: Command<{ media: ScrapeMedia }, ListItem[]>;
+  preview_art_import: Command<{ library: string }, ArtImportRow[]>;
+  import_artwork: Command<{ library: string; choices: ArtImportChoice[] }, { imported: number; issues: string[] }>;
+  preview_art_upload: Command<{ request: TransferRequest }, { rows: ArtUploadRow[]; review: ArtReview }>;
+  firmware_artwork_defaults: Command<void, [Firmware, ScrapeMedia][]>;
+
+  // Artwork scraping
+  scrape_artwork: Command<{
+    request: { jobId: string; library: string } & ScrapeTarget & ScrapeOptions; progress: ProgressSink<ScrapeProgress>;
+  }, ScrapeReport>;
+  cancel_scrape_artwork: Command<{ jobId: string }, boolean | void>;
+  update_scraper_settings: Command<{ scraper: ScraperPreferences }, Settings>;
+  scraper_api_configured: Command<void, boolean>;
+  open_screenscraper_registration: Command<void, void>;
+  scraper_account_status: Command<void, ScraperAccount>;
+  save_scraper_account: Command<{ credentials: { username?: string; password?: string } }, ScraperAccount>;
+  test_scraper_account: Command<void, ScraperAccount>;
+  disconnect_scraper_account: Command<void, ScraperAccount>;
+}
+
+export type CommandName = keyof BackendCommands;
+export type ArgsOf<K extends CommandName> = BackendCommands[K]['args'];
+export type ResultOf<K extends CommandName> = BackendCommands[K]['result'];
+/** Rest parameters for `Backend.call`: no payload argument when `args` is `void`. */
+export type CallArgs<K extends CommandName> = ArgsOf<K> extends void ? [] : [args: ArgsOf<K>];

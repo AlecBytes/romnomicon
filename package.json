@@ -6,6 +6,7 @@
   "scripts": {
     "start": "ng serve --host localhost --port 4200",
     "build": "ng build",
+    "check:native-boundary": "node scripts/check-native-boundary.cjs",
     "release": "node scripts/build-release.cjs",
     "tauri": "tauri"
   },

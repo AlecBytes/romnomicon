@@ -1,17 +1,21 @@
 import { afterNextRender, ChangeDetectorRef, Component, Injector, OnInit, inject } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Channel, invoke } from '@tauri-apps/api/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
-import { open } from '@tauri-apps/plugin-dialog';
+import { Backend, NativePlatform } from './backend/backend';
+import { provideBackend } from './backend/providers';
+import type {
+  ArtImportRow, ArtUploadRow, BiosPreview, BiosPreviewRow, Comparison, ComparisonProgress, ComparisonRequest,
+  CopyFolderPlan, CopyProgress, CopyReport, ListArt, ListItem, MenuPosition, ReferenceStatus, RemovalPreview,
+  Settings, Systems, Theme, TransferArtwork, TransferOptions,
+} from './backend/contracts';
 import { copySelections, summarize, visibleRows, type ResultFilter, type Row } from './comparison';
-import { CompareEndpoint, endpointKinds, isManaged, type Capabilities, type EndpointKind } from './compare-endpoints';
+import { CompareEndpoint, endpointKinds, isManaged, type EndpointKind } from './compare-endpoints';
 import { systemArtwork } from './system-artwork';
 import { ManagedLibrary } from './library';
 import { SdCards } from './sd-cards';
 import {
   driveLetter, ejectCard, firmwareOptions, formatCardCapacity,
-  type CompareHandoff, type DeviceProfile, type Drive, type Firmware,
+  type CompareHandoff, type Drive, type Firmware,
 } from './cards-shared';
 import { RomThumbnail } from './rom-thumbnail';
 import { LibraryBrowser } from './library-browser';
@@ -20,27 +24,6 @@ import { ScraperAccountSettings, mediaOptions, providerOptions, regionOptions, s
   type ScrapeCandidate, type ScrapeItem, type ScrapeMedia, type ScrapeOptions, type ScrapeProgress, type ScrapeReport,
   type ScrapeResult, type ScrapeTarget, type ScraperPreferences, type ScreenScraperIssue } from './artwork-scraper';
 
-interface ListItem extends ScrapeItem { artwork?: string; artworkTypes?: ScrapeMedia[]; }
-type ListArt = ScrapeMedia | 'none';
-type TransferArtwork = ListArt | 'firmware-default' | 'use-list-setting';
-interface ResolvedTransferArtwork { kind: ScrapeMedia | null; appFallback: boolean; }
-interface ArtReview {
-  identity: string; profileId: string; firmware: Firmware | null; choice: TransferArtwork;
-  resolved: ResolvedTransferArtwork;
-}
-interface ArtImportRow { item: ScrapeItem; kind: ScrapeMedia; candidates: string[]; issue: string | null; }
-interface ArtApproval { index: number; kind: ScrapeMedia; destination: string; digest: number[]; }
-interface ArtUploadRow { index: number; rom: string; status: string; destination: string | null; message?: string; approval: ArtApproval | null; }
-interface TransferOptions {
-  selections: ReturnType<typeof copySelections>; destinations: Record<string, string>;
-  existingDestinations?: string[];
-  bios: { firmware: Firmware | ''; genericFolder: string | null } | null;
-  biosPlanId: string | null; artworkOnly?: boolean; artApproval?: ArtApproval[]; artReview?: ArtReview;
-}
-interface Profile { artworkType?: ListArt; id: string; name: string; entries?: string[]; items?: ListItem[]; }
-type MenuPosition = 'top' | 'left' | 'right';
-type Theme = 'retro-vibes' | 'retro-emo' | 'dark-mode' | 'nintendo-purple' | 'matrix';
-interface Settings { left: string | null; menu_position: MenuPosition; theme: Theme; systems_sidebar_width: number; window_width: number; window_height: number; bios_folder: string | null; bios_scan: BiosScan | null; profiles: Profile[]; devices: Record<string, DeviceProfile>; scraper?: ScraperPreferences; library_display: LibraryDisplaySettings; }
 type LibraryDisplayControl = {
   [K in keyof LibraryDisplaySettings]: {
     key: K;
@@ -51,28 +34,6 @@ type LibraryDisplayControl = {
 const noArtwork = { value: 'none', label: 'None' } as const;
 const libraryRomArtOptions = [noArtwork, ...mediaOptions.map(({ id, label }) => ({ value: id, label }))];
 const onOffOptions = [{ value: true, label: 'On' }, { value: false, label: 'Off' }] as const;
-interface Comparison { session: string; capabilities: Capabilities; rows: Row[]; issues: string[]; transferArtwork: ResolvedTransferArtwork; }
-type ComparisonProgress = { phase: 'scan-source' | 'scan-destination' } | { phase: 'match-names'; checked: number; total: number };
-interface CopyReport { copied: number; bios_copied: number; artwork_copied: number; artwork_issues: string[]; issues: string[]; cancelled: boolean; cardWarning: string | null; }
-interface CopyProgress { checked: number; total: number; current: string; }
-interface CopyFolderPlan { key: string; direction: 'to-card'; system: string; label: string; candidates: string[]; proposed: string | null; createOptions: string[]; }
-interface RemovalPreview { files: { path: string; bytes: number }[]; totalBytes: number; }
-interface RemovalReport { removed: number; issues: string[]; }
-type Systems = [string, string, string[]][];
-interface ReferenceStatus {
-  info: { provider: string; snapshot: string; homepage: string; terms: string; license: string; records: number; systems: string[]; sources: { provider: string; homepage: string; terms: string; snapshot: string }[] } | null;
-  error: string | null;
-}
-interface BiosInventory { files: { path: string; systems: string[] }[]; issues: string[]; }
-interface BiosScan { scanned_at_ms: number; inventory: BiosInventory; }
-interface BiosPreviewRow {
-  system: string;
-  destination: string | null;
-  source: string | null;
-  status: 'ready' | 'present' | 'missing' | 'conflict' | 'no-mapping';
-  detail: string | null;
-}
-interface BiosPreview { id: string; folder: string; rows: BiosPreviewRow[]; issues: string[]; }
 interface ScrapeRun { target: ScrapeTarget; label: string; options: ScrapeOptions; followUp: boolean; trigger: HTMLElement | null; }
 interface ScrapeSetupPrompt {
   title: string;
@@ -88,6 +49,8 @@ interface ScrapeSetupPrompt {
 class RomCurator implements OnInit {
   private readonly change = inject(ChangeDetectorRef);
   private readonly injector = inject(Injector);
+  private readonly backend = inject(Backend);
+  private readonly platform = inject(NativePlatform);
   settings: Settings = { left: null, menu_position: 'top', theme: 'retro-vibes', systems_sidebar_width: 380, window_width: 1050, window_height: 760, bios_folder: null, bios_scan: null, profiles: [], devices: {}, library_display: libraryDisplayDefaults };
   readonly libraryDisplayControls: readonly LibraryDisplayControl[] = [
     { key: 'listingArt', label: 'ROM listing art type', options: libraryRomArtOptions },
@@ -119,8 +82,8 @@ class RomCurator implements OnInit {
   private windowResizeTimer: ReturnType<typeof setTimeout> | null = null;
   private windowSizeDraftDirty = false;
   drives: Drive[] = [];
-  readonly source = new CompareEndpoint('source', 'list');
-  readonly destination = new CompareEndpoint('destination', 'card');
+  readonly source = new CompareEndpoint(this.backend, 'source', 'list');
+  readonly destination = new CompareEndpoint(this.backend, 'destination', 'card');
   readonly endpoints = [this.source, this.destination];
   readonly endpointKinds = endpointKinds;
   private ejectSide: CompareEndpoint | null = null;
@@ -233,12 +196,12 @@ class RomCurator implements OnInit {
   loaded=false;
   ngOnInit() {
     void this.perform('Loading lists…', async () => {
-      await getCurrentWindow().onResized(() => this.scheduleWindowSizeSave());
+      await this.platform.onWindowResized(() => this.scheduleWindowSizeSave());
       const [settings, systems, drives, artworkDefaults] = await Promise.all([
-        invoke<Settings>('dashboard'),
-        invoke<Systems>('system_options'),
-        invoke<Drive[]>('list_drives'),
-        invoke<[Firmware, ScrapeMedia][]>('firmware_artwork_defaults'),
+        this.backend.call('dashboard'),
+        this.backend.call('system_options'),
+        this.backend.call('list_drives'),
+        this.backend.call('firmware_artwork_defaults'),
       ]);
       this.settings = settings;
       this.systems = systems;
@@ -422,7 +385,7 @@ class RomCurator implements OnInit {
     else this.artSelection.delete(this.key(item));
   }
   private async loadArt() {
-    this.artCatalogue = this.settings.left ? await invoke<ListItem[]>('art_catalogue', { media: this.scrapeMedia }) : [];
+    this.artCatalogue = this.settings.left ? await this.backend.call('art_catalogue', { media: this.scrapeMedia }) : [];
     if (!this.artSystems.some(group => group.id === this.artSystem)) this.artSystem = this.artSystems[0]?.id ?? '';
   }
   selectArtMedia(media: ScrapeMedia) {
@@ -433,7 +396,7 @@ class RomCurator implements OnInit {
     const library = this.settings.left;
     if (!library) return;
     return this.perform('Finding local artwork?', async () => {
-      const rows = await invoke<ArtImportRow[]>('preview_art_import', { library });
+      const rows = await this.backend.call('preview_art_import', { library });
       this.artImport = rows;
       this.artImportChoices = new Map(rows.flatMap((row, index) => row.candidates.length === 1 ? [[index, row.candidates[0]] as const] : []));
       dialog.returnValue = '';
@@ -449,7 +412,7 @@ class RomCurator implements OnInit {
       item: rows[index].item, kind: rows[index].kind, path,
     }));
     return this.perform('Importing artwork?', async () => {
-      const report = await invoke<{ imported: number; issues: string[] }>('import_artwork', { library, choices });
+      const report = await this.backend.call('import_artwork', { library, choices });
       this.notice = 'Imported ' + report.imported + ' images.';
       if (report.imported) this.comparison = null;
       if (report.issues.length) this.error = report.issues.join(' ');
@@ -470,7 +433,7 @@ class RomCurator implements OnInit {
     return this.perform('Saving artwork preferences…', async () => {
       const previousMedia = this.scraperPreferences.media;
       const fallback = this.scraperApiConfigured === true && this.scraperDraft.fallback;
-      this.settings = await invoke<Settings>('update_scraper_settings', { scraper: { ...this.scraperDraft, fallback } });
+      this.settings = await this.backend.call('update_scraper_settings', { scraper: { ...this.scraperDraft, fallback } });
       this.scraperDraft = { ...this.scraperPreferences };
       if (previousMedia !== this.scraperPreferences.media) this.scrapeMediaOverride = null;
       this.clearScrapeResults();
@@ -499,7 +462,7 @@ class RomCurator implements OnInit {
     } else if (needsScreenScraper) {
       let configured: boolean | undefined;
       await this.perform('Checking ScreenScraper setup…', async () => {
-        configured = await invoke<boolean>('scraper_api_configured');
+        configured = await this.backend.call('scraper_api_configured');
       });
       if (configured === undefined || !this.hasScrapeCatalogue) return;
       if (!configured) {
@@ -553,7 +516,7 @@ class RomCurator implements OnInit {
     const prompt = this.scrapeSetupPrompt;
     if (!prompt?.signUp) return;
     try {
-      await invoke('open_screenscraper_registration');
+      await this.backend.call('open_screenscraper_registration');
       prompt.linkError = undefined;
     } catch (error) {
       prompt.linkError = String(error);
@@ -606,20 +569,18 @@ class RomCurator implements OnInit {
       if (!run.followUp) this.clearScrapeResults();
       this.scrapeRunOptions = run.options;
       const jobId = crypto.randomUUID();
-      const progress = new Channel<ScrapeProgress>();
       this.activeScrapeId = jobId;
-      progress.onmessage = update => {
+      const progress = (update: ScrapeProgress) => {
         if (update.jobId !== this.activeScrapeId) return;
         this.scrapeProgress = update;
         this.change.markForCheck();
       };
       let report: ScrapeReport;
       try {
-        report = await invoke<ScrapeReport>('scrape_artwork', {
+        report = await this.backend.call('scrape_artwork', {
           request: { jobId, library, ...run.target, ...run.options }, progress,
         });
       } finally {
-        progress.onmessage = () => {};
         this.activeScrapeId = null;
         this.scrapeProgress = null;
         this.scrapeCancelPending = false;
@@ -649,7 +610,7 @@ class RomCurator implements OnInit {
     this.scrapeCancelPending = true;
     this.error = '';
     try {
-      const accepted = await invoke<boolean | void>('cancel_scrape_artwork', { jobId });
+      const accepted = await this.backend.call('cancel_scrape_artwork', { jobId });
       if (accepted === false && this.activeScrapeId === jobId) {
         this.error = 'Cancel is unavailable for this job right now.';
         this.scrapeCancelPending = false;
@@ -742,7 +703,7 @@ class RomCurator implements OnInit {
     this.error = '';
     this.notice = '';
     void this.perform('Opening Compare…', async () => {
-      this.drives = await invoke<Drive[]>('list_drives');
+      this.drives = await this.backend.call('list_drives');
       const drive = this.drives.find(item => item.root === handoff.root && item.identity === handoff.identity) ?? null;
       if (!drive) throw new Error('The SD card changed or was removed. Select it again.');
       this.destination.kind = 'card';
@@ -759,8 +720,8 @@ class RomCurator implements OnInit {
 
   async cardSettingsChanged() {
     try {
-      this.settings = await invoke<Settings>('dashboard');
-      this.drives = await invoke<Drive[]>('list_drives');
+      this.settings = await this.backend.call('dashboard');
+      this.drives = await this.backend.call('list_drives');
       for (const side of this.endpoints) {
         const selected = side.drive;
         if (!selected) continue;
@@ -804,12 +765,12 @@ class RomCurator implements OnInit {
     if (this.page === 'settings' || this.busy) return;
     this.confirmDiscard(() => {
       this.page = 'settings';
-      void invoke<ReferenceStatus>('reference_status')
+      void this.backend.call('reference_status')
         .then(status => { this.referenceStatus = status; this.change.markForCheck(); })
         .catch(error => { this.referenceStatus = { info: null, error: String(error) }; this.change.markForCheck(); });
       this.scraperDraft = { ...this.scraperPreferences };
       this.scraperApiConfigured = null;
-      void invoke<boolean>('scraper_api_configured')
+      void this.backend.call('scraper_api_configured')
         .then(configured => { this.scraperApiConfigured = configured; this.change.markForCheck(); })
         .catch(() => { this.scraperApiConfigured = false; this.change.markForCheck(); });
       this.error = '';
@@ -832,7 +793,7 @@ class RomCurator implements OnInit {
     const nextTheme = theme ?? this.settings.theme;
     if (nextMenuPosition === this.settings.menu_position && nextTheme === this.settings.theme) return;
     return this.perform('Saving appearance settings…', async () => {
-      this.settings = await invoke<Settings>('update_appearance', {
+      this.settings = await this.backend.call('update_appearance', {
         menuPosition: nextMenuPosition,
         theme: nextTheme,
       });
@@ -853,8 +814,8 @@ class RomCurator implements OnInit {
     return this.perform('Saving Library settings…', async () => {
       await this.pendingLibrarySystemSave;
       const library_display = display
-        ? await invoke<LibraryDisplaySettings>('update_library_display', { display })
-        : await invoke<LibraryDisplaySettings>('reset_library_display');
+        ? await this.backend.call('update_library_display', { display })
+        : await this.backend.call('reset_library_display');
       this.settings = { ...this.settings, library_display };
       this.librarySystemError = '';
     });
@@ -882,7 +843,7 @@ class RomCurator implements OnInit {
     const width = Number(this.windowWidthInput);
     const height = Number(this.windowHeightInput);
     return this.perform('Applying window size…', async () => {
-      const saved = await invoke<Settings>('apply_window_size', { width, height });
+      const saved = await this.backend.call('apply_window_size', { width, height });
       this.mergeWindowSize(saved);
       this.syncWindowSizeInputs();
       this.windowSizeDraftDirty = false;
@@ -897,7 +858,7 @@ class RomCurator implements OnInit {
     }
     return this.perform('Saving current window size…', async () => {
       const { width, height } = await this.currentWindowSize();
-      const saved = await invoke<Settings>('save_window_size', { width, height });
+      const saved = await this.backend.call('save_window_size', { width, height });
       this.mergeWindowSize(saved);
       this.syncWindowSizeInputs();
       this.windowSizeDraftDirty = false;
@@ -907,7 +868,7 @@ class RomCurator implements OnInit {
 
   resetWindowSize() {
     return this.perform('Restoring default window size…', async () => {
-      const saved = await invoke<Settings>('reset_window_size');
+      const saved = await this.backend.call('reset_window_size');
       this.mergeWindowSize(saved);
       this.syncWindowSizeInputs();
       this.windowSizeDraftDirty = false;
@@ -927,7 +888,7 @@ class RomCurator implements OnInit {
     try {
       const { width, height } = await this.currentWindowSize();
       if (width === this.settings.window_width && height === this.settings.window_height) return;
-      const saved = await invoke<Settings>('save_window_size', { width, height });
+      const saved = await this.backend.call('save_window_size', { width, height });
       this.mergeWindowSize(saved);
       if (!this.windowSizeDraftDirty) this.syncWindowSizeInputs();
       this.change.markForCheck();
@@ -938,10 +899,7 @@ class RomCurator implements OnInit {
   }
 
   private async currentWindowSize() {
-    const window = getCurrentWindow();
-    const [physicalSize, scaleFactor] = await Promise.all([window.innerSize(), window.scaleFactor()]);
-    const width = Math.round(physicalSize.width / scaleFactor);
-    const height = Math.round(physicalSize.height / scaleFactor);
+    const { width, height } = await this.platform.windowLogicalSize();
     if (!this.windowDimensionsValid(width, height)) {
       throw new Error('The current window size is outside the allowed range.');
     }
@@ -1053,7 +1011,7 @@ class RomCurator implements OnInit {
       return;
     }
     void this.perform('Saving Systems panel width…', async () => {
-      this.settings = await invoke<Settings>('update_systems_sidebar_width', { width: nextWidth });
+      this.settings = await this.backend.call('update_systems_sidebar_width', { width: nextWidth });
     }).then(() => {
       this.sidebarDragWidth = null;
     });
@@ -1061,11 +1019,11 @@ class RomCurator implements OnInit {
 
   scanBios(chooseFolder = false) {
     return this.perform(chooseFolder ? 'Choosing the BIOS folder…' : 'Scanning the local BIOS folder…', async () => {
-      const folder = chooseFolder ? await open({ directory: true, multiple: false, title: 'Choose the local BIOS folder' }) : null;
+      const folder = chooseFolder ? await this.platform.chooseFolder({ title: 'Choose the local BIOS folder' }) : null;
       if (chooseFolder && typeof folder !== 'string') return;
       this.busy = 'Scanning the local BIOS folder…';
       this.change.markForCheck();
-      const bios_scan = await invoke<BiosScan>('scan_bios', { folder });
+      const bios_scan = await this.backend.call('scan_bios', { folder });
       this.settings = { ...this.settings, bios_folder: folder ?? this.settings.bios_folder, bios_scan };
       this.invalidateBios();
     });
@@ -1103,7 +1061,7 @@ class RomCurator implements OnInit {
 
   pickGenericBiosFolder() {
     return this.perform('Choosing the SD card BIOS folder…', async () => {
-      const folder = await open({ directory: true, multiple: false, title: 'Choose the SD card BIOS folder', defaultPath: this.destination.drive?.root });
+      const folder = await this.platform.chooseFolder({ title: 'Choose the SD card BIOS folder', defaultPath: this.destination.drive?.root });
       if (typeof folder === 'string') {
         this.genericBiosFolder = folder;
         this.invalidateBios();
@@ -1179,7 +1137,7 @@ class RomCurator implements OnInit {
   rememberLibrarySystem(selection: { libraryId: string; system: string }) {
     this.pendingLibrarySystemSave = this.pendingLibrarySystemSave.then(async () => {
       try {
-        await invoke('remember_library_system', selection);
+        await this.backend.call('remember_library_system', selection);
         this.librarySystemError = '';
       } catch (error) {
         this.librarySystemError = `Could not remember the Library system. ${String(error)}`;
@@ -1190,7 +1148,7 @@ class RomCurator implements OnInit {
 
   async libraryChanged() {
     await this.pendingLibrarySystemSave;
-    this.settings=await invoke<Settings>('dashboard');
+    this.settings=await this.backend.call('dashboard');
     this.selectedId=this.settings.profiles[0]?.id ?? '';
     this.normalizeEndpoints();
     this.invalidateTransfer();
@@ -1212,7 +1170,7 @@ class RomCurator implements OnInit {
 
   refreshDrives() {
     return this.perform('Refreshing mounted drives…', async () => {
-      this.drives = await invoke<Drive[]>('list_drives');
+      this.drives = await this.backend.call('list_drives');
       for (const side of this.endpoints) {
         const previous = side.drive;
         if (!previous) continue;
@@ -1243,7 +1201,7 @@ class RomCurator implements OnInit {
 
   pickDirectory(side: CompareEndpoint) {
     return this.perform('Choosing a directory…', async () => {
-      const folder = await open({ directory: true, multiple: false, title: `Choose the ${side.role} directory`, defaultPath: side.directory ?? undefined });
+      const folder = await this.platform.chooseFolder({ title: `Choose the ${side.role} directory`, defaultPath: side.directory ?? undefined });
       if (typeof folder !== 'string') return;
       side.directory = folder;
       this.invalidateTransfer();
@@ -1271,7 +1229,7 @@ class RomCurator implements OnInit {
       const drive = side.drive;
       if (!drive) return;
       this.ejectSide = side;
-      if (await ejectCard(drive, allowReader) === 'confirmReader') {
+      if (await ejectCard(this.backend, drive, allowReader) === 'confirmReader') {
         dialog.returnValue = '';
         dialog.showModal();
         return;
@@ -1294,7 +1252,7 @@ class RomCurator implements OnInit {
       }
     }
     if (refresh) {
-      const mounted = await invoke<Drive[]>('list_drives').catch(() => this.drives);
+      const mounted = await this.backend.call('list_drives').catch(() => this.drives);
       this.drives = mounted.filter(item => item.root !== root);
     }
     this.change.markForCheck();
@@ -1336,7 +1294,7 @@ class RomCurator implements OnInit {
       for (const folder of this.unresolvedFolders) {
         const choice = this.folderChoices.get(folder.name);
         if (!choice) throw new Error(`Choose a system or Not a ROM folder for ${folder.name}.`);
-        await invoke('save_folder_mapping', { folder: folder.name, system: choice === '__non_rom__' ? null : choice });
+        await this.backend.call('save_folder_mapping', { folder: folder.name, system: choice === '__non_rom__' ? null : choice });
       }
       for (const side of this.endpoints) await side.scanLayout();
       this.folderChoices.clear();
@@ -1348,7 +1306,7 @@ class RomCurator implements OnInit {
     return this.perform('Choosing the SD card ROM folder…', async () => {
       const drive = side.drive;
       if (!drive || !side.needsFolder) return;
-      const folder = await open({ directory: true, multiple: false, defaultPath: drive.root, title: 'Choose the ROM folder on the SD card' });
+      const folder = await this.platform.chooseFolder({ defaultPath: drive.root, title: 'Choose the ROM folder on the SD card' });
       if (typeof folder !== 'string') return;
       await side.resolveCardFolder(drive, folder);
       this.invalidateTransfer();
@@ -1361,7 +1319,7 @@ class RomCurator implements OnInit {
     this.invalidateTransfer();
   }
 
-  private comparisonRequest() {
+  private comparisonRequest(): ComparisonRequest {
     const session = this.comparison?.session;
     if (!session) throw new Error('Compare again.');
     return { session, artworkFirmware: this.firmware || null, transferArtwork: this.transferArtwork };
@@ -1375,21 +1333,19 @@ class RomCurator implements OnInit {
     this.compareProgress = { phase: 'scan-source' };
     const jobId = ++this.nextCompareId;
     this.activeCompareId = jobId;
-    const progress = new Channel<ComparisonProgress>();
-    progress.onmessage = update => {
+    const progress = (update: ComparisonProgress) => {
       this.compareProgress = update;
       this.change.markForCheck();
     };
     this.change.markForCheck();
     try {
-      const comparison = await invoke<Comparison>('compare_endpoints', {
+      const comparison = await this.backend.call('compare_endpoints', {
         source: this.source.request(this.selectedId), destination: this.destination.request(this.selectedId),
         jobId, artworkFirmware: this.firmware || null, transferArtwork: this.transferArtwork, progress,
       });
       if (revision !== this.transferRevision) return;
       this.comparison = comparison;
     } finally {
-      progress.onmessage = () => {};
       this.compareProgress = null;
       this.activeCompareId = null;
       this.compareCancelPending = false;
@@ -1398,7 +1354,7 @@ class RomCurator implements OnInit {
       this.biosChecking = true;
       this.change.markForCheck();
       try {
-        const preview = await invoke<BiosPreview>('preview_bios', { request: { ...this.comparisonRequest(), selections: [], bios: this.biosOptions } });
+        const preview = await this.backend.call('preview_bios', { request: { ...this.comparisonRequest(), selections: [], bios: this.biosOptions } });
         if (revision === this.transferRevision) this.biosPreview = preview;
       } catch (error) {
         this.biosPreviewError = String(error);
@@ -1413,7 +1369,7 @@ class RomCurator implements OnInit {
     if (jobId === null || this.compareCancelPending) return;
     this.compareCancelPending = true;
     try {
-      await invoke<boolean>('cancel_compare', { jobId });
+      await this.backend.call('cancel_compare', { jobId });
     } catch (error) {
       this.compareCancelPending = false;
       this.error = `Could not cancel the comparison. ${String(error)}`;
@@ -1456,7 +1412,7 @@ class RomCurator implements OnInit {
       if (!this.folderReview) return;
       const root = this.destination.path;
       if (!root) throw new Error('The destination folder is unavailable. Refresh and compare again.');
-      const selected = await open({ directory: true, multiple: false, defaultPath: root, title: `Choose an existing ${plan.label} folder` });
+      const selected = await this.platform.chooseFolder({ defaultPath: root, title: `Choose an existing ${plan.label} folder` });
       if (typeof selected !== 'string') return;
       this.folderReview.destinations.delete(plan.key);
       this.folderReview.existingDestinations.delete(plan.key);
@@ -1518,7 +1474,7 @@ class RomCurator implements OnInit {
       if (!capabilities?.copy || !selections.length) return;
       const request = this.comparisonRequest();
       if (!approvedDestinations) {
-        const plans = await invoke<CopyFolderPlan[]>('preview_copy_folders', {
+        const plans = await this.backend.call('preview_copy_folders', {
           request: { ...request, selections, bios: null, biosPlanId: null, destinations: {} },
         });
         if (revision !== this.transferRevision) return;
@@ -1547,7 +1503,7 @@ class RomCurator implements OnInit {
 
   private async prepareArtUpload(request: ReturnType<RomCurator['comparisonRequest']>, transfer: TransferOptions) {
     const revision = this.transferRevision;
-    const { rows, review } = await invoke<{ rows: ArtUploadRow[]; review: ArtReview }>(
+    const { rows, review } = await this.backend.call(
       'preview_art_upload', { request: { ...request, ...transfer } },
     );
     if (revision !== this.transferRevision) return;
@@ -1574,19 +1530,17 @@ class RomCurator implements OnInit {
     this.copyReport = null;
     const jobId = ++this.nextCopyId;
     this.activeCopyId = jobId;
-    const progress = new Channel<CopyProgress>();
-    progress.onmessage = update => {
+    const progress = (update: CopyProgress) => {
       this.copyProgress = update;
       this.change.markForCheck();
     };
     try {
-      this.copyReport = await invoke<CopyReport>('copy_roms', { request: { ...request, ...transfer }, jobId, progress });
+      this.copyReport = await this.backend.call('copy_roms', { request: { ...request, ...transfer }, jobId, progress });
     } catch (error) {
       this.comparison = null;
       this.focusAfterRender('comparison-title');
       throw `Copy could not finish. ${String(error)} Check the source and destination and compare again before retrying.`;
     } finally {
-      progress.onmessage = () => {};
       this.activeCopyId = null;
       this.copyProgress = null;
       this.copyCancelPending = false;
@@ -1616,7 +1570,7 @@ class RomCurator implements OnInit {
     this.copyCancelPending = true;
     this.error = '';
     try {
-      const accepted = await invoke<boolean>('cancel_copy', { jobId });
+      const accepted = await this.backend.call('cancel_copy', { jobId });
       if (this.activeCopyId === jobId && !accepted) {
         this.copyCancelPending = false;
         this.error = 'Cancel is unavailable for this copy right now. Try again if the transfer is still active.';
@@ -1633,7 +1587,7 @@ class RomCurator implements OnInit {
 
   previewRemoval(dialog: HTMLDialogElement) {
     return this.perform('Checking the card for unlisted ROMs…', async () => {
-      this.removalPreview = await invoke<RemovalPreview>('preview_removal', { request: this.comparisonRequest() });
+      this.removalPreview = await this.backend.call('preview_removal', { request: this.comparisonRequest() });
       dialog.returnValue = '';
       dialog.showModal();
     }, true);
@@ -1648,7 +1602,7 @@ class RomCurator implements OnInit {
       this.comparison = null;
       this.copyReport = null;
       try {
-        const result = await invoke<RemovalReport>('remove_unlisted', { request, approved });
+        const result = await this.backend.call('remove_unlisted', { request, approved });
         this.notice = `${result.removed} ${result.removed === 1 ? 'file' : 'files'} removed from the SD card.`;
         if (result.issues.length) throw `Removal stopped. ${result.issues.join(' ')} Compare again before retrying.`;
         this.busy = 'Refreshing comparison…';
@@ -1687,7 +1641,7 @@ class RomCurator implements OnInit {
     try {
       const folder = this.settings.left;
       if (folder) {
-        this.catalogue = await invoke<ListItem[]>('catalogue', { folder });
+        this.catalogue = await this.backend.call('catalogue', { folder });
       }
     } finally {
       this.focusAfterRender(this.hasScrapeCatalogue ? focus : 'name');
@@ -1708,7 +1662,7 @@ class RomCurator implements OnInit {
     const id = this.listId;
     if (!id || (event.target as HTMLDialogElement).returnValue !== 'delete') return;
     return this.perform('Archiving list…', async () => {
-      await invoke('delete_profile', { id });
+      await this.backend.call('delete_profile', { id });
       const profiles = this.settings.profiles.filter(list => list.id !== id);
       this.settings = { ...this.settings, profiles };
       if (this.selectedId === id) this.select(profiles[0]?.id ?? '');
@@ -1733,7 +1687,7 @@ class RomCurator implements OnInit {
     return this.perform('Saving list…', async () => {
       const name = this.name.trim();
       const items = [...this.draft.values()].map(({ system, path, pcHint }) => ({ system, path, pcHint }));
-      const id = await invoke<string>('save_profile', { id: this.listId, name, items, artworkType: this.listArtwork });
+      const id = await this.backend.call('save_profile', { id: this.listId, name, items, artworkType: this.listArtwork });
       const profile = { id, name, items, artworkType: this.listArtwork };
       const profiles = this.settings.profiles;
       this.settings = { ...this.settings, profiles: profiles.some(list => list.id === id)
@@ -1748,7 +1702,7 @@ class RomCurator implements OnInit {
   }
 }
 
-bootstrapApplication(RomCurator).catch(error => {
+bootstrapApplication(RomCurator, { providers: [provideBackend()] }).catch(error => {
   const root = document.querySelector('rom-curator');
   if (root) root.textContent = String(error);
 });

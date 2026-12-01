@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import type { Backend } from './backend/backend';
 
 /** Card types and helpers shared by the SD Cards and Compare pages. */
 export type Firmware = 'onion' | 'allium' | 'minui' | 'tortos' | 'adam' | 'generic';
@@ -93,8 +93,8 @@ export function driveLetter(root: string) {
 }
 
 /** Requests a native eject; `confirmReader` means a shared multi-slot reader needs confirmation. */
-export async function ejectCard(drive: Drive, allowReader: boolean): Promise<'ejected' | 'confirmReader'> {
-  const result = await invoke<'ejected' | 'confirmReader'>('eject_sd_card', {
+export async function ejectCard(backend: Backend, drive: Drive, allowReader: boolean): Promise<'ejected' | 'confirmReader'> {
+  const result = await backend.call('eject_sd_card', {
     root: drive.root, identity: drive.identity, allowReader,
   });
   if (result === 'confirmReader') {

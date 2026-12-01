@@ -1,5 +1,6 @@
 import { ChangeDetectorRef, Component, EventEmitter, inject, Input, OnInit, Output } from '@angular/core';
-import { invoke } from '@tauri-apps/api/core';
+import { Backend } from './backend/backend';
+import type { LibraryArtworkRow } from './backend/contracts';
 import { initialLibrarySystem, libraryDisplayDefaults, libraryDisplayName, type LibraryDisplaySettings } from './library-display';
 import { RomThumbnail } from './rom-thumbnail';
 import { systemArtwork } from './system-artwork';
@@ -8,7 +9,6 @@ import {
   formatDate, gigabytes, statusHelp, statusLabel, systemName,
 } from './library-shared';
 
-interface LibraryArtworkRow { id: string; listing: string | null; details: string | null; }
 interface SystemGroup { id: string; name: string; records: RecordRow[]; unavailable: number; bytes: number; }
 interface Evidence { reference?: { provider: string; snapshot: string } | null; dataset?: string | null; candidates?: { filename: string; strongHash: boolean }[]; }
 
@@ -23,6 +23,7 @@ export class LibraryBrowser implements OnInit {
   @Output() activity = new EventEmitter<string>();
   @Output() systemVisited = new EventEmitter<{ libraryId: string; system: string }>();
   private cd = inject(ChangeDetectorRef);
+  private readonly backend = inject(Backend);
   readonly tracker = new ProgressTracker();
   readonly statuses = Object.entries(STATUS).map(([id, s]) => ({ id, ...s }));
   readonly systemArtwork = systemArtwork;
@@ -41,12 +42,12 @@ export class LibraryBrowser implements OnInit {
   async ngOnInit() { await this.run('Loading library', () => this.load(this.initialSystem)); }
 
   private async load(requestedSystem: string | null = null) {
-    this.status = await invoke<LibraryStatus>('library_status');
+    this.status = await this.backend.call('library_status');
     this.artwork.clear();
     const binding = this.status.binding;
     if (this.status.online && binding && (this.display.listingArt !== 'none' || this.display.detailsArt !== 'none')) {
       try {
-        const rows = await invoke<LibraryArtworkRow[]>('library_artwork', { libraryId: binding.id });
+        const rows = await this.backend.call('library_artwork', { libraryId: binding.id });
         this.artwork = new Map(rows.map(row => [row.id, row]));
       } catch { /* Thumbnails are optional; the collection still loads. */ }
     }
@@ -83,13 +84,13 @@ export class LibraryBrowser implements OnInit {
   maintenance(action: 'scan' | 'verify' | 'backup', label: string) {
     return this.run(label, async () => {
       this.notes = [];
-      const notes = await invoke<string[]>('library_maintenance', { action, progress: this.tracker.channel(() => this.cd.markForCheck()) });
+      const notes = await this.backend.call('library_maintenance', { action, progress: this.tracker.sink(() => this.cd.markForCheck()) });
       this.notes = notes.length ? notes : [action === 'scan' ? 'Scan complete. No changes found.' : action === 'verify' ? 'Every file verified.' : 'Done.'];
       await this.load();
       this.changed.emit();
     });
   }
-  cancel() { void invoke('cancel_library_job'); }
+  cancel() { void this.backend.call('cancel_library_job'); }
 
   systemOf(r: RecordRow) { return r.path.slice(0, r.path.indexOf('/')); }
   title(r: RecordRow) { return this.titles.get(r.id) ?? r.path; }

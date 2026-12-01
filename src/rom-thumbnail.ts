@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, input, signal } from '@angular/core';
-import { invoke } from '@tauri-apps/api/core';
+import { Backend } from './backend/backend';
 
 const listeners = new WeakMap<Element, () => void>();
 const viewport = new IntersectionObserver(entries => {
@@ -33,6 +33,7 @@ export class RomThumbnail {
   readonly artwork = input<string>();
   readonly url = signal<string | null>(null);
   private readonly element = inject(ElementRef<HTMLElement>).nativeElement;
+  private readonly backend = inject(Backend);
   retry = () => {};
 
   constructor() {
@@ -51,7 +52,7 @@ export class RomThumbnail {
       const load = async () => {
         if (!live) return;
         try {
-          const result = await invoke<ArrayBuffer | number[]>('read_rom_artwork', { reference, cursor });
+          const result = await this.backend.call('read_rom_artwork', { reference, cursor });
           const packet = Array.isArray(result) ? Uint8Array.from(result) : new Uint8Array(result);
           if (!live || packet.byteLength <= 4) return;
           const next = new DataView(packet.buffer, packet.byteOffset, 4).getUint32(0, true);

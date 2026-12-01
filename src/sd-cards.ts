@@ -1,6 +1,5 @@
 import { afterNextRender, ChangeDetectorRef, Component, ElementRef, EventEmitter, HostListener, inject, Injector, Input, OnDestroy, OnInit, Output } from '@angular/core';
-import { invoke } from '@tauri-apps/api/core';
-import { open } from '@tauri-apps/plugin-dialog';
+import { Backend, NativePlatform } from './backend/backend';
 import {
   cardRoles, cardSlots, driveLetter, ejectCard, firmwareOptions, formatBytes, formatCardCapacity, formatCardTime,
   type CardFile, type CardRecord, type CardSaveResult, type CardsOverview, type CardStatus, type CardView,
@@ -52,6 +51,8 @@ export class SdCards implements OnInit, OnDestroy {
   @Output() ejected = new EventEmitter<string>();
   private readonly cd = inject(ChangeDetectorRef);
   private readonly injector = inject(Injector);
+  private readonly backend = inject(Backend);
+  private readonly platform = inject(NativePlatform);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly firmwareOptions = firmwareOptions;
@@ -220,7 +221,7 @@ export class SdCards implements OnInit, OnDestroy {
   }
 
   private async load() {
-    const overview = await invoke<CardsOverview>('list_cards');
+    const overview = await this.backend.call('list_cards');
     this.revokeIcons();
     for (const card of overview.cards) {
       const url = card.drive?.icon ? iconBlobUrl(card.drive.icon) : null;
@@ -322,9 +323,10 @@ export class SdCards implements OnInit, OnDestroy {
   // ----- Default list -----
 
   setDefaultList(card: CardView, listId: string) {
-    if (!card.cardId) return;
+    const cardId = card.cardId;
+    if (!cardId) return;
     return this.run('Saving default ROM list…', async () => {
-      await invoke('set_card_default_list', { cardId: card.cardId, listId: listId || null });
+      await this.backend.call('set_card_default_list', { cardId, listId: listId || null });
       await this.load();
       this.notice = listId ? 'Default ROM list saved.' : 'Default ROM list cleared.';
     });
@@ -361,8 +363,8 @@ export class SdCards implements OnInit, OnDestroy {
     const drive = card.drive;
     if (!drive) return;
     return this.run('Reading card details…', async () => {
-      const file = await invoke<CardFile>('inspect_card', { root: drive.root, identity: drive.identity });
-      const suggested = await invoke<string | null>('resolve_sd_folder', { root: drive.root, identity: drive.identity, fallback: null })
+      const file = await this.backend.call('inspect_card', { root: drive.root, identity: drive.identity });
+      const suggested = await this.backend.call('resolve_sd_folder', { root: drive.root, identity: drive.identity, fallback: null })
         .catch(() => null);
       this.target = card;
       this.romRootSuggestion = this.relativeToCard(drive, suggested);
@@ -413,7 +415,7 @@ export class SdCards implements OnInit, OnDestroy {
     this.activity.emit(this.busy);
     this.cd.markForCheck();
     try {
-      const result = await invoke<FirmwareDetection>('detect_card_firmware', { root: drive.root, identity: drive.identity, jobId: job });
+      const result = await this.backend.call('detect_card_firmware', { root: drive.root, identity: drive.identity, jobId: job });
       if (this.scanJob !== job || this.cardDraft !== draft) return;
       this.scanResult = result;
       this.prefill(draft, result);
@@ -453,7 +455,7 @@ export class SdCards implements OnInit, OnDestroy {
     if (job === null || this.scanCancelPending) return;
     this.scanCancelPending = true;
     try {
-      await invoke<boolean>('cancel_firmware_scan', { jobId: job });
+      await this.backend.call('cancel_firmware_scan', { jobId: job });
     } catch (error) {
       this.scanCancelPending = false;
       this.scanError = `Could not cancel the scan. ${String(error)}`;
@@ -490,7 +492,7 @@ export class SdCards implements OnInit, OnDestroy {
     const card = this.cardDraft;
     if (!drive || !card) return;
     return this.run('Choosing the ROM folder…', async () => {
-      const folder = await open({ directory: true, multiple: false, defaultPath: drive.root, title: 'Choose the ROM folder on this card' });
+      const folder = await this.platform.chooseFolder({ defaultPath: drive.root, title: 'Choose the ROM folder on this card' });
       if (typeof folder !== 'string') return;
       const relative = this.relativeToCard(drive, folder);
       if (relative === null) throw new Error(`Choose a folder on ${driveLetter(drive.root)}.`);
@@ -507,12 +509,12 @@ export class SdCards implements OnInit, OnDestroy {
     return this.run('Saving card details…', async () => {
       if (registering && this.original !== null && JSON.stringify(record) === this.original) {
         // Re-registering unchanged details only links the card to this PC; nothing is written.
-        await invoke('accept_card_identity', { root: drive.root, identity: drive.identity });
+        await this.backend.call('accept_card_identity', { root: drive.root, identity: drive.identity });
         dialog.close();
         await this.finishWrite(null, 'Card registered on this PC.');
         return;
       }
-      const result = await invoke<CardSaveResult>('save_card_metadata', {
+      const result = await this.backend.call('save_card_metadata', {
         root: drive.root, identity: drive.identity, record, expectedRevision: this.cardRevision,
       });
       dialog.close();
@@ -540,7 +542,7 @@ export class SdCards implements OnInit, OnDestroy {
     const drive = card.drive;
     if (!drive) return;
     return this.run('Confirming card identity…', async () => {
-      await invoke('accept_card_identity', { root: drive.root, identity: drive.identity });
+      await this.backend.call('accept_card_identity', { root: drive.root, identity: drive.identity });
       await this.finishWrite(null, success);
     });
   }
@@ -554,7 +556,7 @@ export class SdCards implements OnInit, OnDestroy {
     const drive = this.target?.drive;
     if (!drive) return;
     return this.run('Assigning a new card ID…', async () => {
-      const result = await invoke<CardSaveResult>('assign_new_card_id', { root: drive.root, identity: drive.identity });
+      const result = await this.backend.call('assign_new_card_id', { root: drive.root, identity: drive.identity });
       dialog.close();
       await this.finishWrite(result.warning, 'A new unique card ID was saved and verified.');
     });
@@ -570,9 +572,10 @@ export class SdCards implements OnInit, OnDestroy {
 
   onForgetClose(dialog: HTMLDialogElement) {
     const card = this.target;
-    if (dialog.returnValue !== 'forget' || !card?.cardId) return;
+    const cardId = card?.cardId;
+    if (dialog.returnValue !== 'forget' || !card || !cardId) return;
     void this.run('Forgetting card…', async () => {
-      await invoke('forget_card', { cardId: card.cardId });
+      await this.backend.call('forget_card', { cardId });
       this.settingsChanged.emit();
       await this.load();
       this.notice = `${this.title(card)} was removed from this PC's card list. Its ROMs and card details were not changed.`;
@@ -585,7 +588,7 @@ export class SdCards implements OnInit, OnDestroy {
     const drive = card.drive;
     if (!drive) return;
     return this.run('Opening File Explorer…', async () => {
-      await invoke('open_card_in_explorer', { root: drive.root, identity: drive.identity });
+      await this.backend.call('open_card_in_explorer', { root: drive.root, identity: drive.identity });
     });
   }
 
@@ -593,7 +596,7 @@ export class SdCards implements OnInit, OnDestroy {
     const drive = card.drive;
     if (!drive) return;
     return this.run('Ejecting SD card…', async () => {
-      const result = await ejectCard(drive, allowReader);
+      const result = await ejectCard(this.backend, drive, allowReader);
       if (result === 'confirmReader') {
         this.target = card;
         dialog.returnValue = '';

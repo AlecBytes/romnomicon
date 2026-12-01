@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backend Interface Tests</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #66645e; --line: #dedbd2;
+  --accent: #5b3fd0; --accent-ink: #ffffff; --code: #f0eee8;
+  --pass: #1f7a3f; --pass-bg: #e3f3e8; --fail: #b3261e; --fail-bg: #fbe6e4;
+  --block: #9a5b00; --block-bg: #fdf0db; --skip: #5c5c5c; --skip-bg: #ececec;
+  --note: #f4f1ff; --note-line: #c9bdf5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a3a199; --line: #34332f;
+    --accent: #a694ff; --accent-ink: #151514; --code: #2a2a27;
+    --pass: #6fd08f; --pass-bg: #1d3325; --fail: #ff8a80; --fail-bg: #3a2120;
+    --block: #f0b45a; --block-bg: #3a2c16; --skip: #b5b5b5; --skip-bg: #2c2c2c;
+    --note: #25213a; --note-line: #4b3f88;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a3a199; --line: #34332f;
+  --accent: #a694ff; --accent-ink: #151514; --code: #2a2a27;
+  --pass: #6fd08f; --pass-bg: #1d3325; --fail: #ff8a80; --fail-bg: #3a2120;
+  --block: #f0b45a; --block-bg: #3a2c16; --skip: #b5b5b5; --skip-bg: #2c2c2c;
+  --note: #25213a; --note-line: #4b3f88;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 0 16px 80px; }
+header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+.top-inner { max-width: 980px; margin: 0 auto; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+h1 { font-size: 20px; margin: 0; flex: 1 1 auto; }
+h2 { font-size: 17px; margin: 0; }
+.bar { flex: 1 1 100%; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; display: flex; }
+.bar span { display: block; height: 100%; }
+.counts { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.chip { padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; }
+button, select { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.intro { margin: 20px 0; color: var(--muted); }
+.intro p { margin: 6px 0; }
+section.group { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin: 14px 0; }
+section.group > details > summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+section.group > details > summary::-webkit-details-marker { display: none; }
+section.group > details > summary::before { content: "\25B8"; color: var(--muted); transition: transform .15s; }
+section.group > details[open] > summary::before { transform: rotate(90deg); }
+.group-meta { color: var(--muted); font-size: 13px; margin-left: auto; }
+.group-body { padding: 0 16px 8px; }
+.group-desc { color: var(--muted); margin: 0 0 8px; }
+article.test { border-top: 1px solid var(--line); padding: 14px 0; }
+article.test.hidden { display: none; }
+.test-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.test-id { font-family: Consolas, monospace; font-size: 12px; color: var(--muted); }
+.test-title { font-weight: 600; flex: 1 1 260px; }
+.tag { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border: 1px dashed var(--line); border-radius: 4px; padding: 0 5px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; margin-top: 6px; }
+@media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
+.cols h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 6px 0 2px; }
+.cols ol, .cols ul { margin: 0; padding-left: 20px; }
+.cols li { margin: 2px 0; }
+.known { margin-top: 8px; background: var(--note); border-left: 3px solid var(--note-line); padding: 6px 10px; border-radius: 4px; font-size: 14px; }
+code, .cmd { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; background: var(--code); border-radius: 4px; padding: 1px 4px; overflow-wrap: anywhere; }
+.cmdrow { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0; }
+.cmdrow .cmd { flex: 1; padding: 6px 8px; display: block; white-space: pre-wrap; }
+.status { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+.status button[aria-pressed="true"][data-s="pass"] { background: var(--pass-bg); color: var(--pass); border-color: var(--pass); }
+.status button[aria-pressed="true"][data-s="fail"] { background: var(--fail-bg); color: var(--fail); border-color: var(--fail); }
+.status button[aria-pressed="true"][data-s="blocked"] { background: var(--block-bg); color: var(--block); border-color: var(--block); }
+.status button[aria-pressed="true"][data-s="skip"] { background: var(--skip-bg); color: var(--skip); border-color: var(--skip); }
+textarea { width: 100%; min-height: 38px; margin-top: 8px; font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; resize: vertical; }
+.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <h1>Backend interface regression tests</h1>
+    <div class="tools">
+      <select id="filter" aria-label="Show tests">
+        <option value="all">All tests</option>
+        <option value="todo">Not yet run</option>
+        <option value="fail">Failed or blocked</option>
+      </select>
+      <button id="expand">Expand all</button>
+      <button id="copy" class="primary">Copy results</button>
+      <button id="download">Download .md</button>
+      <button id="reset">Reset</button>
+      <button id="theme" aria-label="Toggle theme">Theme</button>
+    </div>
+    <div class="counts" id="counts" aria-live="polite"></div>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+  </div>
+</header>
+<main>
+  <div class="intro">
+    <p>Desktop regression pass for the shared backend interface (issue #10). The UI should look and behave exactly as before; any difference is a failure. Run the sections in order.</p>
+    <p><strong>Safety:</strong> copy, removal, card registration, eject and import tests write data. Use a disposable SD card, an empty scratch directory and a scratch library for those (they are tagged). Read-only tests can use your real collection under <code>D:\RetroGames\ROMS</code>.</p>
+    <p>Results and notes save in this browser as you go. When you finish or get stuck, click <strong>Copy results</strong> and paste the Markdown into the chat.</p>
+  </div>
+  <div id="groups"></div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const EXE = String.raw`D:\RetroGames\Tools\ROMnomicon\target\x86_64-pc-windows-msvc\release\ROMnomicon.exe`;
+const c = s => `<code>${s}</code>`;
+
+const GROUPS = [
+{ id: 's1', title: '1. Startup, settings and window', desc: 'Every native call now goes through the new backend layer. These checks confirm the desktop app behaves exactly as before.', tests: [
+  { id: '1.1', title: 'App starts and loads your library', cmds: [EXE],
+    steps: ['Start the executable with your usual managed library configured.'],
+    expect: ['The app opens on <b>Library</b> with your systems and ROM counts. No error banner appears.', 'Thumbnails load as you scroll the ROM list.'] },
+  { id: '1.2', title: 'Window resize is saved automatically',
+    steps: ['Resize the window, wait at least 10 seconds, then close and restart the app.'],
+    expect: ['The app reopens at the new size. <b>Settings</b> shows the same width and height.'] },
+  { id: '1.3', title: 'Apply, save current and reset window size',
+    steps: ['In <b>Settings</b>, enter 1200 × 800 and apply.', 'Resize by hand and press <b>Save Size</b>.', 'Press <b>Reset to default</b>.'],
+    expect: ['Each action changes or records the size and shows its confirmation. Reset returns to 1050 × 760.'] },
+  { id: '1.4', title: 'Theme, menu position and Library display settings',
+    steps: ['Change the theme and the menu position.', 'Change one Library display option, then reset Library display.'],
+    expect: ['Each change applies immediately and survives a restart.'] },
+]},
+{ id: 's2', title: '2. Setup and Library', desc: 'Uses your real ROMs. Import only into a scratch library if you do not want to change your main one.', tests: [
+  { id: '2.1', title: 'Folder pickers on Setup', tag: 'read only',
+    steps: ['On <b>Setup</b>, press <b>Add source folders</b>, select two folders under ' + c(String.raw`D:\RetroGames\ROMS`) + ', and confirm.', 'Open the picker again and cancel it.'],
+    expect: ['Both folders are added to the source list. Cancelling changes nothing.'] },
+  { id: '2.2', title: 'Import preview shows progress and can be cancelled', tag: 'read only',
+    steps: ['Press <b>Scan and review</b> on a large source folder and watch the progress panel.', 'Run it again and press <b>Cancel</b> partway through.'],
+    expect: ['Progress shows "Finding ROMs…" and then fingerprinting counts, sizes and time left.', 'Cancel stops the scan and the page becomes usable again.'] },
+  { id: '2.3', title: 'Reviewed import into a scratch library', tag: 'scratch library',
+    steps: ['Create or open a disposable library, preview a small source folder, and import the reviewed selection.'],
+    expect: ['Import progress shows copying and verifying. The Import complete panel lists per-system results.'] },
+  { id: '2.4', title: 'Library maintenance actions',
+    steps: ['On <b>Library</b>, run <b>Scan for changes</b>, then <b>Verify files</b>.'],
+    expect: ['Each action shows progress and finishes with its usual notes.'] },
+  { id: '2.5', title: 'Delete library preview', tag: 'scratch library',
+    steps: ['On a scratch library, open <b>Delete library…</b> and cancel. Optionally confirm deletion of the scratch library.'],
+    expect: ['The preview lists the files; cancel changes nothing. A confirmed delete removes only that library.'] },
+]},
+{ id: 's3', title: '3. SD Cards', desc: '', tests: [
+  { id: '3.1', title: 'Card list, default list and Explorer',
+    steps: ['Insert a registered card and open <b>SD Cards</b>. Press <b>Refresh</b>.', 'Set a default ROM list, then clear it.', 'Press <b>Open folder</b>.'],
+    expect: ['The card shows its storage and details. The default list saves and clears. Explorer opens the card.'] },
+  { id: '3.2', title: 'Register with Scan Card', tag: 'disposable card',
+    steps: ['On an unregistered disposable card, choose <b>Register</b> → <b>Scan Card</b>, then pick a ROM folder with the picker and register.'],
+    expect: ['The scan result and the picked ROM folder appear. Registration saves and is verified.'] },
+  { id: '3.3', title: 'Forget a card',
+    steps: ['<b>Forget…</b> a registered card and confirm.'],
+    expect: ['The card leaves this PC\'s list; its files and card details are unchanged.'] },
+  { id: '3.4', title: 'Eject', tag: 'disposable card',
+    steps: ['Eject a card from <b>SD Cards</b>.'],
+    expect: ['Windows confirms the eject, or a multi-slot reader asks for confirmation as before.'] },
+]},
+{ id: 's4', title: '4. Compare, copy and removal', desc: 'Copy and removal write to the destination. Use a disposable card or an empty scratch directory.', tests: [
+  { id: '4.1', title: 'Compare shows progress and can be cancelled',
+    steps: ['Compare a saved list with a card (or a directory). Then start a large comparison and cancel it.'],
+    expect: ['Progress shows scanning and name matching. Results appear. Cancel stops the comparison without an error.'] },
+  { id: '4.2', title: 'Directory endpoint picker',
+    steps: ['Set the Destination to <b>Custom directory</b> and choose an empty scratch folder.'],
+    expect: ['The chosen path appears and Compare runs against it.'] },
+  { id: '4.3', title: 'Copy with progress and cancel', tag: 'scratch destination',
+    steps: ['Copy several source-only ROMs. Start another copy and cancel it.'],
+    expect: ['Copy progress counts up; the report shows copied files and Compare refreshes.', 'Cancel keeps completed files and asks you to compare again.'] },
+  { id: '4.4', title: 'BIOS and artwork review before copy', tag: 'disposable card',
+    steps: ['With <b>Include BIOS</b> and artwork upload on, compare and copy to a disposable card.'],
+    expect: ['The BIOS preview and artwork review dialogs appear as before and the reviewed files are copied.'] },
+  { id: '4.5', title: 'Removal preview', tag: 'disposable card',
+    steps: ['Compare a saved list with a disposable card that has extra ROMs and open the removal preview. Cancel, then optionally confirm.'],
+    expect: ['The preview lists only unlisted files. Cancel changes nothing; a confirmed removal reports what was removed.'] },
+]},
+{ id: 's5', title: '5. ROM Lists, Art and BIOS', desc: '', tests: [
+  { id: '5.1', title: 'Create, edit and delete a list',
+    steps: ['Create a list with a few ROMs, save it, rename it, then delete it.'],
+    expect: ['Each change saves and appears in the list picker and on Compare.'] },
+  { id: '5.2', title: 'Artwork scrape with progress and cancel', tag: 'network',
+    steps: ['On <b>Art</b>, scrape a few ROMs. Start a larger scrape and cancel it.'],
+    expect: ['Progress counts update; the report lists results. Cancel stops the job.'] },
+  { id: '5.3', title: 'ScreenScraper account status',
+    steps: ['In <b>Settings</b>, look at the ScreenScraper account section. If an account is saved, press <b>Test</b>.'],
+    expect: ['The account status loads; Test reports the same result as before.'] },
+  { id: '5.4', title: 'Art import preview',
+    steps: ['On <b>Art</b>, open the artwork import preview and cancel it.'],
+    expect: ['The preview lists matching images; cancel imports nothing.'] },
+  { id: '5.5', title: 'BIOS folder picker and scan',
+    steps: ['On <b>BIOS</b>, choose the local BIOS folder, then cancel the picker on a second attempt.'],
+    expect: ['The folder is scanned and its inventory shown. Cancelling keeps the saved folder.'] },
+]},
+];
+
+const KEY = 'romnomicon-backend-interface-v1';
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { state = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable */ } };
+const all = GROUPS.flatMap(g => g.tests);
+const LABELS = { pass: 'Pass', fail: 'Fail', blocked: 'Blocked', skip: 'Skip' };
+const COLORS = { pass: 'var(--pass)', fail: 'var(--fail)', blocked: 'var(--block)', skip: 'var(--skip)' };
+
+function render() {
+  const host = document.getElementById('groups');
+  host.innerHTML = GROUPS.map(g => `
+    <section class="group" id="${g.id}"><details open><summary><h2>${g.title}</h2><span class="group-meta" data-gm="${g.id}"></span></summary>
+    <div class="group-body"><p class="group-desc">${g.desc}</p>
+    ${g.tests.map(t => `
+      <article class="test" data-id="${t.id}">
+        <div class="test-head"><span class="test-id">${t.id}</span><span class="test-title">${t.title}</span>${t.tag ? `<span class="tag">${t.tag}</span>` : ''}</div>
+        ${(t.cmds || []).map(x => `<div class="cmdrow"><span class="cmd">${esc(x)}</span><button data-copy="${esc(x)}">Copy</button></div>`).join('')}
+        <div class="cols">
+          <div><h3>Steps</h3><ol>${t.steps.map(s => `<li>${s}</li>`).join('')}</ol></div>
+          <div><h3>Expected</h3><ul>${t.expect.map(s => `<li>${s}</li>`).join('')}</ul></div>
+        </div>
+        ${t.known ? `<div class="known"><b>Known behavior:</b> ${t.known}</div>` : ''}
+        <div class="status" role="group" aria-label="Result for ${t.id}">
+          ${Object.keys(LABELS).map(s => `<button data-s="${s}" data-t="${t.id}" aria-pressed="${state[t.id]?.s === s}">${LABELS[s]}</button>`).join('')}
+        </div>
+        <textarea data-n="${t.id}" placeholder="Notes: what you saw, error text, screenshots taken…" aria-label="Notes for ${t.id}">${esc(state[t.id]?.n || '')}</textarea>
+      </article>`).join('')}
+    </div></details></section>`).join('');
+  update();
+}
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function update() {
+  const tally = { pass: 0, fail: 0, blocked: 0, skip: 0 };
+  all.forEach(t => { const s = state[t.id]?.s; if (s) tally[s]++; });
+  const done = Object.values(tally).reduce((a, b) => a + b, 0);
+  document.getElementById('counts').innerHTML =
+    `<span class="chip">${done}/${all.length} run</span>` + Object.keys(LABELS).map(s => `<span class="chip" style="color:${COLORS[s]}">${LABELS[s]} ${tally[s]}</span>`).join('');
+  document.getElementById('bar').innerHTML = Object.keys(LABELS).map(s => `<span style="width:${tally[s] * 100 / all.length}%;background:${COLORS[s]}"></span>`).join('');
+  GROUPS.forEach(g => {
+    const n = g.tests.filter(t => state[t.id]?.s).length;
+    const bad = g.tests.filter(t => ['fail', 'blocked'].includes(state[t.id]?.s)).length;
+    document.querySelector(`[data-gm="${g.id}"]`).textContent = `${n}/${g.tests.length} run${bad ? ` · ${bad} need attention` : ''}`;
+  });
+  const f = document.getElementById('filter').value;
+  document.querySelectorAll('article.test').forEach(a => {
+    const s = state[a.dataset.id]?.s;
+    a.classList.toggle('hidden', (f === 'todo' && !!s) || (f === 'fail' && !['fail', 'blocked'].includes(s)));
+  });
+}
+function markdown() {
+  const strip = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
+  let md = `# ROMnomicon backend interface test results\n\nRun on ${new Date().toLocaleString()}\n\n`;
+  GROUPS.forEach(g => {
+    md += `## ${g.title}\n\n`;
+    g.tests.forEach(t => {
+      const r = state[t.id] || {};
+      md += `- **${t.id} ${t.title}**: ${r.s ? LABELS[r.s].toUpperCase() : 'not run'}`;
+      if (r.n && r.n.trim()) md += `\n  - Notes: ${r.n.trim().replace(/\n/g, '\n    ')}`;
+      if (['fail', 'blocked'].includes(r.s)) md += `\n  - Expected: ${t.expect.map(strip).join(' / ')}`;
+      md += '\n';
+    });
+    md += '\n';
+  });
+  return md;
+}
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800); }
+async function copyText(text, msg) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast(msg);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.s) {
+    const id = b.dataset.t; state[id] = state[id] || {};
+    state[id].s = state[id].s === b.dataset.s ? undefined : b.dataset.s;
+    b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(state[id].s === x.dataset.s)));
+    save(); update();
+  } else if (b.dataset.copy !== undefined) copyText(b.dataset.copy, 'Command copied');
+});
+document.addEventListener('input', e => {
+  const id = e.target.dataset?.n; if (!id) return;
+  state[id] = state[id] || {}; state[id].n = e.target.value; save();
+});
+document.getElementById('filter').addEventListener('change', update);
+document.getElementById('copy').addEventListener('click', () => copyText(markdown(), 'Results copied as Markdown'));
+document.getElementById('download').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([markdown()], { type: 'text/markdown' }));
+  a.download = `romnomicon-manual-test-results-${new Date().toISOString().slice(0, 10)}.md`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+document.getElementById('reset').addEventListener('click', () => {
+  if (!confirm('Clear all results and notes on this page?')) return;
+  state = {}; save(); render();
+});
+document.getElementById('expand').addEventListener('click', e => {
+  const ds = [...document.querySelectorAll('section.group > details')];
+  const open = !ds.every(d => d.open);
+  ds.forEach(d => d.open = open);
+  e.target.textContent = open ? 'Collapse all' : 'Expand all';
+});
+document.getElementById('theme').addEventListener('click', () => {
+  const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  r.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem(KEY + '-theme', r.dataset.theme); } catch {}
+});
+try { const t = localStorage.getItem(KEY + '-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+render();
+document.getElementById('expand').textContent = 'Collapse all';
+</script>
+</body>
+</html>
