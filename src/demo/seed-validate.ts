@@ -1,0 +1,93 @@
+import type { LibrarySeed, ScenarioSeed, SeedFile } from './seed-types';
+
+export const ART_PREFIX = 'https://raw.githubusercontent.com/libretro-thumbnails/';
+
+/**
+ * Checks the seed before the demo uses it, so a broken edit fails loudly instead
+ * of producing inconsistent screens. Returns every problem found; empty when valid.
+ */
+export function seedProblems(library: LibrarySeed, scenario: ScenarioSeed, systems: ReadonlySet<string>): string[] {
+  const problems: string[] = [];
+  const problem = (message: string) => problems.push(message);
+  if (library.schemaVersion !== 1) problem(`library.json schemaVersion ${library.schemaVersion} is not supported.`);
+  if (scenario.schemaVersion !== 1) problem(`scenario.json schemaVersion ${scenario.schemaVersion} is not supported.`);
+
+  const ids = new Set<string>();
+  const paths = new Set<string>();
+  for (const entry of library.entries) {
+    if (ids.has(entry.id)) problem(`Duplicate library entry ID ${entry.id}.`);
+    ids.add(entry.id);
+    const key = entry.path.toLowerCase();
+    if (paths.has(key)) problem(`Duplicate library entry path ${entry.path}.`);
+    paths.add(key);
+    const system = entry.path.slice(0, entry.path.indexOf('/'));
+    if (!systems.has(system)) problem(`Library entry ${entry.path} uses unknown system "${system}".`);
+    if (!entry.files.length) problem(`Library entry ${entry.path} has no files.`);
+    if (entry.boxArt !== null && !entry.boxArt.startsWith(ART_PREFIX)) {
+      problem(`Library entry ${entry.path} box art must come from ${ART_PREFIX}.`);
+    }
+    if (/[A-Z]:\\Users|RetroGames/i.test(entry.sources.join('|'))) problem(`Library entry ${entry.path} exposes a personal source path.`);
+  }
+
+  const listIds = new Set<string>();
+  for (const list of scenario.lists) {
+    if (listIds.has(list.id)) problem(`Duplicate list ID ${list.id}.`);
+    listIds.add(list.id);
+    for (const item of list.items) {
+      if (!paths.has(item.toLowerCase())) problem(`List "${list.name}" refers to ${item}, which is not in the library.`);
+    }
+  }
+
+  const checkFiles = (owner: string, files: SeedFile[]) => {
+    const seen = new Set<string>();
+    for (const file of files) {
+      const key = file.path.toLowerCase();
+      if (seen.has(key)) problem(`${owner} lists ${file.path} twice.`);
+      seen.add(key);
+      const system = file.path.slice(0, file.path.indexOf('/'));
+      if (!systems.has(system)) problem(`${owner} file ${file.path} uses unknown system "${system}".`);
+      const inLibrary = paths.has(key);
+      if (!inLibrary && !(typeof file.bytes === 'number' && file.bytes > 0)) {
+        problem(`${owner} file ${file.path} is not in the library, so it needs a positive "bytes" size.`);
+      }
+      if (inLibrary && file.bytes !== undefined) problem(`${owner} file ${file.path} is a library entry; remove its "bytes".`);
+    }
+  };
+
+  const cardKeys = new Set<string>();
+  const cardIds = new Set<string>();
+  const roots = new Set<string>();
+  const sizeOf = new Map(library.entries.map(entry => [entry.path.toLowerCase(), entry.files.reduce((sum, file) => sum + file.hashes.size, 0)]));
+  for (const card of scenario.cards) {
+    const owner = `Card "${card.key}"`;
+    if (cardKeys.has(card.key)) problem(`Duplicate card key ${card.key}.`);
+    cardKeys.add(card.key);
+    if (card.record) {
+      if (cardIds.has(card.record.cardId)) problem(`${owner} reuses card ID ${card.record.cardId}.`);
+      cardIds.add(card.record.cardId);
+    }
+    if (card.registered && !card.record) problem(`${owner} is registered but has no card record.`);
+    if (!card.volume && !card.registered) problem(`${owner} is neither mounted nor registered, so it would never appear.`);
+    if (card.volume) {
+      if (!/^[A-Z]:\\$/.test(card.volume.root)) problem(`${owner} root ${card.volume.root} must look like "F:\\".`);
+      if (roots.has(card.volume.root)) problem(`${owner} reuses drive ${card.volume.root}.`);
+      roots.add(card.volume.root);
+    }
+    if (card.defaultList && !listIds.has(card.defaultList)) problem(`${owner} default list ${card.defaultList} does not exist.`);
+    for (const system of Object.keys(card.folders)) if (!systems.has(system)) problem(`${owner} maps unknown system "${system}".`);
+    checkFiles(owner, card.files);
+    const used = card.reservedBytes + card.files.reduce((sum, file) => sum + (file.bytes ?? sizeOf.get(file.path.toLowerCase()) ?? 0), 0);
+    if (used > card.capacity) problem(`${owner} holds ${used} bytes but its capacity is ${card.capacity}.`);
+  }
+  for (const device of scenario.cards.flatMap(card => card.record?.device ? [card.record.device] : [])) {
+    if (!scenario.devices[device.id]) problem(`Card device ${device.id} is not in "devices".`);
+  }
+  for (const directory of scenario.directories) checkFiles(`Directory "${directory.path}"`, directory.files);
+  return problems;
+}
+
+/** Throws one error that lists every seed problem. */
+export function assertValidSeed(library: LibrarySeed, scenario: ScenarioSeed, systems: ReadonlySet<string>) {
+  const problems = seedProblems(library, scenario, systems);
+  if (problems.length) throw new Error(`The ROMnomicon demo seed is invalid:\n- ${problems.join('\n- ')}`);
+}

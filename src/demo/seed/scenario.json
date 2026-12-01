@@ -1,0 +1,648 @@
+{
+  "schemaVersion": 1,
+  "library": {
+    "id": "demo-library-8f2a",
+    "root": "E:\\ROMnomicon Library",
+    "scannedAt": 1764460800
+  },
+  "settings": {
+    "menu_position": "top",
+    "theme": "retro-vibes",
+    "systems_sidebar_width": 380,
+    "window_width": 1050,
+    "window_height": 760,
+    "library_display": {
+      "listingArt": "boxArt",
+      "detailsArt": "boxArt",
+      "systemArt": "logo",
+      "displayNames": "canonical",
+      "artworkFallback": false,
+      "density": "comfortable",
+      "rememberLastSystem": true
+    },
+    "scraper": {
+      "provider": "automatic",
+      "media": "boxArt",
+      "fallback": true,
+      "region": "rom",
+      "regionFallback": true
+    }
+  },
+  "devices": {
+    "device-miyoo": {
+      "name": "Miyoo Mini Plus",
+      "variant": "Transparent purple"
+    },
+    "device-rg35xx": {
+      "name": "Anbernic RG35XX Plus",
+      "variant": "Gray"
+    },
+    "device-retroid": {
+      "name": "Retroid Pocket 5",
+      "variant": ""
+    }
+  },
+  "lists": [
+    {
+      "id": "list-pocket-classics",
+      "name": "Pocket Classics",
+      "artworkType": "boxArt",
+      "items": [
+        "gb/Avenging Spirit (USA, Europe).gb",
+        "gb/Balloon Kid (USA, Europe).gb",
+        "gb/Batman - The Video Game (World).gb",
+        "gb/Bionic Commando (USA).gb",
+        "gb/Castlevania - The Adventure (USA).gb",
+        "gb/Castlevania II - Belmont's Revenge (USA, Europe).gb",
+        "gb/Donkey Kong (World) (Rev 1) (SGB Enhanced).gb",
+        "gb/Donkey Kong Land 2 (USA, Europe) (SGB Enhanced).gb",
+        "gb/Double Dragon (USA, Europe).gb",
+        "gb/Dr. Mario (World).gb",
+        "gb/DuckTales (USA).gb",
+        "gb/Final Fantasy Adventure (USA).gb",
+        "gbc/Donkey Kong Country (USA, Europe) (En,Fr,De,Es,It).gbc",
+        "gbc/Legend of Zelda, The - Link's Awakening DX (USA, Europe) (Rev 2) (SGB Enhanced) (GB Compatible).gbc",
+        "gbc/Legend of Zelda, The - Oracle of Ages (USA, Australia).gbc",
+        "gbc/Legend of Zelda, The - Oracle of Seasons (USA, Australia).gbc",
+        "gbc/Metal Gear Solid (USA).gbc",
+        "gbc/Pokemon - Crystal Version (USA).gbc",
+        "gg/Bust-A-Move (USA).gg",
+        "gg/Crystal Warriors (USA, Europe).gg",
+        "gg/Devilish (USA).gg",
+        "gg/Gunstar Heroes (Japan).gg",
+        "gg/Mega Man (USA).gg",
+        "gg/Mickey Mouse no Mahou no Crystal (Japan).gg",
+        "gg/Pac-Man (Japan) (En).gg",
+        "gg/Psychic World (USA, Europe, Brazil) (En) (Rev 1).gg"
+      ]
+    },
+    {
+      "id": "list-gba-essentials",
+      "name": "GBA Essentials",
+      "artworkType": "boxArt",
+      "items": [
+        "gba/2 in 1 Game Pack - Spider-Man - Mysterio's Menace + X2 - Wolverine's Revenge (USA, Europe).gba",
+        "gba/Advance Wars (USA) (Rev 1).gba",
+        "gba/Advance Wars (USA).gba",
+        "gba/Astro Boy - Omega Factor (USA) (En,Ja,Fr,De,Es,It).gba",
+        "gba/Banjo-Kazooie - Grunty's Revenge (USA, Europe).gba",
+        "gba/Beyblade G-Revolution (USA).gba",
+        "gba/Boktai - The Sun Is in Your Hand (USA).gba",
+        "gba/Castlevania - Aria of Sorrow (USA).gba",
+        "gba/Castlevania - Circle of the Moon (USA).gba",
+        "gba/Castlevania - Harmony of Dissonance (USA).gba",
+        "gba/Digimon - Battle Spirit (USA).gba",
+        "gba/Double Dragon Advance (USA).gba",
+        "gba/Drill Dozer (USA).gba",
+        "gba/F-Zero - Maximum Velocity (USA, Europe).gba",
+        "gba/Final Fantasy Tactics Advance (USA).gba",
+        "gba/Final Fantasy VI Advance (USA).gba",
+        "gba/Final Fight One (USA).gba",
+        "gba/Fire Emblem (USA, Australia).gba",
+        "gba/Golden Sun - The Lost Age (USA, Europe).gba",
+        "gba/Gunstar Super Heroes (USA).gba"
+      ]
+    },
+    {
+      "id": "list-16-bit-showcase",
+      "name": "16-bit Showcase",
+      "artworkType": "boxArt",
+      "items": [
+        "snes/Chrono Trigger (USA).sfc",
+        "snes/Donkey Kong Country (USA).sfc",
+        "snes/Donkey Kong Country 2 - Diddy's Kong Quest (USA) (En,Fr).sfc",
+        "snes/Donkey Kong Country 3 - Dixie Kong's Double Trouble! (USA) (En,Fr).sfc",
+        "snes/F-Zero (USA).sfc",
+        "snes/Final Fantasy - Mystic Quest (USA).sfc",
+        "snes/Final Fantasy II (USA).sfc",
+        "snes/Final Fantasy III (USA).sfc",
+        "snes/Harvest Moon (USA).sfc",
+        "snes/Illusion of Gaia (USA).sfc",
+        "snes/Kirby's Dream Land 3 (USA).sfc",
+        "snes/Legend of Zelda, The - A Link to the Past (USA).sfc",
+        "snes/Lion King, The (USA).sfc",
+        "megadrive/Aladdin (USA) (Final Cut).md",
+        "megadrive/Altered Beast (USA, Europe) (Rev 2).md",
+        "megadrive/Arnold Palmer Tournament Golf (USA, Europe).md",
+        "megadrive/Batman - Revenge of the Joker (USA).md",
+        "megadrive/Batman - The Video Game (USA).md",
+        "megadrive/Batman Forever (World).md",
+        "megadrive/Batman Returns (World).md",
+        "megadrive/Beyond Oasis (USA).md",
+        "megadrive/Castlevania - Bloodlines (USA).md",
+        "megadrive/College Football's National Championship (USA).md",
+        "megadrive/Columns (USA, Europe).md",
+        "megadrive/Combat Cars (USA, Europe).md",
+        "megadrive/Comix Zone (USA).md"
+      ]
+    },
+    {
+      "id": "list-playstation-shelf",
+      "name": "PlayStation Shelf",
+      "artworkType": "boxArt",
+      "items": [
+        "psx/Castlevania - Symphony of the Night (USA).chd",
+        "psx/Crash Bandicoot (USA).chd",
+        "psx/Crash Bandicoot 2 - Cortex Strikes Back (USA)/Crash Bandicoot 2 - Cortex Strikes Back (USA).cue",
+        "psx/CTR - Crash Team Racing (USA)/CTR - Crash Team Racing (USA).cue",
+        "psx/Driver - You Are the Wheelman (USA) (Rev 1)/Driver - You Are the Wheelman (USA) (Rev 1).cue",
+        "psx/Final Fantasy Anthology (USA)/Final Fantasy Anthology - Final Fantasy V (USA) (Rev 1).cue",
+        "psx/Final Fantasy Anthology (USA)/Final Fantasy Anthology - Final Fantasy VI (USA) (Rev 1).cue",
+        "psx/Final Fantasy IX (USA, Canada)/Final Fantasy IX (USA, Canada) (Rev 1).m3u",
+        "psx/Final Fantasy Tactics (USA)/Final Fantasy Tactics (USA).cue",
+        "psx/Final Fantasy VII (USA)/Final Fantasy VII (USA).m3u",
+        "psx/Final Fantasy VIII (USA)/Final Fantasy VIII (USA).m3u",
+        "psx/Gran Turismo (USA).chd",
+        "psx/Grand Theft Auto 2 (USA)/Grand Theft Auto 2 (USA).cue",
+        "psx/Klonoa - Door to Phantomile (USA)/Klonoa - Door to Phantomile (USA).cue",
+        "psx/metal-gear-solid/Metal Gear Solid (USA) (Rev 1).m3u",
+        "psx/Oddworld - Abe's Oddysee (USA).chd",
+        "psx/Resident Evil 2 - Dual Shock Ver. (USA)/Resident Evil 2 - Dual Shock Ver. (USA).m3u",
+        "psx/Silent Hill (USA)/Silent Hill (USA).cue",
+        "psx/Spyro - Year of the Dragon (USA).chd",
+        "psx/Street Fighter Alpha 3 (USA)/Street Fighter Alpha 3 (USA).cue",
+        "psx/Suikoden II (USA)/Suikoden II (USA).cue",
+        "psx/Tekken 3 (USA)/Tekken 3 (USA).cue",
+        "psx/Tomb Raider (USA).chd",
+        "psx/Tony Hawk's Pro Skater 2 (USA)/Tony Hawk's Pro Skater 2 (USA).cue",
+        "psx/Twisted Metal 2 (USA).chd",
+        "psx/Xenogears (USA)/Xenogears (USA).m3u"
+      ]
+    },
+    {
+      "id": "list-castlevania-marathon",
+      "name": "Castlevania Marathon",
+      "artworkType": "boxArt",
+      "items": [
+        "gb/Castlevania - The Adventure (USA).gb",
+        "gb/Castlevania II - Belmont's Revenge (USA, Europe).gb",
+        "gba/Castlevania - Aria of Sorrow (USA).gba",
+        "gba/Castlevania - Circle of the Moon (USA).gba",
+        "gba/Castlevania - Harmony of Dissonance (USA).gba",
+        "megadrive/Castlevania - Bloodlines (USA).md",
+        "n64/Castlevania (USA).z64",
+        "nes/Castlevania II - Simon's Quest (USA).nes",
+        "nes/Castlevania III - Dracula's Curse (USA).nes",
+        "psx/Castlevania - Symphony of the Night (USA).chd",
+        "snes/Super Castlevania IV (USA).sfc"
+      ]
+    },
+    {
+      "id": "list-arcade-night",
+      "name": "Arcade Night",
+      "artworkType": "none",
+      "items": [
+        "atari2600/Asteroids (USA).a26",
+        "atari2600/Donkey Kong (USA).a26",
+        "atari2600/Frogger (USA).a26",
+        "atari2600/Missile Command (USA).a26",
+        "atari2600/Pac-Man (USA).a26",
+        "atari2600/Pitfall! - Pitfall Harry's Jungle Adventure (USA).a26",
+        "atari2600/Pole Position (USA).a26",
+        "atari2600/Space Invaders (USA).a26",
+        "atari2600/Yars' Revenge (USA).a26",
+        "nes/Battletoads (USA).nes",
+        "nes/Castlevania II - Simon's Quest (USA).nes",
+        "nes/Castlevania III - Dracula's Curse (USA).nes",
+        "nes/Contra (USA).nes",
+        "nes/Donkey Kong Classics (USA, Europe).nes",
+        "nes/DuckTales (USA).nes"
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "key": "onion",
+      "volume": {
+        "root": "F:\\",
+        "label": "ONION",
+        "name": "SD Card (F:)",
+        "identity": "demo-volume-onion"
+      },
+      "capacity": 62534000000,
+      "reservedBytes": 1450000000,
+      "folders": {
+        "gb": "GB",
+        "gbc": "GBC",
+        "gba": "GBA",
+        "gg": "GG",
+        "nes": "FC",
+        "snes": "SFC",
+        "megadrive": "MD",
+        "psx": "PS",
+        "atari2600": "ATARI",
+        "n64": "N64",
+        "sega32x": "THIRTYTWOX",
+        "segacd": "SEGACD"
+      },
+      "record": {
+        "schemaVersion": 2,
+        "cardId": "6f1d2c3a-1b4e-4c55-9a77-0d1e2f3a4b01",
+        "name": "Miyoo Mini Plus - Main",
+        "device": {
+          "id": "device-miyoo",
+          "name": "Miyoo Mini Plus",
+          "variant": "Transparent purple"
+        },
+        "firmware": "onion",
+        "firmwareVersion": "4.3.1",
+        "slot": "single",
+        "role": "system-and-games",
+        "romRoot": "Roms",
+        "notes": "Everyday pocket card.",
+        "createdAt": "2026-09-14T18:22:05Z",
+        "lastSyncedAt": "2026-11-20T21:04:11Z"
+      },
+      "registered": true,
+      "registeredAt": "2026-09-14T18:22:05Z",
+      "lastSeenAt": "2026-11-30T19:41:00Z",
+      "defaultList": "list-pocket-classics",
+      "firmware": null,
+      "files": [
+        {
+          "path": "gb/Avenging Spirit (USA, Europe).gb",
+          "art": false
+        },
+        {
+          "path": "gb/Balloon Kid (USA, Europe).gb",
+          "art": true
+        },
+        {
+          "path": "gb/Batman - The Video Game (World).gb",
+          "art": true
+        },
+        {
+          "path": "gb/Bionic Commando (USA).gb",
+          "art": true
+        },
+        {
+          "path": "gb/Castlevania - The Adventure (USA).gb",
+          "art": true
+        },
+        {
+          "path": "gb/Castlevania II - Belmont's Revenge (USA, Europe).gb",
+          "art": false
+        },
+        {
+          "path": "gb/Donkey Kong (World) (Rev 1) (SGB Enhanced).gb",
+          "art": true
+        },
+        {
+          "path": "gb/Donkey Kong Land 2 (USA, Europe) (SGB Enhanced).gb",
+          "art": true
+        },
+        {
+          "path": "gb/Double Dragon (USA, Europe).gb",
+          "art": true
+        },
+        {
+          "path": "gb/Dr. Mario (World).gb",
+          "art": true
+        },
+        {
+          "path": "gb/DuckTales (USA).gb",
+          "art": false
+        },
+        {
+          "path": "gb/Final Fantasy Adventure (USA).gb",
+          "art": true
+        },
+        {
+          "path": "gbc/Donkey Kong Country (USA, Europe) (En,Fr,De,Es,It).gbc",
+          "art": true
+        },
+        {
+          "path": "gbc/Legend of Zelda, The - Link's Awakening DX (USA, Europe) (Rev 2) (SGB Enhanced) (GB Compatible).gbc",
+          "art": true
+        },
+        {
+          "path": "gbc/Legend of Zelda, The - Oracle of Ages (USA, Australia).gbc",
+          "art": true
+        },
+        {
+          "path": "gbc/Legend of Zelda, The - Oracle of Seasons (USA, Australia).gbc",
+          "art": false
+        },
+        {
+          "path": "gbc/Metal Gear Solid (USA).gbc",
+          "art": true
+        },
+        {
+          "path": "gbc/Pokemon - Crystal Version (USA).gbc",
+          "art": true
+        },
+        {
+          "path": "gg/Bust-A-Move (USA).gg",
+          "art": true
+        },
+        {
+          "path": "gg/Crystal Warriors (USA, Europe).gg",
+          "art": true
+        },
+        {
+          "path": "gba/Mario Tennis - Power Tour (USA, Australia) (En,Fr,De,Es,It).gba",
+          "art": true
+        },
+        {
+          "path": "gba/Mario vs. Donkey Kong (USA, Australia).gba"
+        },
+        {
+          "path": "nes/Legend of Zelda, The (USA).nes",
+          "art": true
+        },
+        {
+          "path": "gb/Tobu Tobu Girl (World).gb",
+          "bytes": 262144
+        }
+      ]
+    },
+    {
+      "key": "minui",
+      "volume": {
+        "root": "G:\\",
+        "label": "MINUI",
+        "name": "SD Card (G:)",
+        "identity": "demo-volume-minui"
+      },
+      "capacity": 31268000000,
+      "reservedBytes": 380000000,
+      "folders": {
+        "gb": "Game Boy (GB)",
+        "gbc": "Game Boy Color (GBC)",
+        "gba": "Game Boy Advance (GBA)",
+        "gg": "Game Gear (GG)",
+        "nes": "Nintendo Entertainment System (FC)",
+        "snes": "Super Nintendo Entertainment System (SFC)",
+        "megadrive": "Sega Genesis (MD)",
+        "psx": "Sony PlayStation (PS)"
+      },
+      "record": {
+        "schemaVersion": 2,
+        "cardId": "6f1d2c3a-1b4e-4c55-9a77-0d1e2f3a4b02",
+        "name": "RG35XX Plus - Travel",
+        "device": {
+          "id": "device-rg35xx",
+          "name": "Anbernic RG35XX Plus",
+          "variant": "Gray"
+        },
+        "firmware": "minui",
+        "firmwareVersion": "MinUI-20250126-0",
+        "slot": "sd1",
+        "role": "system-and-games",
+        "romRoot": "Roms",
+        "notes": "",
+        "createdAt": "2026-10-02T09:15:44Z",
+        "lastSyncedAt": "2026-10-02T09:40:12Z"
+      },
+      "registered": true,
+      "registeredAt": "2026-10-02T09:15:44Z",
+      "lastSeenAt": "2026-11-28T08:12:30Z",
+      "defaultList": "list-gba-essentials",
+      "firmware": null,
+      "files": [
+        {
+          "path": "gba/2 in 1 Game Pack - Spider-Man - Mysterio's Menace + X2 - Wolverine's Revenge (USA, Europe).gba",
+          "art": true
+        },
+        {
+          "path": "gba/Advance Wars (USA) (Rev 1).gba",
+          "art": true
+        },
+        {
+          "path": "gba/Advance Wars (USA).gba",
+          "art": true
+        },
+        {
+          "path": "gba/Astro Boy - Omega Factor (USA) (En,Ja,Fr,De,Es,It).gba",
+          "art": true
+        },
+        {
+          "path": "gba/Banjo-Kazooie - Grunty's Revenge (USA, Europe).gba",
+          "art": true
+        }
+      ]
+    },
+    {
+      "key": "allium",
+      "volume": {
+        "root": "H:\\",
+        "label": "ALLIUM",
+        "name": "SD Card (H:)",
+        "identity": "demo-volume-allium"
+      },
+      "capacity": 124900000000,
+      "reservedBytes": 920000000,
+      "folders": {
+        "gb": "GB",
+        "gbc": "GBC",
+        "gba": "GBA",
+        "gg": "GG",
+        "nes": "FC",
+        "snes": "SFC",
+        "megadrive": "MD",
+        "psx": "PS"
+      },
+      "record": null,
+      "registered": false,
+      "registeredAt": null,
+      "lastSeenAt": null,
+      "defaultList": null,
+      "firmware": {
+        "status": "match",
+        "candidates": [
+          {
+            "id": "allium",
+            "label": "Allium",
+            "profile": "allium",
+            "confidence": "strong",
+            "version": "v0.24.0",
+            "evidence": [
+              ".allium/version.txt",
+              ".tmp_update/allium"
+            ],
+            "warnings": []
+          }
+        ],
+        "profile": "allium",
+        "firmwareVersion": "v0.24.0",
+        "romRoot": "Roms",
+        "notes": [],
+        "issues": []
+      },
+      "files": [
+        {
+          "path": "gba/Pokemon - FireRed Version (USA, Europe).gba"
+        },
+        {
+          "path": "snes/Super Bomberman (USA).sfc"
+        }
+      ]
+    },
+    {
+      "key": "retroid",
+      "volume": null,
+      "capacity": 249800000000,
+      "reservedBytes": 2100000000,
+      "folders": {},
+      "record": {
+        "schemaVersion": 2,
+        "cardId": "6f1d2c3a-1b4e-4c55-9a77-0d1e2f3a4b04",
+        "name": "Retroid Pocket - Archive",
+        "device": {
+          "id": "device-retroid",
+          "name": "Retroid Pocket 5",
+          "variant": ""
+        },
+        "firmware": "generic",
+        "firmwareVersion": null,
+        "slot": "single",
+        "role": "backup",
+        "romRoot": "ROMs",
+        "notes": "Kept at home.",
+        "createdAt": "2026-08-01T12:00:00Z",
+        "lastSyncedAt": "2026-11-02T17:30:00Z"
+      },
+      "registered": true,
+      "registeredAt": "2026-08-01T12:00:00Z",
+      "lastSeenAt": "2026-11-02T17:31:00Z",
+      "defaultList": "list-playstation-shelf",
+      "firmware": null,
+      "files": [
+        {
+          "path": "psx/Castlevania - Symphony of the Night (USA).chd",
+          "art": true
+        },
+        {
+          "path": "psx/Crash Bandicoot (USA).chd",
+          "art": true
+        },
+        {
+          "path": "psx/Crash Bandicoot 2 - Cortex Strikes Back (USA)/Crash Bandicoot 2 - Cortex Strikes Back (USA).cue",
+          "art": true
+        },
+        {
+          "path": "psx/CTR - Crash Team Racing (USA)/CTR - Crash Team Racing (USA).cue",
+          "art": true
+        },
+        {
+          "path": "psx/Driver - You Are the Wheelman (USA) (Rev 1)/Driver - You Are the Wheelman (USA) (Rev 1).cue",
+          "art": true
+        },
+        {
+          "path": "psx/Final Fantasy Anthology (USA)/Final Fantasy Anthology - Final Fantasy V (USA) (Rev 1).cue",
+          "art": true
+        },
+        {
+          "path": "psx/Final Fantasy Anthology (USA)/Final Fantasy Anthology - Final Fantasy VI (USA) (Rev 1).cue",
+          "art": true
+        },
+        {
+          "path": "psx/Final Fantasy IX (USA, Canada)/Final Fantasy IX (USA, Canada) (Rev 1).m3u",
+          "art": true
+        },
+        {
+          "path": "psx/Final Fantasy Tactics (USA)/Final Fantasy Tactics (USA).cue",
+          "art": true
+        },
+        {
+          "path": "psx/Final Fantasy VII (USA)/Final Fantasy VII (USA).m3u",
+          "art": true
+        }
+      ]
+    }
+  ],
+  "directories": [
+    {
+      "path": "C:\\Demo\\Exports\\Handheld Copy",
+      "files": []
+    },
+    {
+      "path": "C:\\Demo\\Old Collection",
+      "files": [
+        {
+          "path": "n64/1080 Snowboarding (Japan, USA) (En,Ja).z64"
+        },
+        {
+          "path": "n64/Banjo-Kazooie (USA).z64"
+        },
+        {
+          "path": "n64/Banjo-Tooie (USA).z64"
+        },
+        {
+          "path": "n64/Bomberman 64 (USA).z64"
+        },
+        {
+          "path": "n64/Castlevania (USA).z64"
+        },
+        {
+          "path": "n64/Diddy Kong Racing (USA) (En,Fr).z64"
+        },
+        {
+          "path": "sega32x/Amazing Spider-Man, The - Web of Fire (USA).32x"
+        },
+        {
+          "path": "sega32x/Blackthorne (USA).32x"
+        },
+        {
+          "path": "sega32x/Doom (Japan, USA) (En).32x"
+        },
+        {
+          "path": "sega32x/Golf Magazine Presents - 36 Great Holes Starring Fred Couples (Japan, USA) (En).32x"
+        },
+        {
+          "path": "megadrive/Old Towers (World).md",
+          "bytes": 524288
+        }
+      ]
+    }
+  ],
+  "pickers": {
+    "Choose the source directory": "C:\\Demo\\Old Collection",
+    "Choose the destination directory": "C:\\Demo\\Exports\\Handheld Copy",
+    "Choose the local BIOS folder": "C:\\Demo\\BIOS",
+    "Choose where to create the library": "E:\\",
+    "Open an existing managed library": "E:\\ROMnomicon Library",
+    "Choose ROM source folders": [
+      "C:\\Demo\\New Finds"
+    ]
+  },
+  "referenceStatus": {
+    "info": {
+      "provider": "No-Intro, Redump",
+      "snapshot": "No-Intro Love Pack (DAT) (Aftermarket) (2026-11-29); Redump Sony - PlayStation (2026-06-15) and Sega - Mega CD & Sega CD (2026-05-28)",
+      "homepage": "https://no-intro.org/",
+      "terms": "https://datomatic.no-intro.org/",
+      "license": "Reference metadata only; no ROM data.",
+      "records": 115998,
+      "systems": [
+        "atari2600",
+        "gb",
+        "gba",
+        "gbc",
+        "gg",
+        "megadrive",
+        "n64",
+        "nes",
+        "psx",
+        "sega32x",
+        "segacd",
+        "snes"
+      ],
+      "sources": [
+        {
+          "provider": "No-Intro",
+          "homepage": "https://no-intro.org/",
+          "terms": "https://datomatic.no-intro.org/",
+          "snapshot": "No-Intro Love Pack (DAT) (Aftermarket) (2026-11-29)"
+        },
+        {
+          "provider": "Redump",
+          "homepage": "http://redump.org/",
+          "terms": "http://redump.org/",
+          "snapshot": "Redump Sony - PlayStation (2026-06-15); Sega - Mega CD & Sega CD (2026-05-28)"
+        }
+      ]
+    },
+    "error": null
+  }
+}
