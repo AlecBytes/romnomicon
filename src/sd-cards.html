@@ -23,12 +23,49 @@
       <p class="muted">Insert an SD card or connect a card reader, then choose Refresh.</p>
     </div>
   } @else {
-    <ul class="card-list">
-      @for (card of cards; track card.key) {
-        <li class="card-row" [class.offline]="!card.drive" [id]="rowId(card.key)" tabindex="-1" [attr.aria-label]="title(card)">
-          <div class="card-main">
-            <div class="card-title-row">
-              <h3>{{title(card)}}</h3>
+    <div class="cards-layout">
+      <div class="card-navigator" role="region" aria-label="Card navigator">
+        <label class="card-search">
+          <span class="visually-hidden">Search cards</span>
+          <input type="search" placeholder="Search cards…" [value]="search" (input)="search = $any($event.target).value"
+            aria-describedby="card-search-hint">
+        </label>
+        <small id="card-search-hint" class="visually-hidden">Matches card name, device, firmware, drive letter and status.</small>
+        @for (group of groups; track group.id) {
+          <div class="card-group">
+            <h3 class="card-group-title" [id]="'card-group-' + group.id">{{group.label}} ({{group.cards.length}})</h3>
+            <ul class="card-nav-list" [attr.aria-labelledby]="'card-group-' + group.id">
+              @for (card of group.cards; track card.key) {
+                <li>
+                  <button type="button" class="card-nav-row" [id]="rowId(card.key)" [class.offline]="!card.drive"
+                    [attr.aria-current]="selected?.key === card.key ? 'true' : null" aria-controls="card-workspace"
+                    (click)="select(card)" (keydown)="onRowKeydown($event)">
+                    @if (icon(card); as iconUrl) { <img class="card-icon" [src]="iconUrl" alt="" width="20" height="20"> }
+                    <span class="card-nav-text">
+                      <span class="card-nav-name">{{title(card)}}</span>
+                      <small class="card-nav-sub">{{rowSubtitle(card)}}</small>
+                    </span>
+                    @if (card.status !== 'connected' && card.status !== 'disconnected') {
+                      <span [class]="'badge ' + statusClass(card)">{{statusLabel(card)}}</span>
+                    }
+                  </button>
+                </li>
+              }
+            </ul>
+          </div>
+        } @empty {
+          <p class="muted card-nav-empty" role="status">No cards match “{{search.trim()}}”.</p>
+        }
+      </div>
+
+      <section id="card-workspace" class="card-workspace" aria-labelledby="card-workspace-title">
+        @if (selected; as card) {
+          <header class="card-workspace-header">
+            <div class="card-workspace-heading">
+              <h3 id="card-workspace-title">{{title(card)}}</h3>
+              @if (card.record) { <p class="muted">{{device(card)}} · {{firmware(card)}}</p> }
+            </div>
+            <div class="card-workspace-status">
               <span [class]="'badge ' + statusClass(card)">{{statusLabel(card)}}</span>
               @if (card.drive) {
                 <span class="muted card-letter">
@@ -37,89 +74,149 @@
                 </span>
               }
             </div>
-            @if (card.record) {
-              <dl class="card-details-list">
-                <div><dt>Device:</dt><dd>{{device(card)}}</dd></div>
-                <div><dt>Firmware/OS:</dt><dd>{{firmware(card)}}</dd></div>
-                <div><dt>Slot Type:</dt><dd>{{slot(card)}}</dd></div>
-                <div><dt>Role:</dt><dd>{{role(card)}}</dd></div>
-              </dl>
-            } @else if (card.status === 'unregistered') {
-              <p class="muted">Register this card to name it, link it to a handheld and remember it while it is disconnected.</p>
-            }
-            @if (card.status === 'disconnected') {
-              <p class="muted">Last seen {{formatCardTime(card.lastSeenAt)}}{{card.lastRoot ? ' as ' + driveLetter(card.lastRoot) : ''}}</p>
-            }
-            @if (card.status === 'duplicate') {
-              <p class="setup-note error">This card ID is mounted more than once. Card writes are blocked until one copy receives a new ID.</p>
-            } @else if (card.status === 'identityChanged') {
-              <p class="setup-note error">This card ID was previously associated with a different Windows volume identity. Confirm whether this is the same card or a clone.</p>
-            } @else if (card.status === 'invalidMarker') {
-              <p class="setup-note error">{{card.drive?.metadata?.error}} The existing file was preserved.</p>
-            }
-            @if (card.romRootState === 'missing') {
-              <p class="setup-note error">The configured ROM folder <code>{{card.record?.romRoot}}</code> is missing on this card. Choose Manage to update it.</p>
-            }
+          </header>
 
-            <dl class="card-facts">
-              <div><dt>Storage</dt><dd>
-                {{storageText(card)}}
-                @if (usedPercent(card) !== null) {
-                  <span class="storage-bar" role="img" [attr.aria-label]="usedPercent(card) + '% used'"><span [style.width.%]="usedPercent(card)"></span></span>
-                }
-              </dd></div>
-              @if (card.record) {
-                <div><dt>Registered</dt><dd>{{formatCardTime(card.record.createdAt)}}</dd></div>
-                <div><dt>Last upload</dt><dd>{{formatCardTime(card.record.lastSyncedAt)}}{{card.drive ? '' : ' (last known)'}}</dd></div>
-                <div><dt>ROM folder</dt><dd>{{card.record.romRoot || 'Automatic / none'}}</dd></div>
-              }
-              <div><dt>Default list</dt><dd>
-                @if (!card.registered) {
-                  <span class="muted">Register the card to assign one.</span>
-                } @else if (!hasLibrary) {
-                  <span class="muted">Open a managed library to assign one.</span>
-                } @else {
-                  <select [attr.aria-label]="'Default ROM list for ' + title(card)" [value]="defaultListValue(card)"
-                    (change)="setDefaultList(card, $any($event.target).value)" [disabled]="!!busy || !lists.length">
-                    <option value="">{{lists.length ? 'No default list' : 'No ROM lists yet'}}</option>
-                    @for (list of lists; track list.id) {
-                      <option [value]="list.id" [selected]="list.id === defaultListValue(card)">{{list.name}}</option>
-                    }
-                  </select>
-                  @if (defaultListSummary(card); as summary) { <small class="muted">{{summary}}</small> }
-                  @if (defaultListWarning(card); as warning) { <small class="setup-note error">{{warning}}</small> }
-                }
-              </dd></div>
-            </dl>
-          </div>
-
-          <div class="card-actions">
-            @if (card.drive) {
-              @if (card.status === 'unregistered') {
-                <button type="button" class="primary" (click)="register(card, detailsDialog)" [disabled]="!!busy">Register</button>
-              }
-              @if (card.status === 'identityChanged') {
-                <button type="button" (click)="acceptIdentity(card)" [disabled]="!!busy">This is the same card</button>
+          @if (card.status === 'duplicate') {
+            <div class="card-warning" role="note">
+              <p>This card ID is mounted more than once. Card writes are blocked until one copy receives a new ID.</p>
+              <div class="card-warning-actions">
+                <button type="button" class="primary" (click)="confirmNewId(card, newIdDialog)" [disabled]="!!busy">Assign a new ID…</button>
+              </div>
+            </div>
+          } @else if (card.status === 'identityChanged') {
+            <div class="card-warning" role="note">
+              <p>This card ID was previously associated with a different Windows volume identity. Confirm whether this is the same card or a clone.</p>
+              <div class="card-warning-actions">
+                <button type="button" class="primary" (click)="acceptIdentity(card)" [disabled]="!!busy">This is the same card</button>
                 <button type="button" (click)="confirmNewId(card, newIdDialog)" [disabled]="!!busy">Treat as a new card…</button>
+              </div>
+            </div>
+          } @else if (card.status === 'invalidMarker') {
+            <div class="card-warning" role="note"><p>{{card.drive?.metadata?.error}} The existing file was preserved.</p></div>
+          }
+          @if (card.romRootState === 'missing') {
+            <div class="card-warning" role="note">
+              <p>The configured ROM folder <code>{{card.record?.romRoot}}</code> is missing on this card.{{canEdit(card) ? ' Choose Edit details to update it.' : ''}}</p>
+              @if (canEdit(card)) {
+                <div class="card-warning-actions">
+                  <button type="button" (click)="openDetails(card, detailsDialog)" [disabled]="!!busy">Edit details</button>
+                </div>
               }
-              @if (card.status === 'duplicate') {
-                <button type="button" (click)="confirmNewId(card, newIdDialog)" [disabled]="!!busy">Assign a new ID…</button>
+            </div>
+          }
+          @if (card.status === 'unregistered') {
+            <p class="muted card-workspace-note">Register this card to name it, link it to a handheld and remember it while it is disconnected.</p>
+          } @else if (!card.drive) {
+            <p class="muted card-workspace-note">This card is disconnected. Details and storage are the last known values; insert the card and choose Refresh to use it.</p>
+          }
+
+          @if (card.drive || hasMenu(card)) {
+            <div class="card-actions" role="group" aria-label="Card actions">
+              @if (card.drive) {
+                @if (card.status === 'unregistered') {
+                  <button type="button" class="primary" (click)="register(card, detailsDialog)" [disabled]="!!busy">Register</button>
+                }
+                <button type="button" [class.primary]="card.status === 'connected'" (click)="openCompare(card)" [disabled]="!!busy">Compare</button>
+                <button type="button" (click)="openInExplorer(card)" [disabled]="!!busy" [attr.aria-label]="'Open ' + title(card) + ' in File Explorer'">Open folder</button>
+                <button type="button" (click)="eject(card, ejectDialog)" [disabled]="!!busy">Eject</button>
               }
-              @if (canEditDetails(card) && card.status === 'connected') {
-                <button type="button" (click)="openDetails(card, detailsDialog)" [disabled]="!!busy">Manage</button>
+              @if (hasMenu(card)) {
+                <div class="card-menu-wrap">
+                  <button type="button" class="card-menu-trigger" aria-haspopup="menu" [attr.aria-expanded]="menuOpen"
+                    aria-controls="card-menu" [attr.aria-label]="'More actions for ' + title(card)" (click)="toggleMenu()">More ▾</button>
+                  @if (menuOpen) {
+                    <div id="card-menu" class="menu-panel card-menu" role="menu" [attr.aria-label]="'More actions for ' + title(card)" (keydown)="onMenuKeydown($event)">
+                      @if (canEdit(card)) {
+                        <button type="button" role="menuitem" (click)="closeMenu(); openDetails(card, detailsDialog)" [disabled]="!!busy">Edit details</button>
+                      }
+                      @if (card.drive) {
+                        <button type="button" role="menuitem" (click)="closeMenu(); importFromCard(card)" [disabled]="!!busy">Import from SD</button>
+                      }
+                      @if (card.registered) {
+                        @if (canEdit(card) || card.drive) { <hr class="menu-separator" role="separator"> }
+                        <button type="button" role="menuitem" class="menu-danger" (click)="closeMenu(); confirmForget(card, forgetDialog)" [disabled]="!!busy">Forget card…</button>
+                      }
+                    </div>
+                  }
+                </div>
               }
-              <button type="button" [class.primary]="card.status === 'connected'" (click)="openCompare(card)" [disabled]="!!busy">Compare</button>
-              <button type="button" class="quiet" (click)="openInExplorer(card)" [disabled]="!!busy">Open in Explorer</button>
-              <button type="button" class="quiet" (click)="importFromCard(card)" [disabled]="!!busy">Import from SD</button>
-              <button type="button" class="quiet" (click)="eject(card, ejectDialog)" [disabled]="!!busy">Eject</button>
-            }
-            @if (card.registered) {
-              <button type="button" class="quiet" (click)="confirmForget(card, forgetDialog)" [disabled]="!!busy">Forget…</button>
+            </div>
+          }
+
+          <div class="card-sections">
+            <section class="card-section" aria-labelledby="card-storage-title">
+              <h4 id="card-storage-title">Storage{{storageFacts(card).state === 'lastKnown' ? ' (last known)' : ''}}</h4>
+              @if (storageFacts(card); as storage) {
+                @if (storage.state === 'unknown') {
+                  <p class="muted">Storage unknown</p>
+                } @else {
+                  @if (storage.used !== null) {
+                    <p class="card-storage-figures"><strong>{{storage.used}}</strong> used of {{storage.total}} · <strong>{{storage.free}}</strong> available</p>
+                  } @else {
+                    <p class="card-storage-figures">{{storage.total}} total · free space unknown</p>
+                  }
+                  @if (storage.percent !== null) {
+                    <span class="storage-bar" role="img" [attr.aria-label]="storage.percent + '% used'"><span [style.width.%]="storage.percent"></span></span>
+                  }
+                }
+              }
+            </section>
+
+            <section class="card-section" aria-labelledby="card-list-title">
+              <h4 id="card-list-title">Default ROM list</h4>
+              @if (!card.registered) {
+                <p class="muted">Register the card to assign one.</p>
+              } @else if (!hasLibrary) {
+                <p class="muted">Open a managed library to assign one.</p>
+              } @else {
+                <select [attr.aria-label]="'Default ROM list for ' + title(card)" [value]="defaultListValue(card)"
+                  (change)="setDefaultList(card, $any($event.target).value)" [disabled]="!!busy || !lists.length">
+                  <option value="">{{lists.length ? 'No default list' : 'No ROM lists yet'}}</option>
+                  @for (list of lists; track list.id) {
+                    <option [value]="list.id" [selected]="list.id === defaultListValue(card)">{{list.name}}</option>
+                  }
+                </select>
+                @if (defaultListSummary(card); as summary) { <small class="muted">{{summary}}</small> }
+                @if (defaultListWarning(card); as warning) { <small class="setup-note error">{{warning}}</small> }
+              }
+            </section>
+
+            @if (card.record; as record) {
+              <section class="card-section card-section-wide" aria-labelledby="card-config-title">
+                <h4 id="card-config-title">Configuration</h4>
+                <dl class="card-config">
+                  <div><dt>Handheld</dt><dd>{{device(card)}}</dd></div>
+                  <div><dt>Firmware</dt><dd>{{firmware(card)}}</dd></div>
+                  <div><dt>Slot</dt><dd>{{slot(card)}}</dd></div>
+                  <div><dt>Role</dt><dd>{{role(card)}}</dd></div>
+                  <div><dt>ROM folder</dt><dd>{{record.romRoot || 'Automatic / none'}}</dd></div>
+                  <div><dt>Registered</dt><dd>{{formatCardTime(record.createdAt)}}</dd></div>
+                  <div><dt>Last upload</dt><dd>{{formatCardTime(record.lastSyncedAt)}}{{card.drive ? '' : ' (last known)'}}</dd></div>
+                  @if (!card.drive) {
+                    <div><dt>Last seen</dt><dd>{{formatCardTime(card.lastSeenAt)}}{{card.lastRoot ? ' as ' + driveLetter(card.lastRoot) : ''}}</dd></div>
+                  }
+                  @if (record.notes.trim()) {
+                    <div class="card-config-notes"><dt>Notes</dt><dd>{{record.notes}}</dd></div>
+                  }
+                </dl>
+              </section>
+            } @else if (!card.drive) {
+              <section class="card-section card-section-wide" aria-labelledby="card-config-title">
+                <h4 id="card-config-title">Configuration</h4>
+                <dl class="card-config">
+                  <div><dt>Last seen</dt><dd>{{formatCardTime(card.lastSeenAt)}}{{card.lastRoot ? ' as ' + driveLetter(card.lastRoot) : ''}}</dd></div>
+                </dl>
+              </section>
             }
           </div>
-        </li>
-      }
-    </ul>
+        } @else {
+          <div class="empty card-workspace-empty">
+            <h3 id="card-workspace-title">No card selected</h3>
+            <p class="muted">Clear the search to see every card.</p>
+          </div>
+        }
+      </section>
+    </div>
   }
 </section>
 
