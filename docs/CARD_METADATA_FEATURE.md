@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented. The legacy `.rom-curator-card.json` migration described below remains deferred; current cards use `roms-curator.txt` directly.
+Implemented as `.romnomicon/card.json` (schema version 1), replacing the earlier root-level `roms-curator.txt` record. The owner decided on 2026-11-30 that legacy migration is out of scope: ROMnomicon ignores `roms-curator.txt` entirely (it is not read, migrated, or deleted), and the owner removes old files manually. A card that only has the legacy file appears unregistered until it is set up again, which assigns a new card ID.
 
 ## Goal
 
@@ -15,21 +15,18 @@ The metadata supplements Windows volume identity. It does not replace the existi
 - Do not change the Windows volume label automatically. Some firmware requires a particular label or no label.
 - Do not treat folder names, a volume label, capacity, or firmware files as proof of the physical handheld.
 - Do not require metadata before Compare or the existing transfer features can be used.
-- Do not inventory every ROM, BIOS file, save, or partition in this file.
-- Do not write timestamps or other changing observations merely because a card was scanned.
+- Do not inventory every ROM, BIOS file, save, or partition in this file. Manifest, synchronization-history, and preferences files are not part of this feature.
+- Do not write timestamps or other changing observations merely because a card was scanned, selected, or compared. `lastSyncedAt` changes only after a successful upload.
 - Do not claim that one Windows-mounted volume represents every partition on a physical card.
 
 ## File location and encoding
 
-- Filename: `roms-curator.txt`.
-- Location: the root of the Windows-mounted volume selected as the SD card, not inside the ROM directory.
+- Path: `.romnomicon/card.json` relative to the root of the Windows-mounted volume selected as the SD card, not inside the ROM directory. Paths are built with platform path APIs, never by string concatenation.
+- The `.romnomicon` directory is reserved for application-managed metadata. It is created automatically, as a single real directory (never through a link), the first time a card is registered. It is a protected directory for ROM scans, removal previews, BIOS destinations, and imports.
 - Encoding: UTF-8 without a required byte-order mark.
 - Content: pretty-printed JSON followed by one newline.
 - Maximum size accepted or written: 64 KiB.
-- The file must be a normal file. Reject symlinks, junctions, reparse points, directories, and other special files.
-- Filename matching is case-insensitive on Windows, but saving always uses the canonical lowercase filename.
-
-The `.txt` name keeps the record visible and easy to open, while JSON provides unambiguous parsing, escaping, schema validation, and compatibility with Rust Serde and the app's existing JSON settings.
+- Both the directory and the file must be regular entries. Reject symlinks, junctions, reparse points, and a `.romnomicon` that is a file; such entries are reported and preserved.
 
 ## Version 1 schema
 
@@ -37,37 +34,39 @@ Example:
 
 ```json
 {
-  "format": "roms-curator-card",
   "schemaVersion": 1,
   "cardId": "cc321f17-b8d6-4815-abd6-6f767c35ec83",
-  "cardName": "RG280V Silver INT",
-  "deviceId": "f2895748-0d18-4a52-a723-1e63cfe2a504",
-  "deviceName": "Anbernic RG280V",
-  "deviceVariant": "Silver",
+  "name": "RG280V Silver INT",
+  "device": {
+    "id": "f2895748-0d18-4a52-a723-1e63cfe2a504",
+    "name": "Anbernic RG280V",
+    "variant": "Silver"
+  },
+  "firmware": "minui",
   "slot": "int",
   "role": "system-and-games",
-  "firmware": "OpenDingux",
   "romRoot": "ROMS",
-  "notes": "Primary card because the EXT slot is faulty."
+  "notes": "Primary card because the EXT slot is faulty.",
+  "createdAt": "2026-11-30T18:04:05Z",
+  "lastSyncedAt": null
 }
 ```
 
-All properties must be present when ROMnomicon writes version 1. Empty strings are valid for optional owner-entered text. JSON `null` is not used in version 1.
+Every property must be present. `device`, `firmware`, and `lastSyncedAt` may be JSON `null`; empty strings are valid for optional owner-entered text.
 
 | Property | Rules | Meaning |
 | --- | --- | --- |
-| `format` | Must equal `roms-curator-card` | Prevents an unrelated text file from being accepted as card metadata. |
-| `schemaVersion` | Integer `1` | Selects the validation and migration rules. |
-| `cardId` | Canonical lowercase UUID | Stable, app-generated identity for this managed card record. |
-| `cardName` | Required, 1-120 characters | Owner-facing name shown in card selectors. |
-| `deviceId` | Optional backend-generated canonical lowercase UUID; legacy identifiers remain readable | Stable hidden identifier shared by cards belonging to one physical handheld. Owners select a named device rather than entering this value. |
-| `deviceName` | Optional, 0-120 characters | Human-readable manufacturer and model. |
-| `deviceVariant` | Optional, 0-80 characters | Color, owner, serial suffix, or other distinguishing description. |
+| `schemaVersion` | Integer `1` | Selects the validation and migration rules. Any other or missing value is reported as unsupported and preserved. |
+| `cardId` | Canonical lowercase UUID | Stable, backend-generated identity for this card, created at registration. |
+| `name` | Required, 1-120 characters | Owner-facing card name shown in card selectors. |
+| `device` | `null` or `{ "id", "name", "variant" }` | Physical handheld association. `id` is a backend-generated UUID (legacy identifiers of letters, digits, `_`, and `-` up to 80 characters remain readable); `name` is 1-120 characters; `variant` is 0-80 characters. Owners select a named device rather than entering the ID. |
+| `firmware` | `null` or `onion`, `allium`, `minui`, `tortos`, `adam`, `generic` | Owner-selected firmware profile, matching the BIOS workflow profiles. It preselects the Compare BIOS firmware. |
 | `slot` | Enum listed below | Slot in which the owner intends to use the card. |
 | `role` | Enum listed below | Purpose assigned by the owner. |
-| `firmware` | Optional, 0-120 characters | Owner-confirmed firmware name. Leave empty when unknown. |
 | `romRoot` | Optional safe relative path | ROM root relative to the mounted volume, such as `ROMS`, `Roms`, `Games`, or `Emus/roms`. |
 | `notes` | Optional, 0-1000 characters | Short owner notes. This is not a general log. |
+| `createdAt` | UTC `YYYY-MM-DDTHH:MM:SSZ` | Registration time. Preserved by every edit and synchronization. |
+| `lastSyncedAt` | `null` or UTC `YYYY-MM-DDTHH:MM:SSZ`, not earlier than `createdAt` | Time of the last successful upload to this card. |
 
 Allowed `slot` values:
 
@@ -88,11 +87,13 @@ Allowed `role` values:
 - `test`
 - `unknown`
 
-Text fields must not contain control characters other than JSON's escaped representation of a tab in `notes`. ROMnomicon should normalize carriage returns and newlines entered in Notes to spaces before saving.
+Text fields must not contain control characters other than JSON's escaped representation of a tab in `notes`. ROMnomicon normalizes carriage returns and newlines entered in Notes to spaces before saving.
 
-`romRoot` must be empty or a normalized volume-relative path. Reject absolute paths, drive prefixes, UNC paths, `.` or `..` components, empty interior components, alternate-data-stream syntax, and paths that escape the selected volume. Use `/` as the serialized separator. The referenced directory may be absent while editing, but the UI must report that status and existing Compare behavior must still require a valid ROM folder before comparison.
+Timestamps use exactly the fixed-width UTC form shown, with no fractional seconds or offsets. Impossible dates (such as February 30) and years before 1970 are rejected. The fixed width lets ROMnomicon order timestamps as text.
 
-Unknown properties in a supported schema are rejected rather than silently discarded. A higher `schemaVersion` is preserved but not interpreted or overwritten.
+`romRoot` must be empty or a normalized volume-relative path. Reject absolute paths, drive prefixes, UNC paths, `.` or `..` components, empty interior components, alternate-data-stream syntax, and paths that escape the selected volume. Use `/` as the serialized separator. The referenced directory may be absent, but existing Compare behavior still requires a valid ROM folder before comparison.
+
+Unknown properties (including inside `device`) and duplicate properties are rejected rather than silently discarded. A higher `schemaVersion` is preserved but not interpreted or overwritten.
 
 ## Identity model
 
@@ -116,7 +117,7 @@ When a known `cardId` appears with a different Windows volume identity, warn tha
 
 ## Local app data
 
-Store portable fields in `roms-curator.txt`. Store machine-specific observations in the existing application-data area, keyed by `cardId`:
+Store portable fields in `.romnomicon/card.json`. Store machine-specific observations in the existing application-data area, keyed by `cardId`:
 
 - last accepted Windows volume identity;
 - last-seen drive root and volume label for display and diagnostics;
@@ -132,18 +133,18 @@ Local settings writes must remain atomic and backward compatible when the card-r
 On **Refresh**:
 
 1. Enumerate candidate mounted SD volumes using the existing native detection.
-2. Read `roms-curator.txt`, if present, with no write access.
+2. Read `.romnomicon/card.json`, if present, with no write access.
 3. Validate the file before using any field for display or behavior.
 4. Detect duplicate `cardId` values across all mounted candidates.
 5. Combine valid portable metadata with current Windows observations for the UI.
 
-A valid marker may also qualify a Windows-removable generic USB volume as a card candidate when its storage descriptor does not explicitly say SD and no root `Roms` folder exists. This fallback requires all of the following:
+A valid card record may also qualify a Windows-removable generic USB volume as a card candidate when its storage descriptor does not explicitly say SD and no root `Roms` folder exists. This fallback requires all of the following:
 
 - Windows reports removable media;
-- the marker is a regular file and passes the complete schema validation;
+- `.romnomicon/card.json` is a regular file in a real directory and passes the complete schema validation;
 - the volume is mounted and readable.
 
-Do not allow the marker fallback for fixed internal disks.
+Do not allow the card-record fallback for fixed internal disks.
 
 Preferred selector labels:
 
@@ -167,11 +168,12 @@ Show **Set up this card**. The editor should:
 - allow firmware-folder evidence to be shown as a suggestion, never as confirmed physical-device identity;
 - default `slot` and `role` to `unknown`;
 - offer known handhelds plus **Add new device**, leave the association empty by default, and generate a device UUID only when a new named device is saved;
-- preview the exact target path and make clear that saving writes one small file to the mounted card.
+- suggest the firmware profile currently selected in Compare as editable input;
+- make clear that saving creates `.romnomicon/card.json` on the mounted card.
 
 ### Card with valid metadata
 
-Show the current values and **Edit card details**. Keep `cardId` visible but read-only, with a separate copy action if useful. Saving changes requires an explicit button and must not happen on scan, selection, comparison, app exit, or field blur.
+Show the current values and **Edit card details**. Keep `cardId`, the registration time, and the last synchronization time (or **Never**) visible but read-only. Saving changes requires an explicit button and must not happen on scan, selection, comparison, app exit, or field blur.
 
 ### Invalid or unsupported metadata
 
@@ -179,60 +181,59 @@ Show the filename and validation error. Preserve the file byte-for-byte. Do not 
 
 ### Owner-entered versus detected facts
 
-Label inferred ROM roots and firmware as **Suggested** until saved. Do not infer `deviceId`, `deviceName`, `deviceVariant`, or `slot` from folder layout alone. The backend generates `deviceId`; the owner assigns the named device association. A saved value is owner-assigned metadata, not independent proof that the hardware or firmware was detected.
+Treat inferred ROM roots and firmware as suggestions until saved. Do not infer `deviceId`, `deviceName`, `deviceVariant`, or `slot` from folder layout alone. The backend generates `deviceId`; the owner assigns the named device association. A saved value is owner-assigned metadata, not independent proof that the hardware or firmware was detected.
 
 ## Read and write behavior
 
-Reading metadata is always inspection-only. Compare must remain usable when the marker is absent, invalid, or unsupported, subject to its existing ROM-folder requirements.
+Reading metadata is always inspection-only. Compare must remain usable when the card record is absent, invalid, or unsupported, subject to its existing ROM-folder requirements.
 
 Creating or updating metadata is a distinct explicit card write. The backend must:
 
 1. acquire the same exclusive card-operation coordination used for other card activity;
 2. revalidate the selected root and the Windows volume identity;
 3. reject duplicate-ID and changed-identity conflicts that have not been resolved;
-4. re-read the existing marker and compare it with the revision shown in the editor;
-5. validate the complete proposed record and serialized size;
-6. check available space;
-7. write a uniquely named partial file on the same volume;
-8. flush, close, reopen, and verify the exact bytes and parsed record;
-9. publish the canonical filename without replacing an unexpected file;
-10. for an approved update, replace only the exact revision that was edited;
-11. remove the owned partial file after success or a verified safe failure;
-12. re-read the published marker and refresh the card selector.
+4. re-read the existing record and compare it with the revision shown in the editor;
+5. refuse to replace an invalid or unsupported record;
+6. build the proposed record: on registration generate `cardId` and `createdAt`; on every later change keep `cardId`, `createdAt`, and `lastSyncedAt` from the verified file, ignoring values supplied by the frontend;
+7. validate the complete proposed record and serialized size;
+8. create `.romnomicon` if it is missing (one directory, re-checked as a real directory after creation);
+9. check available space;
+10. write a uniquely named partial file, `.romnomicon/.card-<uuid>.romcurator-part`;
+11. flush, re-read, and verify the exact bytes and parsed record;
+12. re-check that the previous record is unchanged, then publish the canonical filename without replacing an unexpected file, or replace only the exact revision that was edited;
+13. remove the owned partial file after a failure, and remove `.romnomicon` only if this save created it and it is still empty;
+14. re-read the published record and refresh the card selector.
 
-Do not truncate the existing file in place. A disconnect, cancellation, publication conflict, or verification failure must leave the previous valid marker intact whenever it existed. If ownership of a partial file cannot be established, leave it and report its path rather than deleting it.
+**Assign new ID** writes a fresh `cardId` and `createdAt` and clears `lastSyncedAt`, because the card is then treated as newly registered.
 
-After the marker has been published and verified, a failure to recheck the Windows volume identity, save the local card-to-volume binding, or refresh the UI is reported as a partial success: close the editor, state that the portable card details were saved, and show the follow-up warning. Do not retry the card write or present the whole save as failed.
+After a successful upload (ROMs, BIOS files, or artwork) that was not cancelled and reported no copy issues, ROMnomicon updates `lastSyncedAt` through the same staged write while it still holds the card locks. This happens only when the card has a valid record and no unresolved conflict; unregistered cards are not written. If the timestamp cannot be saved, the copy is still reported as successful, with a warning.
+
+Do not truncate the existing file in place. A disconnect, cancellation, publication conflict, or verification failure must leave the previous valid record intact whenever it existed. If ownership of a partial file cannot be established, leave it and report its path rather than deleting it.
+
+On non-Windows platforms the core read and write path uses standard-library equivalents (no-replace publication by hard link, replacement by rename). Mounted-card enumeration and volume identity are currently Windows-only, so the app does not yet offer card selection on macOS or Linux.
+
+After the record has been published and verified, a failure to recheck the Windows volume identity, save the local card-to-volume binding, or refresh the UI is reported as a partial success: close the editor, state that the portable card details were saved, and show the follow-up warning. Do not retry the card write or present the whole save as failed.
 
 The existing card identity and path checks remain required for ROM, BIOS, removal, and eject operations. A matching `cardId` must not weaken them.
 
 ## Interaction with existing features
 
 - Card metadata is optional. Do not require registration to compare, copy, remove, upload BIOS, or eject unless a separate future decision changes that policy.
-- Ignore `roms-curator.txt` during ROM-system discovery, artwork lookup, BIOS inventory, list creation, and unlisted-ROM removal.
-- Protect the marker and any currently owned partial marker from removal workflows.
-- `romRoot`, when valid and present, becomes the first ROM-root candidate. If it is missing or stale, report it and continue with the existing discovery or folder-picker flow; do not silently rewrite the marker.
-- The owner-selected firmware may preselect the matching BIOS profile, but the user can change that session's BIOS choice without silently editing the portable file.
+- Ignore `.romnomicon` during ROM-system discovery, artwork lookup, BIOS inventory, list creation, and unlisted-ROM removal (it is a protected directory).
+- Protect the record and any owned partial file from removal workflows.
+- `romRoot`, when valid and present, becomes the first ROM-root candidate. If it is missing or stale, report it and continue with the existing discovery or folder-picker flow; do not silently rewrite the record.
+- The saved firmware profile preselects the matching BIOS profile, but the user can change that session's BIOS choice without silently editing the portable file.
 - Ejection must wait for an in-progress metadata save just as it waits for scans and other card operations.
 
-## Compatibility with the earlier checkpoint
+## Compatibility with earlier formats
 
-The `card-settings-checkpoint` branch used `.rom-curator-card.json` with a UUID and richer card settings. The new implementation may reuse its validated parsing, revision checking, bounded reads, firmware evidence, and staged publication ideas, but the released format in this specification is `roms-curator.txt` with schema version 1.
-
-If a legacy `.rom-curator-card.json` is found:
-
-- read it only as a migration source;
-- do not modify or delete it automatically;
-- show a one-time migration preview;
-- generate `roms-curator.txt` only after explicit approval;
-- preserve the legacy UUID when it is valid and no duplicate conflict exists;
-- map only fields defined by version 1 and require review of the result.
-
-Migration can be deferred from the first implementation. If deferred, the legacy file is ignored by normal current-version behavior and the limitation is documented.
+- `roms-curator.txt` (root-level, `format: "roms-curator-card"`, released in 1.3.0) is superseded. ROMnomicon ignores it and never modifies or deletes it; the owner removes it manually (decision of 2026-11-30). For reference, its fields correspond to version 1 as `cardName` to `name`, `deviceId`/`deviceName`/`deviceVariant` to `device`, and free-text `firmware` to a firmware profile; `format` is dropped.
+- The `card-settings-checkpoint` branch used `.rom-curator-card.json` with richer card settings. It is also ignored.
+- Local card-to-volume bindings keyed by legacy card IDs remain in settings and are harmless.
 
 ## Backend and frontend boundaries
 
-- Rust core: schema types, validation, safe relative-path rules, bounded parsing, duplicate-ID analysis, revision calculation, and the staged verified write operation.
+- Rust core (`core/src/cards.rs`): schema types, timestamp generation and validation, safe relative-path rules, bounded parsing, revision calculation, identity and timestamp preservation, and the staged verified write operation.
 - Tauri layer: mounted-volume enumeration, local settings persistence, operation coordination, volume-identity binding, and commands exposed to the frontend.
 - Angular frontend: card labels, setup/editor/conflict dialogs, suggestions and evidence, validation messages, and explicit confirmation state.
 
@@ -241,7 +242,7 @@ Do not duplicate schema validation in TypeScript as the authority. Frontend vali
 Suggested command shapes may differ to fit the implementation, but the boundary should support:
 
 - listing mounted cards with optional validated metadata status;
-- inspecting one selected card and returning its marker revision;
+- inspecting one selected card and returning its record revision;
 - saving a proposed record against the selected volume identity and expected revision;
 - assigning a new ID during explicit conflict resolution.
 
@@ -250,15 +251,16 @@ Suggested command shapes may differ to fit the implementation, but the boundary 
 ### Rust unit and fixture tests
 
 - Parse the complete version 1 example and round-trip it deterministically.
-- Reject malformed JSON, wrong `format`, missing fields, duplicate JSON properties, invalid UUIDs, unsupported schema versions, unknown properties, control characters, oversized values, and files over 64 KiB.
+- Reject malformed JSON, missing fields (including nullable ones), malformed or out-of-order timestamps, unknown firmware profiles, duplicate JSON properties, invalid UUIDs, unsupported schema versions, unknown properties, control characters, oversized values, and files over 64 KiB.
 - Accept Unicode owner-facing names and notes.
 - Validate every `slot` and `role` enum value and reject unknown values.
+- Confirm registration creates `.romnomicon` and `card.json` with a generated ID and `createdAt`; edits and synchronization preserve `cardId` and `createdAt`; edits preserve `lastSyncedAt`; Assign new ID resets both timestamps.
 - Accept safe nested `romRoot` values and reject absolute, prefixed, traversal, alternate-stream, empty-component, and separator-confusion cases.
-- Reject links and reparse points for the marker and referenced write locations.
+- Reject links and reparse points for `.romnomicon`, `card.json`, and referenced write locations; reject a `.romnomicon` that is a file.
 - Detect duplicate IDs across two mounted-volume fixtures without choosing a winner.
 - Confirm that a stale revision, swapped volume identity, changed file, or unexpected destination blocks save.
-- Simulate cancellation, disconnect, insufficient space, short write, verification mismatch, and publication conflict. Preserve the old marker and clean only owned partial files.
-- Confirm that unrelated ROM and BIOS operations ignore and protect the marker.
+- Simulate cancellation, disconnect, insufficient space, short write, verification mismatch, and publication conflict. Preserve the old record, clean only owned partial files, and leave no empty `.romnomicon` after a failed first registration.
+- Confirm that unrelated ROM and BIOS operations ignore and protect `.romnomicon`, even when the ROM root is the card root.
 
 ### Settings and compatibility tests
 
@@ -266,8 +268,8 @@ Suggested command shapes may differ to fit the implementation, but the boundary 
 - Persist a card's accepted Windows identity without changing ROM lists, appearance, library paths, or folder mappings.
 - Reinsert the same fixture under a different drive letter and resolve it by `cardId` plus revalidated volume identity.
 - Warn when the same ID appears with a different identity; verify both resolution choices.
-- Verify that a fixed internal disk with a copied marker is not offered as an SD card.
-- Test the optional legacy-marker migration without modifying the legacy file.
+- Verify that a fixed internal disk with a copied card record is not offered as an SD card.
+- Confirm a root-level legacy `roms-curator.txt` is ignored (the card reads as unregistered) and is never modified or deleted.
 
 ### Frontend tests
 
@@ -285,9 +287,9 @@ On scratch FAT32 and exFAT cards:
 1. Create metadata and verify exact bytes by reopening the file outside ROMnomicon.
 2. Remove and reinsert the card under a different drive letter; verify the friendly name returns.
 3. Edit the metadata and verify the old valid file survives a simulated interrupted update.
-4. Clone the marker to a second scratch card and verify duplicate-ID blocking and both resolution paths.
-5. Confirm the marker survives Compare, ROM upload/download, BIOS upload, unlisted-ROM preview/removal, and safe eject.
-6. Verify a generic removable USB reader can be recognized through a valid marker while fixed internal storage cannot.
+4. Clone `.romnomicon/card.json` to a second scratch card and verify duplicate-ID blocking and both resolution paths.
+5. Confirm the record survives Compare, ROM upload/download, BIOS upload, unlisted-ROM preview/removal, and safe eject.
+6. Verify a generic removable USB reader can be recognized through a valid card record while fixed internal storage cannot.
 
 Do not use an owner's only copy of a card or data for write-path validation.
 
@@ -295,7 +297,7 @@ Do not use an owner's only copy of a card or data for write-path validation.
 
 The feature is complete when:
 
-1. An owner can explicitly create and edit `roms-curator.txt` on a selected mounted SD volume.
+1. Registering a card creates `.romnomicon/card.json` on the selected mounted SD volume; edits preserve `cardId` and `createdAt`, and successful uploads update `lastSyncedAt`.
 2. Reinserting that volume under another drive letter restores its friendly card and device presentation.
 3. Cards remain fully usable without metadata.
 4. The app distinguishes portable `cardId`, backend-managed `deviceId`, and live Windows volume identity.

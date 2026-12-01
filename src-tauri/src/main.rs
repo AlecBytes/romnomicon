@@ -690,12 +690,12 @@ impl State {
 
     fn bind_card(&self, record: &core::CardRecord, drive: &native::MountedDrive) -> Outcome<()> {
         self.update(|settings| {
-            if !record.device_id.is_empty() {
+            if let Some(device) = &record.device {
                 settings.devices.insert(
-                    record.device_id.clone(),
+                    device.id.clone(),
                     DeviceProfile {
-                        name: record.device_name.clone(),
-                        variant: record.device_variant.clone(),
+                        name: device.name.clone(),
+                        variant: device.variant.clone(),
                     },
                 );
             }
@@ -717,27 +717,31 @@ fn prepare_device_assignment(
     current: Option<&core::CardRecord>,
     record: &mut core::CardRecord,
 ) -> Outcome<()> {
-    if record.device_id.is_empty() {
-        if record.device_name.trim().is_empty() && record.device_variant.trim().is_empty() {
-            record.device_name.clear();
-            record.device_variant.clear();
+    let Some(device) = record.device.as_mut() else {
+        return Ok(());
+    };
+    if device.id.is_empty() {
+        if device.name.trim().is_empty() && device.variant.trim().is_empty() {
+            record.device = None;
             return Ok(());
         }
-        if record.device_name.trim().is_empty() {
+        if device.name.trim().is_empty() {
             return Err("Enter a device name when adding a handheld.".into());
         }
-        record.device_id = Uuid::new_v4().to_string();
+        device.id = Uuid::new_v4().to_string();
         return Ok(());
     }
 
-    if let Some(profile) = settings.devices.get(&record.device_id) {
-        record.device_name.clone_from(&profile.name);
-        record.device_variant.clone_from(&profile.variant);
+    if let Some(profile) = settings.devices.get(&device.id) {
+        device.name.clone_from(&profile.name);
+        device.variant.clone_from(&profile.variant);
         return Ok(());
     }
 
-    if current.is_some_and(|saved| saved.device_id == record.device_id)
-        && !record.device_name.trim().is_empty()
+    if current
+        .and_then(|saved| saved.device.as_ref())
+        .is_some_and(|saved| saved.id == device.id)
+        && !device.name.trim().is_empty()
     {
         return Ok(());
     }
@@ -774,12 +778,12 @@ async fn save_card_metadata(
         let _access = state.card_access()?;
         check_card(&root, &identity)?;
         let current = core::cards::inspect(&root);
-        if let Some(saved) = current.record.as_ref() {
-            if saved.card_id != record.card_id {
-                return Err("Card IDs cannot be edited. Use Assign new ID to resolve a clone or duplicate.".into());
-            }
-        } else {
-            record.card_id = Uuid::new_v4().to_string();
+        if current
+            .record
+            .as_ref()
+            .is_some_and(|saved| saved.card_id != record.card_id)
+        {
+            return Err("Card IDs cannot be edited. Use Assign new ID to resolve a clone or duplicate.".into());
         }
         prepare_device_assignment(&state.snapshot()?, current.record.as_ref(), &mut record)?;
         if current
@@ -789,18 +793,19 @@ async fn save_card_metadata(
         {
             return Err("This card ID is mounted more than once. Assign this card a new ID before editing its details.".into());
         }
-        if state
-            .snapshot()?
-            .cards
-            .get(&record.card_id)
-            .is_some_and(|binding| binding.volume_identity != identity)
+        if current.record.is_some()
+            && state
+                .snapshot()?
+                .cards
+                .get(&record.card_id)
+                .is_some_and(|binding| binding.volume_identity != identity)
         {
             return Err("This card ID belongs to a different Windows volume identity. Confirm the identity or assign a new ID.".into());
         }
-        let saved = core::cards::save(
+        let saved = core::cards::update_on_volume(
             &root,
             &identity,
-            record,
+            core::CardChange::Details(record),
             expected_revision.as_deref(),
         )?;
         let binding_result = if saved.warning.is_none() {
@@ -852,12 +857,15 @@ async fn assign_new_card_id(
         let _access = state.card_access()?;
         check_card(&root, &identity)?;
         let current = core::cards::inspect(&root);
-        let mut record = current
-            .record
-            .clone()
-            .ok_or("This card has no valid ROMnomicon details.")?;
-        record.card_id = Uuid::new_v4().to_string();
-        let saved = core::cards::save(&root, &identity, record, current.revision.as_deref())?;
+        if current.record.is_none() {
+            return Err("This card has no valid ROMnomicon details.".into());
+        }
+        let saved = core::cards::update_on_volume(
+            &root,
+            &identity,
+            core::CardChange::NewId,
+            current.revision.as_deref(),
+        )?;
         let binding_result = if saved.warning.is_none() {
             bind_after_card_save(&state, &root, &identity, &saved.file)
         } else {
@@ -1283,13 +1291,67 @@ fn bios_inputs<'a>(
     })
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CopyResponse {
+    #[serde(flatten)]
+    report: CopyReport,
+    card_warning: Option<String>,
+}
+
+/// Whether a finished copy counts as a successful synchronization of the card.
+fn synced_to_card(request: &CopyRequest, report: &CopyReport) -> bool {
+    let uploads = request.artwork_only
+        || request.bios.is_some()
+        || request
+            .selections
+            .iter()
+            .any(|selection| selection.direction == core::CopyDirection::ToCard);
+    uploads && !report.cancelled && report.issues.is_empty()
+}
+
+/// Records `lastSyncedAt` on a registered card after a successful upload. Cards
+/// without valid metadata are left unchanged. Failures are reported as warnings
+/// because the copy itself already succeeded. Callers hold the card locks.
+#[cfg(windows)]
+fn record_card_sync(state: &State, request: &CopyRequest, report: &CopyReport) -> Option<String> {
+    if !synced_to_card(request, report) {
+        return None;
+    }
+    let current = core::cards::inspect(&request.root);
+    if current.status != core::CardStatus::Valid {
+        return None;
+    }
+    let result = state
+        .check_metadata_write(&request.root, &request.identity)
+        .and_then(|_| {
+            core::cards::update_on_volume(
+                &request.root,
+                &request.identity,
+                core::CardChange::Synced,
+                current.revision.as_deref(),
+            )
+        });
+    card_sync_warning(result.map(|saved| saved.warning))
+}
+
+fn card_sync_warning(result: Outcome<Option<String>>) -> Option<String> {
+    match result {
+        Ok(None) => None,
+        Ok(Some(warning)) => Some(warning),
+        Err(error) => Some(format!(
+            "The copy finished, but the card's last synchronization time could not be saved: {error}"
+        )),
+    }
+}
+
 #[tauri::command]
 async fn copy_roms(
     app: AppHandle,
     request: CopyRequest,
     job_id: u32,
     progress: Channel<CopyProgress>,
-) -> Outcome<CopyReport> {
+) -> Outcome<CopyResponse> {
     if request.selections.iter().any(|s|s.direction==core::CopyDirection::ToLibrary){return Err("Use Import from SD, which opens the reviewed import on the Setup page.".into())}
     #[cfg(not(windows))]
     return Err("ROM copying is available on Windows.".into());
@@ -1369,7 +1431,7 @@ async fn copy_roms(
                 },
                 destinations: &request.destinations,
             };
-            match (&request.bios, &request.bios_plan_id) {
+            let report = match (&request.bios, &request.bios_plan_id) {
                 (Some(_), Some(id)) => core::copy_with_bios(
                     &bios_inputs(&request, &settings, &items, &right)?,
                     id,
@@ -1435,7 +1497,9 @@ async fn copy_roms(
                     Ok(report)
                 }
                 _ => Err("Review the BIOS proposal before copying.".into()),
-            }
+            }?;
+            let card_warning = record_card_sync(&state, &request, &report);
+            Ok(CopyResponse { report, card_warning })
         })
         .await;
         *state
@@ -1603,43 +1667,73 @@ mod tests {
         );
     }
 
+    fn proposed_device(id: &str, name: &str, variant: &str) -> Option<core::CardDevice> {
+        Some(core::CardDevice {
+            id: id.into(),
+            name: name.into(),
+            variant: variant.into(),
+        })
+    }
+
     #[test]
     fn device_ids_are_generated_and_known_devices_are_reused() {
         let mut settings = Settings::default();
         let mut new_card = core::CardRecord::new("Games card".into());
-        new_card.device_name = "Anbernic RG280V".into();
-        new_card.device_variant = "Silver".into();
+        new_card.device = proposed_device("", "Anbernic RG280V", "Silver");
         prepare_device_assignment(&settings, None, &mut new_card).unwrap();
-        assert_eq!(
-            Uuid::parse_str(&new_card.device_id).unwrap().to_string(),
-            new_card.device_id
-        );
+        let device = new_card.device.clone().unwrap();
+        assert_eq!(Uuid::parse_str(&device.id).unwrap().to_string(), device.id);
 
         settings.devices.insert(
-            new_card.device_id.clone(),
+            device.id.clone(),
             DeviceProfile {
-                name: new_card.device_name.clone(),
-                variant: new_card.device_variant.clone(),
+                name: device.name.clone(),
+                variant: device.variant.clone(),
             },
         );
         let mut second_card = core::CardRecord::new("System card".into());
-        second_card.device_id.clone_from(&new_card.device_id);
-        second_card.device_name = "Untrusted frontend value".into();
+        second_card.device = proposed_device(&device.id, "Untrusted frontend value", "");
         prepare_device_assignment(&settings, None, &mut second_card).unwrap();
-        assert_eq!(second_card.device_name, "Anbernic RG280V");
-        assert_eq!(second_card.device_variant, "Silver");
+        let second = second_card.device.unwrap();
+        assert_eq!(second.name, "Anbernic RG280V");
+        assert_eq!(second.variant, "Silver");
+
+        let mut blank = core::CardRecord::new("Loose card".into());
+        blank.device = proposed_device("", "  ", "");
+        prepare_device_assignment(&settings, None, &mut blank).unwrap();
+        assert!(blank.device.is_none());
+        blank.device = proposed_device("", "", "Silver");
+        assert!(prepare_device_assignment(&settings, None, &mut blank).is_err());
     }
 
     #[test]
     fn arbitrary_frontend_device_ids_are_rejected_but_existing_cards_import() {
         let settings = Settings::default();
         let mut proposed = core::CardRecord::new("Card".into());
-        proposed.device_id = "typed-by-user".into();
-        proposed.device_name = "Unknown".into();
+        proposed.device = proposed_device("typed-by-user", "Unknown", "");
         assert!(prepare_device_assignment(&settings, None, &mut proposed).is_err());
 
         let current = proposed.clone();
         assert!(prepare_device_assignment(&settings, Some(&current), &mut proposed).is_ok());
+    }
+
+    #[test]
+    fn sync_timestamp_failures_are_warnings_not_copy_errors() {
+        assert_eq!(card_sync_warning(Ok(None)), None);
+        assert_eq!(
+            card_sync_warning(Ok(Some("recheck".into()))).as_deref(),
+            Some("recheck")
+        );
+        assert!(card_sync_warning(Err("Access is denied.".into()))
+            .unwrap()
+            .contains("last synchronization time could not be saved: Access is denied."));
+        let response = serde_json::to_value(CopyResponse {
+            report: CopyReport::default(),
+            card_warning: Some("w".into()),
+        })
+        .unwrap();
+        assert_eq!(response["cardWarning"], "w");
+        assert_eq!(response["copied"], 0);
     }
 
     #[test]

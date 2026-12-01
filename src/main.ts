@@ -48,17 +48,19 @@ const libraryRomArtOptions = [noArtwork, ...mediaOptions.map(({ id, label }) => 
 const onOffOptions = [{ value: true, label: 'On' }, { value: false, label: 'Off' }] as const;
 type CardSlot = 'int' | 'ext' | 'sd1' | 'sd2' | 'single' | 'unknown';
 type CardRole = 'system' | 'games' | 'system-and-games' | 'saves' | 'backup' | 'test' | 'unknown';
+interface CardDevice { id: string; name: string; variant: string; }
+/** Mirrors `.romnomicon/card.json`; the Rust core validates every read and write. */
 interface CardRecord {
-  format: 'roms-curator-card'; schemaVersion: 1; cardId: string; cardName: string;
-  deviceId: string; deviceName: string; deviceVariant: string; slot: CardSlot;
-  role: CardRole; firmware: string; romRoot: string; notes: string;
+  schemaVersion: 1; cardId: string; name: string; device: CardDevice | null;
+  firmware: Firmware | null; slot: CardSlot; role: CardRole; romRoot: string; notes: string;
+  createdAt: string; lastSyncedAt: string | null;
 }
 interface CardFile { status: 'missing' | 'valid' | 'invalid' | 'unsupported'; record: CardRecord | null; revision: string | null; error: string | null; }
 interface CardSaveResult { file: CardFile; warning: string | null; }
 interface Drive { root: string; label: string; identity: string; metadata: CardFile; duplicateId: boolean; identityChanged: boolean; }
 interface Comparison { rows: Row[]; issues: string[]; transferArtwork: ResolvedTransferArtwork; }
 type ComparisonProgress = { phase: 'scan-library' | 'scan-card' } | { phase: 'match-names'; checked: number; total: number };
-interface CopyReport { copied: number; bios_copied: number; artwork_copied: number; artwork_issues: string[]; issues: string[]; cancelled: boolean; }
+interface CopyReport { copied: number; bios_copied: number; artwork_copied: number; artwork_issues: string[]; issues: string[]; cancelled: boolean; cardWarning: string | null; }
 interface CopyProgress { checked: number; total: number; current: string; }
 interface CopyFolderPlan { key: string; direction: 'to-card' | 'to-library'; system: string; label: string; candidates: string[]; proposed: string | null; createOptions: string[]; }
 interface RemovalPreview { files: { path: string; bytes: number }[]; totalBytes: number; }
@@ -1141,14 +1143,19 @@ class RomCurator implements OnInit {
     const letter = drive.root.replace(/[\\/]$/, '');
     const card = drive.metadata.record;
     if (!card) return drive.label ? `${drive.label} · ${letter}` : letter;
-    return `${card.cardName}${card.deviceName ? ` — ${card.deviceName}` : ''} (${letter})`;
+    return `${card.name}${card.device?.name ? ` — ${card.device.name}` : ''} (${letter})`;
+  }
+
+  formatCardTime(value: string | null) {
+    return value ? new Date(value).toLocaleString() : 'Never';
   }
 
   get cardDeviceOptions() {
     const options = Object.entries(this.settings.devices).map(([id, profile]) => ({ id, ...profile }));
     const card = this.cardDraft;
-    if (card?.deviceId && !options.some(option => option.id === card.deviceId)) {
-      options.push({ id: card.deviceId, name: card.deviceName || 'Imported device', variant: card.deviceVariant });
+    const device = card?.device;
+    if (device?.id && !options.some(option => option.id === device.id)) {
+      options.push({ id: device.id, name: device.name || 'Imported device', variant: device.variant });
     }
     return options.sort((left, right) => `${left.name} ${left.variant}`.localeCompare(`${right.name} ${right.variant}`));
   }
@@ -1157,18 +1164,18 @@ class RomCurator implements OnInit {
     const card = this.cardDraft;
     if (!card) return;
     this.cardDeviceChoice = choice;
-    if (choice === '__new__' || !choice) {
-      card.deviceId = '';
-      card.deviceName = '';
-      card.deviceVariant = '';
+    if (!choice) {
+      card.device = null;
+      return;
+    }
+    if (choice === '__new__') {
+      card.device = { id: '', name: '', variant: '' };
       return;
     }
     const profile = this.settings.devices[choice]
-      ?? (card.deviceId === choice ? { name: card.deviceName, variant: card.deviceVariant } : null);
+      ?? (card.device?.id === choice ? { name: card.device.name, variant: card.device.variant } : null);
     if (!profile) return;
-    card.deviceId = choice;
-    card.deviceName = profile.name;
-    card.deviceVariant = profile.variant;
+    card.device = { id: choice, name: profile.name, variant: profile.variant };
   }
 
   openCardDetails(dialog: HTMLDialogElement) {
@@ -1179,15 +1186,15 @@ class RomCurator implements OnInit {
       this.cardRevision = file.revision;
       this.cardDialogError = file.error ?? '';
       if (file.status === 'valid' && file.record) {
-        this.cardDraft = { ...file.record };
-        this.cardDeviceChoice = file.record.deviceId;
+        this.cardDraft = { ...file.record, device: file.record.device ? { ...file.record.device } : null };
+        this.cardDeviceChoice = file.record.device?.id ?? '';
       } else if (file.status === 'missing') {
         const relative = this.sdFolder?.toLowerCase().startsWith(drive.root.toLowerCase())
           ? this.sdFolder.slice(drive.root.length).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '') : '';
         this.cardDraft = {
-          format: 'roms-curator-card', schemaVersion: 1, cardId: '',
-          cardName: drive.label.trim(), deviceId: '', deviceName: '', deviceVariant: '',
-          slot: 'unknown', role: 'unknown', firmware: '', romRoot: relative, notes: '',
+          schemaVersion: 1, cardId: '', name: drive.label.trim(), device: null,
+          firmware: this.firmware || null, slot: 'unknown', role: 'unknown', romRoot: relative, notes: '',
+          createdAt: '', lastSyncedAt: null,
         };
         this.cardDeviceChoice = '';
       } else {
@@ -1303,12 +1310,7 @@ class RomCurator implements OnInit {
       this.genericBiosFolder = null;
     }
     this.selectedDrive = drive;
-    if (changed && drive?.metadata.record?.firmware) {
-      const saved = drive.metadata.record.firmware.toLowerCase();
-      this.firmware = this.firmwareOptions.find(option =>
-        option.id === saved || option.label.toLowerCase() === saved ||
-        (option.id === 'adam' && saved === 'adam image'))?.id ?? '';
-    }
+    if (changed) this.firmware = drive?.metadata.record?.firmware ?? '';
     this.sdFolder = null;
     this.needsSdFolder = false;
     this.sdFallback = null;

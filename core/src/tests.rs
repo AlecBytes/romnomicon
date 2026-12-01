@@ -289,6 +289,25 @@ pub(crate) mod windows {
     }
 
     #[test]
+    fn card_metadata_directory_is_protected_from_scans_and_removal() {
+        let (_guard, library, card) = fixture();
+        assert!(protected(".romnomicon") && protected(".ROMNOMICON"));
+        assert!(rom_path(".romnomicon/card.json").is_err());
+        put(&card, ".romnomicon/card.json", b"{}");
+        put(&card, ".romnomicon/GB/Extra.gb", b"not a rom");
+        put(&card, "GB/Extra.gb", b"unlisted");
+        let items = [ListItem::from_library("gb/Keep.gb").unwrap()];
+        let review = preview_removal(&library, &card, &items).unwrap();
+        assert_eq!(
+            review.files.iter().map(|file| file.path.as_str()).collect::<Vec<_>>(),
+            ["GB/Extra.gb"]
+        );
+        remove_unlisted(&library, &card, &items, &review, || Ok(())).unwrap();
+        assert!(card.join(".romnomicon/card.json").is_file());
+        assert!(card.join(".romnomicon/GB/Extra.gb").is_file());
+    }
+
+    #[test]
     fn refuses_stale_removal_previews_and_incomplete_disc_sets() {
         let (_guard, library, card) = fixture();
         put(&card, "GB/Extra.gb", b"original");

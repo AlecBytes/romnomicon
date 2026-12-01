@@ -20,7 +20,7 @@ pub use artwork::{
     read_artwork, read_artwork_from, ArtworkInventory, ArtworkKind, ArtworkSource,
     MAX_ARTWORK_BYTES,
 };
-pub use cards::{CardFile, CardRecord, CardRole, CardSlot, CardStatus};
+pub use cards::{CardChange, CardDevice, CardFile, CardRecord, CardRole, CardSlot, CardStatus};
 
 pub use systems::{
     active_mappings, classify_folders, known_system, mapped_system, normalize_folder,
@@ -200,6 +200,7 @@ fn protected(part: &str) -> bool {
             | "settings"
             | "states"
             | "savestates"
+            | ".romnomicon"
             | ".userdata"
             | ".tmp_update"
             | ".previews"

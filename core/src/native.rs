@@ -127,7 +127,7 @@ fn is_sd_card(root: &Path) -> bool {
         || (drive_bus(data) == Some(7)
             && data.get(10) == Some(&1)
             && (sd_rom_folder(root, None).is_ok_and(|folder| folder.is_some())
-                || crate::cards::valid_marker(root)))
+                || crate::cards::valid_card_file(root)))
 }
 
 #[cfg(windows)]
@@ -404,7 +404,7 @@ mod card_publish_tests {
             std::env::temp_dir().join(format!("rom-curator-card-publish-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&directory).unwrap();
         let partial = directory.join("card.partial");
-        let destination = directory.join("roms-curator.txt");
+        let destination = directory.join("published.txt");
         let mut staged = stage(&partial).unwrap();
         staged.write_all(b"verified card details").unwrap();
         staged.sync_all().unwrap();
