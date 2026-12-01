@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare Endpoint Tests</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #66645e; --line: #dedbd2;
+  --accent: #5b3fd0; --accent-ink: #ffffff; --code: #f0eee8;
+  --pass: #1f7a3f; --pass-bg: #e3f3e8; --fail: #b3261e; --fail-bg: #fbe6e4;
+  --block: #9a5b00; --block-bg: #fdf0db; --skip: #5c5c5c; --skip-bg: #ececec;
+  --note: #f4f1ff; --note-line: #c9bdf5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a3a199; --line: #34332f;
+    --accent: #a694ff; --accent-ink: #151514; --code: #2a2a27;
+    --pass: #6fd08f; --pass-bg: #1d3325; --fail: #ff8a80; --fail-bg: #3a2120;
+    --block: #f0b45a; --block-bg: #3a2c16; --skip: #b5b5b5; --skip-bg: #2c2c2c;
+    --note: #25213a; --note-line: #4b3f88;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a3a199; --line: #34332f;
+  --accent: #a694ff; --accent-ink: #151514; --code: #2a2a27;
+  --pass: #6fd08f; --pass-bg: #1d3325; --fail: #ff8a80; --fail-bg: #3a2120;
+  --block: #f0b45a; --block-bg: #3a2c16; --skip: #b5b5b5; --skip-bg: #2c2c2c;
+  --note: #25213a; --note-line: #4b3f88;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 0 16px 80px; }
+header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+.top-inner { max-width: 980px; margin: 0 auto; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+h1 { font-size: 20px; margin: 0; flex: 1 1 auto; }
+h2 { font-size: 17px; margin: 0; }
+.bar { flex: 1 1 100%; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; display: flex; }
+.bar span { display: block; height: 100%; }
+.counts { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.chip { padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; }
+button, select { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.intro { margin: 20px 0; color: var(--muted); }
+.intro p { margin: 6px 0; }
+section.group { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin: 14px 0; }
+section.group > details > summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+section.group > details > summary::-webkit-details-marker { display: none; }
+section.group > details > summary::before { content: "\25B8"; color: var(--muted); transition: transform .15s; }
+section.group > details[open] > summary::before { transform: rotate(90deg); }
+.group-meta { color: var(--muted); font-size: 13px; margin-left: auto; }
+.group-body { padding: 0 16px 8px; }
+.group-desc { color: var(--muted); margin: 0 0 8px; }
+article.test { border-top: 1px solid var(--line); padding: 14px 0; }
+article.test.hidden { display: none; }
+.test-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.test-id { font-family: Consolas, monospace; font-size: 12px; color: var(--muted); }
+.test-title { font-weight: 600; flex: 1 1 260px; }
+.tag { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border: 1px dashed var(--line); border-radius: 4px; padding: 0 5px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; margin-top: 6px; }
+@media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
+.cols h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 6px 0 2px; }
+.cols ol, .cols ul { margin: 0; padding-left: 20px; }
+.cols li { margin: 2px 0; }
+.known { margin-top: 8px; background: var(--note); border-left: 3px solid var(--note-line); padding: 6px 10px; border-radius: 4px; font-size: 14px; }
+code, .cmd { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; background: var(--code); border-radius: 4px; padding: 1px 4px; overflow-wrap: anywhere; }
+.cmdrow { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0; }
+.cmdrow .cmd { flex: 1; padding: 6px 8px; display: block; white-space: pre-wrap; }
+.status { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+.status button[aria-pressed="true"][data-s="pass"] { background: var(--pass-bg); color: var(--pass); border-color: var(--pass); }
+.status button[aria-pressed="true"][data-s="fail"] { background: var(--fail-bg); color: var(--fail); border-color: var(--fail); }
+.status button[aria-pressed="true"][data-s="blocked"] { background: var(--block-bg); color: var(--block); border-color: var(--block); }
+.status button[aria-pressed="true"][data-s="skip"] { background: var(--skip-bg); color: var(--skip); border-color: var(--skip); }
+textarea { width: 100%; min-height: 38px; margin-top: 8px; font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; resize: vertical; }
+.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <h1>Compare endpoint manual tests</h1>
+    <div class="tools">
+      <select id="filter" aria-label="Show tests">
+        <option value="all">All tests</option>
+        <option value="todo">Not yet run</option>
+        <option value="fail">Failed or blocked</option>
+      </select>
+      <button id="expand">Expand all</button>
+      <button id="copy" class="primary">Copy results</button>
+      <button id="download">Download .md</button>
+      <button id="reset">Reset</button>
+      <button id="theme" aria-label="Toggle theme">Theme</button>
+    </div>
+    <div class="counts" id="counts" aria-live="polite"></div>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+  </div>
+</header>
+<main>
+  <div class="intro">
+    <p>Tests Compare's Source and Destination choices (SD cards phase 3). Run the sections in order.</p>
+    <p><strong>Safety:</strong> write only to a new scratch folder and to <strong>disposable</strong> SD cards. Never use your only copy of a card. <code>D:\RetroGames\ROMS</code> is used as a source only.</p>
+    <p>Results and notes save in this browser as you go. When you finish or get stuck, click <strong>Copy results</strong> and paste the Markdown into the chat.</p>
+  </div>
+  <div id="groups"></div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const ROMS = String.raw`D:\RetroGames\ROMS`;
+const SCRATCH = String.raw`D:\RetroGames\ROMnomicon-Compare-Test`;
+const EXE = String.raw`D:\RetroGames\Tools\ROMnomicon\target\x86_64-pc-windows-msvc\release\ROMnomicon.exe`;
+const c = s => `<code>${s}</code>`;
+
+const GROUPS = [
+{ id: 's1', title: '1. Setup and existing list upload', desc: 'The starting selection is a saved list going to an SD card.', tests: [
+  { id: '1.1', title: 'Launch and default selection', cmds: [EXE],
+    steps: ['Start the executable above and open <b>Compare</b>.', `Create two empty folders: ${c(SCRATCH + '\\A')} and ${c(SCRATCH + '\\B')}.`],
+    expect: ['Source is <b>Saved ROM list</b>, Destination is <b>SD card</b>, and Compare explains what is still missing.'] },
+  { id: '1.2', title: 'List to card still works', tag: 'disposable card',
+    steps: ['Pick a small list and the card, then <b>Compare</b>.', 'Upload one row, then <b>Upload ROMs</b>. Review artwork if asked.', 'Open <b>BIOS</b> results with Include BIOS on, review <b>Upload BIOS</b>, and cancel.', 'Open <b>Remove Unlisted ROMs…</b>, read the preview, and cancel.'],
+    expect: ['Behaves as before. Only missing files are added, existing files are kept, and results refresh.', 'Cancelled reviews change nothing.', 'A registered card updates <b>Last upload</b> on SD Cards.'] },
+  { id: '1.3', title: 'Handoff from SD Cards', tag: 'disposable card',
+    steps: ['Give a card a default list and press <b>Compare</b> on SD Cards.', 'Clear the default list and press <b>Compare</b> again.'],
+    expect: ['First: card and list are prefilled. Second: card is prefilled and the list shows <b>Choose a list</b>.', 'Nothing is compared or copied by itself.'] },
+]},
+{ id: 's2', title: '2. Directories', desc: 'Read-only comparison and additive export.', tests: [
+  { id: '2.1', title: 'Export a list into an empty directory',
+    steps: [`Source: a small list that includes a disc game. Destination: <b>Custom directory</b> ${c(SCRATCH + '\\A')}.`, '<b>Compare</b>, then <b>Export ROMs</b>. Approve the suggested system folders.'],
+    expect: ['Nothing is written before you approve.', 'ROMs and their disc tracks appear in the folder. A second comparison shows them as matching.', 'No artwork, BIOS or removal buttons are shown.'] },
+  { id: '2.2', title: 'Directory to directory',
+    steps: [`Source ${c(SCRATCH + '\\A')}, destination ${c(SCRATCH + '\\B')}. Compare, expand <b>ROMs</b>, then export one row and then all.`, `Edit one exported file in B (for example append text), then compare again and check ${c('A')} is unchanged.`],
+    expect: ['Source-only entries are listed by system; a disc game is one row.', 'Only missing entries are added. The edited file still shows as a filename match and is not overwritten.'] },
+  { id: '2.3', title: 'Large real source stays read-only',
+    steps: [`Source ${c(ROMS)}, destination ${c(SCRATCH + '\\B')}. Map any unknown folders. <b>Compare</b>.`, 'Press <b>Compare again</b> and then <b>Cancel comparison</b> while it scans. Do not export.'],
+    expect: ['Progress is shown, results are grouped by system, and filters and search work.', 'Cancel stops with "Comparison cancelled". Nothing changes in either folder.'] },
+  { id: '2.4', title: 'Unsafe destinations are refused',
+    steps: ['Compare a folder with itself, then with one of its subfolders as destination.', 'Choose the managed library folder (or its Roms folder) as a directory destination.'],
+    expect: ['Comparison works but transfer buttons are disabled with a reason.'] },
+]},
+{ id: 's3', title: '3. Library and cards', desc: '', tests: [
+  { id: '3.1', title: 'Library as source and as destination', tag: 'disposable card',
+    steps: ['Source <b>Managed library</b>, destination the card. Compare.', 'Source the card, destination <b>Managed library (read-only)</b>. Compare, then use a row’s <b>Import</b>.'],
+    expect: ['First: every library entry plus card-only entries are listed; upload is available.', 'Second: no upload button; Import opens Setup with the card folder as the source, for review.'] },
+  { id: '3.2', title: 'Card to card', tag: 'two disposable cards',
+    steps: ['Source one card, destination another. Compare and copy one ROM.', 'Select the same card on both sides.'],
+    expect: ['The ROM is added only to the destination card.', 'The same card on both sides cannot be transferred.'] },
+  { id: '3.3', title: 'Stale review and removed drive', tag: 'disposable card',
+    steps: ['Compare a directory with a card. Remove the card, then press the upload button.', 'Compare a list with a folder, edit the list on ROM Lists, return and export.'],
+    expect: ['Each transfer is refused or cleared and asks you to compare again. No partial files remain.'] },
+  { id: '3.4', title: 'Card conflict', tag: 'optional',
+    steps: ['Use a card whose identity changed (or a cloned marker) as destination, then as source.'],
+    expect: ['As destination: transfers disabled with the reason. As source: comparison still works.'] },
+]},
+{ id: 's4', title: '4. Without a library', desc: 'Optional: needs a Windows profile or app data with no library configured.', tests: [
+  { id: '4.1', title: 'Compare two folders with no library', tag: 'optional',
+    steps: ['With no active library, open <b>Compare</b>, choose two directories, compare and export.'],
+    expect: ['List and library choices are disabled; directory and card comparison and export work.'] },
+]},
+];
+
+const KEY = 'romnomicon-compare-endpoints-v1';
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { state = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable */ } };
+const all = GROUPS.flatMap(g => g.tests);
+const LABELS = { pass: 'Pass', fail: 'Fail', blocked: 'Blocked', skip: 'Skip' };
+const COLORS = { pass: 'var(--pass)', fail: 'var(--fail)', blocked: 'var(--block)', skip: 'var(--skip)' };
+
+function render() {
+  const host = document.getElementById('groups');
+  host.innerHTML = GROUPS.map(g => `
+    <section class="group" id="${g.id}"><details open><summary><h2>${g.title}</h2><span class="group-meta" data-gm="${g.id}"></span></summary>
+    <div class="group-body"><p class="group-desc">${g.desc}</p>
+    ${g.tests.map(t => `
+      <article class="test" data-id="${t.id}">
+        <div class="test-head"><span class="test-id">${t.id}</span><span class="test-title">${t.title}</span>${t.tag ? `<span class="tag">${t.tag}</span>` : ''}</div>
+        ${(t.cmds || []).map(x => `<div class="cmdrow"><span class="cmd">${esc(x)}</span><button data-copy="${esc(x)}">Copy</button></div>`).join('')}
+        <div class="cols">
+          <div><h3>Steps</h3><ol>${t.steps.map(s => `<li>${s}</li>`).join('')}</ol></div>
+          <div><h3>Expected</h3><ul>${t.expect.map(s => `<li>${s}</li>`).join('')}</ul></div>
+        </div>
+        ${t.known ? `<div class="known"><b>Known behavior:</b> ${t.known}</div>` : ''}
+        <div class="status" role="group" aria-label="Result for ${t.id}">
+          ${Object.keys(LABELS).map(s => `<button data-s="${s}" data-t="${t.id}" aria-pressed="${state[t.id]?.s === s}">${LABELS[s]}</button>`).join('')}
+        </div>
+        <textarea data-n="${t.id}" placeholder="Notes: what you saw, error text, screenshots taken…" aria-label="Notes for ${t.id}">${esc(state[t.id]?.n || '')}</textarea>
+      </article>`).join('')}
+    </div></details></section>`).join('');
+  update();
+}
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function update() {
+  const tally = { pass: 0, fail: 0, blocked: 0, skip: 0 };
+  all.forEach(t => { const s = state[t.id]?.s; if (s) tally[s]++; });
+  const done = Object.values(tally).reduce((a, b) => a + b, 0);
+  document.getElementById('counts').innerHTML =
+    `<span class="chip">${done}/${all.length} run</span>` + Object.keys(LABELS).map(s => `<span class="chip" style="color:${COLORS[s]}">${LABELS[s]} ${tally[s]}</span>`).join('');
+  document.getElementById('bar').innerHTML = Object.keys(LABELS).map(s => `<span style="width:${tally[s] * 100 / all.length}%;background:${COLORS[s]}"></span>`).join('');
+  GROUPS.forEach(g => {
+    const n = g.tests.filter(t => state[t.id]?.s).length;
+    const bad = g.tests.filter(t => ['fail', 'blocked'].includes(state[t.id]?.s)).length;
+    document.querySelector(`[data-gm="${g.id}"]`).textContent = `${n}/${g.tests.length} run${bad ? ` · ${bad} need attention` : ''}`;
+  });
+  const f = document.getElementById('filter').value;
+  document.querySelectorAll('article.test').forEach(a => {
+    const s = state[a.dataset.id]?.s;
+    a.classList.toggle('hidden', (f === 'todo' && !!s) || (f === 'fail' && !['fail', 'blocked'].includes(s)));
+  });
+}
+function markdown() {
+  const strip = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
+  let md = `# ROMnomicon Compare endpoint test results\n\nRun on ${new Date().toLocaleString()}\n\n`;
+  GROUPS.forEach(g => {
+    md += `## ${g.title}\n\n`;
+    g.tests.forEach(t => {
+      const r = state[t.id] || {};
+      md += `- **${t.id} ${t.title}**: ${r.s ? LABELS[r.s].toUpperCase() : 'not run'}`;
+      if (r.n && r.n.trim()) md += `\n  - Notes: ${r.n.trim().replace(/\n/g, '\n    ')}`;
+      if (['fail', 'blocked'].includes(r.s)) md += `\n  - Expected: ${t.expect.map(strip).join(' / ')}`;
+      md += '\n';
+    });
+    md += '\n';
+  });
+  return md;
+}
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800); }
+async function copyText(text, msg) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast(msg);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.s) {
+    const id = b.dataset.t; state[id] = state[id] || {};
+    state[id].s = state[id].s === b.dataset.s ? undefined : b.dataset.s;
+    b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(state[id].s === x.dataset.s)));
+    save(); update();
+  } else if (b.dataset.copy !== undefined) copyText(b.dataset.copy, 'Command copied');
+});
+document.addEventListener('input', e => {
+  const id = e.target.dataset?.n; if (!id) return;
+  state[id] = state[id] || {}; state[id].n = e.target.value; save();
+});
+document.getElementById('filter').addEventListener('change', update);
+document.getElementById('copy').addEventListener('click', () => copyText(markdown(), 'Results copied as Markdown'));
+document.getElementById('download').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([markdown()], { type: 'text/markdown' }));
+  a.download = `romnomicon-manual-test-results-${new Date().toISOString().slice(0, 10)}.md`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+document.getElementById('reset').addEventListener('click', () => {
+  if (!confirm('Clear all results and notes on this page?')) return;
+  state = {}; save(); render();
+});
+document.getElementById('expand').addEventListener('click', e => {
+  const ds = [...document.querySelectorAll('section.group > details')];
+  const open = !ds.every(d => d.open);
+  ds.forEach(d => d.open = open);
+  e.target.textContent = open ? 'Collapse all' : 'Expand all';
+});
+document.getElementById('theme').addEventListener('click', () => {
+  const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  r.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem(KEY + '-theme', r.dataset.theme); } catch {}
+});
+try { const t = localStorage.getItem(KEY + '-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+render();
+document.getElementById('expand').textContent = 'Collapse all';
+</script>
+</body>
+</html>

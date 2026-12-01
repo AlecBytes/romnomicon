@@ -428,8 +428,8 @@ pub(crate) mod windows {
         assert!(matches!(
             progress.as_slice(),
             [
-                ComparisonProgress::ScanLibrary,
-                ComparisonProgress::ScanCard,
+                ComparisonProgress::ScanSource,
+                ComparisonProgress::ScanDestination,
                 ComparisonProgress::MatchNames {
                     checked: 0,
                     total: 6
@@ -568,6 +568,132 @@ pub(crate) mod windows {
                 .rows[0]
                 .status,
             "matching"
+        );
+    }
+
+    fn scanned<'a>(root: &'a Path, name: &'a str) -> InventorySide<'a> {
+        InventorySide {
+            root,
+            items: None,
+            name,
+        }
+    }
+
+    fn statuses(comparison: &Comparison) -> Vec<(String, &'static str)> {
+        comparison
+            .rows
+            .iter()
+            .map(|row| (format!("{}/{}", row.system, row.path), row.status))
+            .collect()
+    }
+
+    #[test]
+    fn compares_whole_directories_by_system_and_filename_without_writing() {
+        let (_guard, a, b) = fixture();
+        put(&a, "GB/Both.gb", b"source bytes");
+        put(&b, "Game Boy (GB)/Both.gb", b"different bytes");
+        put(&a, "GB/Source.gb", b"source");
+        put(&b, "Genesis/Destination.md", b"destination");
+        put(&a, "PS/Disc.cue", b"FILE \"Track.bin\" BINARY\n");
+        put(&a, "PS/Track.bin", b"track");
+        put(&a, "Saves/Keep.gb", b"protected");
+        let (items, comparison) = compare_inventories(
+            scanned(&a, "Source"),
+            scanned(&b, "Destination"),
+            |_| {},
+            &|| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(
+            statuses(&comparison),
+            [
+                ("gb/Both.gb".to_owned(), "matching"),
+                ("gb/Source.gb".to_owned(), "only-a"),
+                ("megadrive/Destination.md".to_owned(), "only-b"),
+                // The track belongs to the cue entry, so it has no row of its own.
+                ("psx/Disc.cue".to_owned(), "only-a"),
+            ]
+        );
+        assert_eq!(items.len(), comparison.rows.len());
+        assert!(!b.join("GB").exists() && !b.join("PS").exists());
+
+        // The same rows drive a reviewed additive export, dependencies included.
+        let destinations = BTreeMap::from([("to-card:psx".to_owned(), "PS".to_owned())]);
+        let selections = [1, 3].map(|index| CopySelection {
+            index,
+            direction: CopyDirection::ToCard,
+        });
+        let report = copy_missing_with(
+            &a,
+            &b,
+            &items,
+            &selections,
+            || Ok(()),
+            &CopyControl {
+                cancelled: &|| false,
+                progress: &|_| {},
+                destinations: &destinations,
+            },
+        )
+        .unwrap();
+        assert_eq!(report.copied, 2, "{:?}", report.issues);
+        assert_eq!(fs::read(b.join("Game Boy (GB)/Source.gb")).unwrap(), b"source");
+        assert_eq!(fs::read(b.join("PS/Track.bin")).unwrap(), b"track");
+        assert_eq!(fs::read(b.join("Game Boy (GB)/Both.gb")).unwrap(), b"different bytes");
+        assert_eq!(fs::read(a.join("GB/Source.gb")).unwrap(), b"source");
+    }
+
+    #[test]
+    fn inventory_comparison_flags_ambiguous_and_broken_entries_and_honors_cancel() {
+        let (_guard, a, b) = fixture();
+        put(&a, "GB/One/Twice.gb", b"one");
+        put(&a, "GB/Two/Twice.gb", b"two");
+        put(&a, "PS/Broken.cue", b"FILE \"Missing.bin\" BINARY\n");
+        let (_, comparison) = compare_inventories(
+            scanned(&a, "Source"),
+            scanned(&b, "Destination"),
+            |_| {},
+            &|| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(
+            statuses(&comparison),
+            [
+                ("gb/One/Twice.gb".to_owned(), "needs-review"),
+                ("psx/Broken.cue".to_owned(), "needs-review"),
+            ]
+        );
+        assert!(comparison.rows[0].left_ambiguous);
+        assert!(!comparison.rows[1].left_blocked.is_empty());
+        assert!(comparison.issues.iter().any(|issue| issue.starts_with("Source: ")));
+        let cancelled = compare_inventories(
+            scanned(&a, "Source"),
+            scanned(&b, "Destination"),
+            |_| {},
+            &|| Err("Comparison cancelled.".into()),
+        );
+        assert!(cancelled.err().unwrap().contains("cancelled"));
+    }
+
+    #[test]
+    fn inventory_comparison_uses_indexed_items_for_one_side() {
+        let (_guard, a, b) = fixture();
+        put(&a, "GB/Indexed.gb", b"indexed");
+        put(&a, "GB/Unindexed.gb", b"unindexed");
+        put(&b, "GB/Card.gb", b"card");
+        let source = InventorySide {
+            root: &a,
+            items: Some(vec![ListItem::from_library("GB/Indexed.gb").unwrap()]),
+            name: "Library",
+        };
+        let (_, comparison) =
+            compare_inventories(source, scanned(&b, "Destination"), |_| {}, &|| Ok(())).unwrap();
+        assert_eq!(
+            statuses(&comparison),
+            [
+                ("gb/Card.gb".to_owned(), "only-b"),
+                ("gb/Indexed.gb".to_owned(), "only-a"),
+            ]
         );
     }
 }

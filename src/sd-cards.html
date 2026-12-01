@@ -108,9 +108,7 @@
               @if (canEditDetails(card) && card.status === 'connected') {
                 <button type="button" (click)="openDetails(card, detailsDialog)" [disabled]="!!busy">Manage</button>
               }
-              @if (hasLibrary) {
-                <button type="button" [class.primary]="card.status === 'connected'" (click)="openCompare(card)" [disabled]="!!busy">Compare</button>
-              }
+              <button type="button" [class.primary]="card.status === 'connected'" (click)="openCompare(card)" [disabled]="!!busy">Compare</button>
               <button type="button" class="quiet" (click)="openInExplorer(card)" [disabled]="!!busy">Open in Explorer</button>
               <button type="button" class="quiet" (click)="importFromCard(card)" [disabled]="!!busy">Import from SD</button>
               <button type="button" class="quiet" (click)="eject(card, ejectDialog)" [disabled]="!!busy">Eject</button>

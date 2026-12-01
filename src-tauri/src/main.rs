@@ -7,6 +7,7 @@ use core::{
 };
 mod artwork;
 mod cards;
+mod compare;
 mod library_display;
 mod managed;
 #[cfg(windows)]
@@ -210,6 +211,7 @@ struct State {
     mappings_path: PathBuf,
     _instance: fs::File,
     copying: Mutex<Option<ActiveCopy>>,
+    compare: compare::CompareState,
     card_write: Mutex<()>,
     card_access: RwLock<()>,
     artwork: Mutex<ArtworkRegistry>,
@@ -370,7 +372,7 @@ async fn scan_folder_layout(
         if folder != sd_folder {
             return Err("The SD card ROM folder changed. Refresh the drive list.".into());
         }
-        let result = core::classify_folders(&folder, &state.mappings_snapshot()?)?;
+        let result = compare::card_layout(&folder, &state.mappings_snapshot()?)?;
         check_card(&root, &identity)?;
         Ok(result)
     })
@@ -1007,56 +1009,6 @@ fn catalogue_entries(folder: &Path) -> Outcome<Vec<(ListItem, Option<ArtworkSour
 }
 
 #[tauri::command]
-async fn compare_folders(
-    app: AppHandle,
-    profile_id: String,
-    root: PathBuf,
-    identity: String,
-    fallback: Option<PathBuf>,
-    sd_folder: PathBuf,
-    progress: Channel<ComparisonProgress>,
-    artwork_firmware: Option<core::bios::Firmware>,
-    transfer_artwork: Option<core::TransferArtwork>,
-) -> Outcome<CompareResults> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<State>();
-        let _access = state.card_access()?;
-        let settings=state.snapshot()?;
-        let left = settings
-            .left
-            .as_deref()
-            .ok_or("Choose the Local ROM Library.")?;
-        let right = checked_sd_folder(&root, &identity, fallback.as_deref())?
-            .ok_or("Choose the ROM folder on the SD card.")?;
-        if right != sd_folder {
-            return Err("The SD card ROM folder changed. Refresh the drive list.".into());
-        }
-        let lib=managed::card_library(&settings,&identity)?;
-        let lists = lib.lists()?;
-        let profile = find_profile(&lists, &profile_id)?;
-        let items = list_items(profile)?;
-        let resolved = transfer_artwork.unwrap_or_default().resolve(artwork_firmware, profile.artwork_type);
-        let report_progress = |update| {
-            let _ = progress.send(update);
-        };
-        let result = core::compare(left, &right, &items, report_progress)?;
-        check_card(&root, &identity)?;
-        #[cfg(windows)]
-        let result = {
-            let store = artwork::managed_store(&state, left)?;
-            let art = artwork::proposed_art(&store, resolved.kind, left, &result, &BTreeMap::new(), true,
-                artwork_firmware == Some(core::bios::Firmware::Minui));
-            state.artworks()?.comparison(result, art, &store, resolved, left)
-        };
-        #[cfg(not(windows))]
-        let result = state.artworks()?.comparison(result, resolved);
-        Ok(result)
-    })
-    .await
-    .map_err(describe)?
-}
-
-#[tauri::command]
 async fn read_rom_artwork(
     app: AppHandle,
     reference: String,
@@ -1124,11 +1076,8 @@ fn check_card(root: &Path, identity: &str) -> Outcome<()> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CopyRequest {
-    profile_id: String,
-    root: PathBuf,
-    identity: String,
-    fallback: Option<PathBuf>,
-    sd_folder: PathBuf,
+    /// The comparison being acted on; it supplies the endpoints and items.
+    session: String,
     selections: Vec<CopySelection>,
     bios: Option<BiosOptions>,
     bios_plan_id: Option<String>,
@@ -1153,14 +1102,12 @@ impl CopyRequest {
         self.artwork_firmware == Some(core::bios::Firmware::Minui)
     }
 }
-fn validate_destination_approvals(request: &CopyRequest, card: &std::path::Path, library: &std::path::Path) -> Outcome<()> {
+fn validate_destination_approvals(request: &CopyRequest, destination: &std::path::Path) -> Outcome<()> {
     for (key, folder) in &request.destinations {
         let (direction, system) = key.split_once(':').ok_or("Invalid approved destination.")?;
-        let root = match direction {
-            "to-card" => card,
-            "to-library" => library,
-            _ => return Err("Invalid approved destination direction.".into()),
-        };
+        if direction != "to-card" {
+            return Err("Invalid approved destination direction.".into());
+        }
         let mut components = std::path::Path::new(folder).components();
         if !matches!(components.next(), Some(std::path::Component::Normal(_))) || components.next().is_some() {
             return Err("Approved destinations must be folders directly inside the destination root.".into());
@@ -1168,7 +1115,7 @@ fn validate_destination_approvals(request: &CopyRequest, card: &std::path::Path,
         if core::system_id(folder) != system {
             return Err("The approved folder does not match the requested system.".into());
         }
-        let path = root.join(folder);
+        let path = destination.join(folder);
         if request.existing_destinations.contains(key) {
             let metadata = std::fs::symlink_metadata(&path).map_err(|_| "The approved folder no longer exists. Review destinations again.")?;
             if !metadata.is_dir() || metadata.file_type().is_symlink() {
@@ -1202,29 +1149,18 @@ async fn preview_copy_folders(
         let state = app.state::<State>();
         let _access = state.card_access()?;
         let settings = state.snapshot()?;
-        let lib=managed::card_library(&settings,&request.identity)?;
-        let items = profile_items(&lib.lists()?, &request.profile_id)?;
-        lib.check_list(&items)?;
-        let library = settings.left.ok_or("Choose the Local ROM Library.")?;
-        let card = checked_sd_folder(
-            &request.root,
-            &request.identity,
-            request.fallback.as_deref(),
-        )?
-        .ok_or("Choose the ROM folder on the SD card.")?;
-        if card != request.sd_folder {
-            return Err("The SD card ROM folder changed. Refresh and compare again.".into());
-        }
+        let session = state.compare.session(&request.session)?;
+        compare::check_selections(&session, &request.selections)?;
+        let (_, destination) = compare::transfer_roots(&state, &settings, &session)?;
+        compare::check_managed_source(&settings, &session, &request.selections)?;
         let mut seen = std::collections::BTreeSet::new();
         let mut plans = Vec::new();
         for selection in &request.selections {
-            let item = items
+            let item = session
+                .items
                 .get(selection.index)
-                .ok_or("Compare the current list again.")?;
-            let (direction, destination) = match selection.direction {
-                core::CopyDirection::ToCard => ("to-card", card.as_path()),
-                core::CopyDirection::ToLibrary => ("to-library", library.as_path()),
-            };
+                .ok_or("Compare again.")?;
+            let direction = "to-card";
             let key = format!("{direction}:{}", item.system);
             if !seen.insert(key.clone()) {
                 continue;
@@ -1236,7 +1172,7 @@ async fn preview_copy_folders(
             let candidates = if root_is_system {
                 Vec::new()
             } else {
-                core::matching_system_folders(destination, &item.system)?
+                core::matching_system_folders(&destination, &item.system)?
             };
             if root_is_system || candidates.len() == 1 {
                 continue;
@@ -1258,7 +1194,7 @@ async fn preview_copy_folders(
                 candidates,
             });
         }
-        check_card(&request.root, &request.identity)?;
+        compare::check_destination(&state, &session)?;
         Ok(plans)
     })
     .await
@@ -1271,22 +1207,12 @@ async fn preview_bios(app: AppHandle, request: CopyRequest) -> Outcome<BiosPrevi
         let state = app.state::<State>();
         let _access = state.card_access()?;
         let settings = state.snapshot()?;
-        let lib=managed::card_library(&settings,&request.identity)?;
-        let items = profile_items(&lib.lists()?, &request.profile_id)?;
-        lib.check_list(&items)?;
-        let right = checked_sd_folder(
-            &request.root,
-            &request.identity,
-            request.fallback.as_deref(),
-        )?
-        .ok_or("Choose the ROM folder on the SD card.")?;
-        if right != request.sd_folder {
-            return Err("The SD card ROM folder changed. Refresh and compare again.".into());
-        }
-        let plan = bios::preview(&bios_inputs(&request, &settings, &items, &right)?, &|| {
-            Ok(())
-        })?;
-        check_card(&request.root, &request.identity)?;
+        let session = state.compare.session(&request.session)?;
+        let (_, right) = compare::session_roots(&settings, &session)?;
+        compare::check_managed_source(&settings, &session, &request.selections)?;
+        let inputs = bios_inputs(&request, &settings, &session, &right)?;
+        let plan = bios::preview(&inputs, &|| Ok(()))?;
+        check_card(inputs.card, inputs.identity)?;
         Ok(plan)
     })
     .await
@@ -1296,9 +1222,12 @@ async fn preview_bios(app: AppHandle, request: CopyRequest) -> Outcome<BiosPrevi
 fn bios_inputs<'a>(
     request: &'a CopyRequest,
     settings: &'a Settings,
-    items: &'a [ListItem],
+    session: &'a compare::Session,
     right: &'a Path,
 ) -> Outcome<BiosInputs<'a>> {
+    let (card, identity) = session
+        .managed_card()
+        .ok_or("BIOS uploads need a ROM list or library source and an SD card destination.")?;
     Ok(BiosInputs {
         local_bios: settings
             .bios_folder
@@ -1308,10 +1237,10 @@ fn bios_inputs<'a>(
             .left
             .as_deref()
             .ok_or("Choose the Local ROM Library.")?,
-        card: &request.root,
-        identity: &request.identity,
+        card,
+        identity,
         sd_roms: right,
-        items,
+        items: &session.items,
         selections: &request.selections,
         options: request
             .bios
@@ -1343,20 +1272,26 @@ fn synced_to_card(request: &CopyRequest, report: &CopyReport) -> bool {
 /// without valid metadata are left unchanged. Failures are reported as warnings
 /// because the copy itself already succeeded. Callers hold the card locks.
 #[cfg(windows)]
-fn record_card_sync(state: &State, request: &CopyRequest, report: &CopyReport) -> Option<String> {
+fn record_card_sync(
+    state: &State,
+    root: &Path,
+    identity: &str,
+    request: &CopyRequest,
+    report: &CopyReport,
+) -> Option<String> {
     if !synced_to_card(request, report) {
         return None;
     }
-    let current = core::cards::inspect(&request.root);
+    let current = core::cards::inspect(root);
     if current.status != core::CardStatus::Valid {
         return None;
     }
     let result = state
-        .check_metadata_write(&request.root, &request.identity)
+        .check_metadata_write(root, identity)
         .and_then(|_| {
             core::cards::update_on_volume(
-                &request.root,
-                &request.identity,
+                root,
+                identity,
                 core::CardChange::Synced,
                 current.revision.as_deref(),
             )
@@ -1381,7 +1316,7 @@ async fn copy_roms(
     job_id: u32,
     progress: Channel<CopyProgress>,
 ) -> Outcome<CopyResponse> {
-    if request.selections.iter().any(|s|s.direction==core::CopyDirection::ToLibrary){return Err("Use Import from SD, which opens the reviewed import on the Setup page.".into())}
+    if request.selections.iter().any(|s|s.direction==core::CopyDirection::ToLibrary){return Err("Use Import, which opens the reviewed import on the Setup page.".into())}
     #[cfg(not(windows))]
     return Err("ROM copying is available on Windows.".into());
     #[cfg(windows)]
@@ -1410,49 +1345,22 @@ async fn copy_roms(
                 .map_err(|_| "Another card operation is active.")?;
             let _access = state.card_access()?;
             let settings = state.snapshot()?;
-            if request.artwork_only || request.bios.is_some()
-                || request
-                    .selections
-                    .iter()
-                    .any(|selection| matches!(selection.direction, core::CopyDirection::ToCard))
-            {
-                state.check_metadata_write(&request.root, &request.identity)?;
+            let session = state.compare.session(&request.session)?;
+            compare::check_selections(&session, &request.selections)?;
+            let (left, right) = compare::transfer_roots(&state, &settings, &session)?;
+            compare::check_managed_source(&settings, &session, &request.selections)?;
+            let card = session.managed_card();
+            if (request.artwork_only || request.bios.is_some()) && card.is_none() {
+                return Err("Artwork and BIOS uploads need a ROM list or library source and an SD card destination.".into());
             }
-            let lib = managed::card_library(&settings, &request.identity)?;
-            let lists = lib.lists()?;
-            let profile = find_profile(&lists, &request.profile_id)?;
-            let items = list_items(profile)?;
-            lib.check_list(&items)?;
-            let left = settings
-                .left
-                .as_deref()
-                .ok_or("Choose the Local ROM Library.")?;
-            let right = checked_sd_folder(
-                &request.root,
-                &request.identity,
-                request.fallback.as_deref(),
-            )?
-            .ok_or("Choose the ROM folder on the SD card.")?;
-            if right != request.sd_folder {
-                return Err("The SD card ROM folder changed. Refresh and compare again.".into());
-            }
-            validate_destination_approvals(&request, &right, left)?;
-            if let Some(folder) = settings.bios_folder.as_deref().filter(|path| path.exists()) {
-                bios::check_local_folder(folder, left)?;
-                bios::check_local_folder(folder, &request.root)?;
-            }
-            let check = || {
-                check_card(&request.root, &request.identity)?;
-                if request.artwork_only || request.bios.is_some()
-                    || request
-                        .selections
-                        .iter()
-                        .any(|selection| matches!(selection.direction, core::CopyDirection::ToCard))
-                {
-                    state.check_metadata_write(&request.root, &request.identity)?;
+            validate_destination_approvals(&request, &right)?;
+            if let Some((card_root, _)) = card {
+                if let Some(folder) = settings.bios_folder.as_deref().filter(|path| path.exists()) {
+                    bios::check_local_folder(folder, &left)?;
+                    bios::check_local_folder(folder, card_root)?;
                 }
-                Ok(())
-            };
+            }
+            let check = || compare::check_transfer(&state, &session);
             let control = core::CopyControl {
                 cancelled: &|| cancelled.load(Ordering::Relaxed),
                 progress: &|update| {
@@ -1462,7 +1370,7 @@ async fn copy_roms(
             };
             let report = match (&request.bios, &request.bios_plan_id) {
                 (Some(_), Some(id)) => core::copy_with_bios(
-                    &bios_inputs(&request, &settings, &items, &right)?,
+                    &bios_inputs(&request, &settings, &session, &right)?,
                     id,
                     check,
                     &control,
@@ -1472,62 +1380,82 @@ async fn copy_roms(
                         return Err("An artwork-only upload cannot include ROM selections.".into());
                     }
                     check()?;
-                    let uploads_to_card = request
-                        .selections
-                        .iter()
-                        .any(|selection| selection.direction == core::CopyDirection::ToCard);
-                    let review = artwork::ArtReview::new(&request, profile);
-                    if request.artwork_only || uploads_to_card {
-                        if request.art_review.as_ref() != Some(&review) {
+                    // Artwork travels only with managed entries going to a card.
+                    let artwork_plan = if let Some((_, identity)) = card {
+                        let review = artwork::ArtReview::new(
+                            &request,
+                            identity,
+                            session.list_id().unwrap_or_default(),
+                            compare::list_artwork(&settings, &session)?,
+                        );
+                        let uploads = request.artwork_only || !request.selections.is_empty();
+                        if uploads && request.art_review.as_ref() != Some(&review) {
                             return Err("The artwork selection changed. Review the upload again.".into());
                         }
-                    }
-                    let kind = review.resolved.kind;
-                    let store = artwork::managed_store(&state, left)?;
-                    let art = if kind.is_some() && (request.artwork_only || uploads_to_card) {
-                        let (comparison, targets) =
-                            artwork::art_targets(left, &right, &items, &request.selections, &control)?;
-                        let rows = artwork::proposed_art(
-                            &store,
-                            kind,
-                            left,
-                            &comparison,
-                            &targets,
-                            request.artwork_only,
-                            request.minui_art(),
-                        );
-                        artwork::validate_art_upload(rows, &comparison, &request)?
-                    } else if request.art_approval.is_empty() && !request.artwork_only {
-                        Vec::new()
+                        let kind = review.resolved.kind;
+                        let store = artwork::managed_store(&state, &left)?;
+                        let art = if kind.is_some() && uploads {
+                            let (comparison, targets) = artwork::art_targets(
+                                &left,
+                                &right,
+                                &session.items,
+                                &request.selections,
+                                &control,
+                            )?;
+                            let rows = artwork::proposed_art(
+                                &store,
+                                kind,
+                                &left,
+                                &comparison,
+                                &targets,
+                                request.artwork_only,
+                                request.minui_art(),
+                            );
+                            artwork::validate_art_upload(rows, &comparison, &request)?
+                        } else if request.art_approval.is_empty() && !request.artwork_only {
+                            Vec::new()
+                        } else {
+                            return Err("The artwork proposal changed. Review the upload again.".into());
+                        };
+                        Some((art, store, kind))
+                    } else if request.art_approval.is_empty() && request.art_review.is_none() {
+                        None
                     } else {
-                        return Err("The artwork proposal changed. Review the upload again.".into());
+                        return Err("Artwork is unavailable for this transfer.".into());
                     };
                     let mut report = core::copy_missing_with(
-                        left,
+                        &left,
                         &right,
-                        &items,
+                        &session.items,
                         &request.selections,
                         &check,
                         &control,
                     )?;
-                    if !report.cancelled {
-                        artwork::publish_art(
-                            art,
-                            &request.art_approval,
-                            &store,
-                            kind,
-                            &right,
-                            request.minui_art(),
-                            check,
-                            &control,
-                            &mut report,
-                        );
+                    if let Some((art, store, kind)) = artwork_plan {
+                        if !report.cancelled {
+                            artwork::publish_art(
+                                art,
+                                &request.art_approval,
+                                &store,
+                                kind,
+                                &right,
+                                request.minui_art(),
+                                check,
+                                &control,
+                                &mut report,
+                            );
+                        }
                     }
                     Ok(report)
                 }
                 _ => Err("Review the BIOS proposal before copying.".into()),
             }?;
-            let card_warning = record_card_sync(&state, &request, &report);
+            let card_warning = match &session.destination {
+                compare::Endpoint::Card { root, identity, .. } => {
+                    record_card_sync(&state, root, identity, &request, &report)
+                }
+                _ => None,
+            };
             Ok(CopyResponse { report, card_warning })
         })
         .await;
@@ -1555,36 +1483,17 @@ fn cancel_copy(state: tauri::State<'_, State>, job_id: u32) -> Outcome<bool> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RemovalRequest {
-    profile_id: String,
-    root: PathBuf,
-    identity: String,
-    fallback: Option<PathBuf>,
-    sd_folder: PathBuf,
+    session: String,
 }
 
+/// A removal is only available for a saved list compared with an SD card.
 #[cfg(windows)]
-fn removal_inputs(
-    state: &State,
-    request: &RemovalRequest,
-) -> Outcome<(PathBuf, PathBuf, Vec<ListItem>)> {
-    let settings = state.snapshot()?;
-    let lib=managed::card_library(&settings,&request.identity)?;
-        let items = profile_items(&lib.lists()?, &request.profile_id)?;
-        lib.check_list(&items)?;
-    let library = settings
-        .left
-        .clone()
-        .ok_or("Choose the Local ROM Library.")?;
-    let card = checked_sd_folder(
-        &request.root,
-        &request.identity,
-        request.fallback.as_deref(),
-    )?
-    .ok_or("Choose the ROM folder on the SD card.")?;
-    if card != request.sd_folder {
-        return Err("The SD card ROM folder changed. Refresh and compare again.".into());
+fn removal_session(state: &State, request: &RemovalRequest) -> Outcome<compare::Session> {
+    let session = state.compare.session(&request.session)?;
+    if session.list_id().is_none() || session.managed_card().is_none() {
+        return Err("Removal needs a saved ROM list compared with an SD card.".into());
     }
-    Ok((library, card, items))
+    Ok(session)
 }
 
 #[tauri::command]
@@ -1599,9 +1508,12 @@ async fn preview_removal(app: AppHandle, request: RemovalRequest) -> Outcome<Rem
             .try_lock()
             .map_err(|_| "Another card operation is active.")?;
         let _access = state.card_access()?;
-        let (library, card, items) = removal_inputs(&state, &request)?;
-        let preview = core::preview_removal(&library, &card, &items)?;
-        check_card(&request.root, &request.identity)?;
+        let settings = state.snapshot()?;
+        let session = removal_session(&state, &request)?;
+        let (library, card) = compare::session_roots(&settings, &session)?;
+        compare::check_managed_source(&settings, &session, &[])?;
+        let preview = core::preview_removal(&library, &card, &session.items)?;
+        compare::session_roots(&settings, &session)?;
         Ok(preview)
     })
     .await
@@ -1624,10 +1536,12 @@ async fn remove_unlisted(
             .try_lock()
             .map_err(|_| "Another card operation is active.")?;
         let _access = state.card_access()?;
-        state.check_metadata_write(&request.root, &request.identity)?;
-        let (library, card, items) = removal_inputs(&state, &request)?;
-        core::remove_unlisted(&library, &card, &items, &approved, || {
-            check_card(&request.root, &request.identity)
+        let settings = state.snapshot()?;
+        let session = removal_session(&state, &request)?;
+        let (library, card) = compare::transfer_roots(&state, &settings, &session)?;
+        compare::check_managed_source(&settings, &session, &[])?;
+        core::remove_unlisted(&library, &card, &session.items, &approved, || {
+            compare::check_transfer(&state, &session)
         })
     })
     .await
@@ -1812,6 +1726,7 @@ mod tests {
             mappings_path: directory.join("folder-mappings.json"),
             _instance: fs::File::create(&instance).unwrap(),
             copying: Mutex::new(None),
+            compare: Default::default(),
             card_write: Mutex::new(()),
             card_access: RwLock::new(()),
             artwork: Mutex::new(ArtworkRegistry::default()),
@@ -1871,6 +1786,7 @@ mod tests {
             mappings_path: directory.join("folder-mappings.json"),
             _instance: fs::File::create(&instance).unwrap(),
             copying: Mutex::new(None),
+            compare: Default::default(),
             card_write: Mutex::new(()),
             card_access: RwLock::new(()),
             artwork: Mutex::new(ArtworkRegistry::default()),
@@ -1930,6 +1846,7 @@ mod tests {
             mappings: Mutex::new(core::FolderMappings::default()),
             _instance: fs::File::create(&instance).unwrap(),
             copying: Mutex::new(None),
+            compare: Default::default(),
             card_write: Mutex::new(()),
             card_access: RwLock::new(()),
             artwork: Mutex::new(ArtworkRegistry::default()),
@@ -2016,6 +1933,7 @@ fn main() {
                 mappings_path,
                 _instance: instance,
                 copying: Mutex::new(None),
+                compare: Default::default(),
                 card_write: Mutex::new(()),
                 card_access: RwLock::new(()),
                 artwork: Mutex::new(ArtworkRegistry::default()),
@@ -2084,7 +2002,9 @@ fn main() {
             scrape::test_scraper_account,
             #[cfg(windows)]
             scrape::disconnect_scraper_account,
-            compare_folders,
+            compare::compare_endpoints,
+            compare::cancel_compare,
+            compare::scan_directory_layout,
             preview_copy_folders,
             copy_roms,
             preview_bios,

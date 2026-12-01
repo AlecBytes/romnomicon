@@ -8,7 +8,7 @@ ROMnomicon is a local Windows desktop app for organizing ROM lists and maintaini
 
 - **Managed Library:** Import copies from several sources, identify cartridges and PlayStation/Sega CD discs offline with bundled No-Intro and Redump reference data, review naming and duplicates, and verify the collection offline.
 - **ROM lists:** Create reusable selections from a library or card, organize games by system, and choose artwork for each list.
-- **Compare and transfer:** Find missing listed ROMs, upload individual games or a whole list to an SD card, and include required disc dependencies.
+- **Compare and transfer:** Compare a ROM list, the library, a folder or an SD card against another folder or card, and add the missing games with their required disc dependencies.
 - **System folder recognition:** Match firmware folder aliases and remember your choices for unfamiliar folders.
 - **Artwork:** Scrape with Libretro or ScreenScraper, import existing images, and upload stored artwork offline, including MinUI layouts.
 - **BIOS management:** Identify local BIOS files by content hash and review additions for supported firmware layouts.
@@ -25,7 +25,7 @@ Use the Windows x64 `ROMnomicon.exe` produced by the [developer guide](docs/DEVE
 1. In **Setup**, create a collection in an empty folder or open an existing managed library. Add source folders, choose whether to include artwork, then scan, review, and approve the copies. You can also begin with an empty collection. Browse the result on **Library**.
 2. In **ROM Lists**, create a list and select managed games by system.
 3. In **SD Cards**, register the card and optionally pick its default list, then choose **Compare**, or select the list and SD card directly in **Compare**. Use **Refresh** after inserting a card and resolve any unfamiliar system folders.
-4. Select **Compare**, inspect the results, and use **Upload ROMs** to add missing games to the card. Review destination choices when prompted.
+4. Select **Compare**, inspect the results, and use **Upload ROMs** to add missing games to the card. Review destination choices when prompted. Source and destination can also be folders or other cards.
 5. When card activity finishes, choose **Eject SD card** and wait for confirmation before removing it.
 
 Comparison is read-only. Transfers verify copied bytes and preserve existing destination files. **Remove unlisted ROMs** is a separate, explicitly confirmed action that can permanently delete card-only games. ROMnomicon works with ROMs and BIOS files you supply.

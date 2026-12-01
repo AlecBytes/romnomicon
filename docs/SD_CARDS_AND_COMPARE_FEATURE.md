@@ -2,13 +2,13 @@
 
 ## Status
 
-Partly implemented (2026-11-30). Phases 1 and 2 of the [implementation sequence](#implementation-sequence) are implemented: the SD Cards page, the local card registry and the Compare handoff. Phase 3, generalized Compare, remains proposed. The [feature reference](FEATURES.md#sd-cards) describes current behavior.
+Implemented (2026-11-30): phases 1 and 2 (the SD Cards page, local card registry and Compare handoff) and phase 3 (generalized Compare). The [feature reference](FEATURES.md#compare-and-copy) describes current behavior. The owner reported the manual tests for all three phases passing on 2026-11-30; the phase 3 steps are in the [Compare endpoint checklist](../testing/UI/compare-endpoints-manual-tests.html).
 
-Open items for the implemented phases:
+Open items:
 
 - The card list refreshes on entry and on request; device events are not used.
 - Optional card ROM counts are not shown.
-- There are no frontend tests, and physical FAT32/exFAT validation has not been recorded.
+- There are no committed frontend tests, and the acceptance checkboxes below remain unticked until physical FAT32/exFAT results are recorded.
 
 This document extends the current [feature reference](FEATURES.md) and [portable card metadata specification](CARD_METADATA_FEATURE.md). Existing safety constraints remain in force until the implementation and documentation are updated together.
 
