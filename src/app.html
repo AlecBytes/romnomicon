@@ -461,9 +461,12 @@
           @for (list of settings.profiles; track list.id) { <option [value]="list.id" [selected]="list.id === listId">{{list.name}}</option> }
         </select>
       </div>
+      <div class="list-status" role="status"><strong>{{draft.size}} selected</strong>@if (hasUnsavedEdits) { <small>Unsaved changes</small> }</div>
       <div class="actions">
         <button type="button" (click)="openList()" [disabled]="!!busy">New list</button>
         @if (listId) { <button type="button" class="delete-list" (click)="confirmDelete(deleteDialog)" [disabled]="!!busy">Delete list</button> }
+        <button type="button" id="use-in-compare" (click)="useInCompare()" [disabled]="!!busy || !listId || hasUnsavedEdits">Use in Compare</button>
+        <button type="button" class="primary" (click)="save()" [disabled]="!!busy || !name.trim() || (!!listId && !hasUnsavedEdits)">Save list</button>
       </div>
     </section>
     @let groups = listGroups;
@@ -548,13 +551,6 @@
         } @else if (!busy) {
           <div class="empty"><h3>No ROMs to show</h3><p class="muted">Import ROMs on the Setup page to begin a list.</p></div>
         }
-        <footer class="footer">
-          <div><strong>{{draft.size}} selected</strong>@if (hasUnsavedEdits) { <small>Unsaved changes</small> }</div>
-          <div class="actions">
-            <button type="button" id="use-in-compare" (click)="useInCompare()" [disabled]="!!busy || !listId || hasUnsavedEdits">Use in Compare</button>
-            <button type="button" class="primary" (click)="save()" [disabled]="!!busy || !name.trim() || (!!listId && !hasUnsavedEdits)">Save list</button>
-          </div>
-        </footer>
       </div>
     </section>
 
