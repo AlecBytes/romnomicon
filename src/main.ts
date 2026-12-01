@@ -711,8 +711,9 @@ class RomCurator implements OnInit {
       const drive = this.drives.find(item => item.root === handoff.root && item.identity === handoff.identity) ?? null;
       if (!drive) throw new Error('The SD card changed or was removed. Select it again.');
       this.resetSdFolder(drive);
+      // Without a valid default list, leave the choice to the user rather than keep an earlier selection.
+      this.select(this.settings.profiles.find(list => list.id === handoff.listId)?.id ?? '');
       await this.resolveSdFolder(drive);
-      if (handoff.listId && this.settings.profiles.some(list => list.id === handoff.listId)) this.select(handoff.listId);
       this.comparison = null;
       this.copyReport = null;
       this.focusAfterRender('compare-heading');

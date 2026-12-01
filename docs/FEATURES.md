@@ -41,7 +41,7 @@ Actions appear only when they apply:
   - A mounted card with no `.romnomicon/card.json` (including a card with only the legacy `roms-curator.txt`) opens the details editor and creates a new card ID.
   - A card with a valid record made elsewhere is registered on this PC without changing the card.
 - **Manage**: edits the name, handheld, slot, role, firmware, ROM folder and notes. **Browse…** picks the ROM folder on that card, and **Use detected** applies the folder ROMnomicon would use. Leave the ROM folder empty for automatic detection or a system-only card.
-- **Compare**: opens Compare with the card selected, its saved ROM folder and firmware applied, and its default list chosen if that list is still valid. Nothing is compared or copied automatically.
+- **Compare**: opens Compare with the card selected, its saved ROM folder and firmware applied, and its default list chosen if that list is still valid; otherwise no list is selected. Nothing is compared or copied automatically.
 - **Open in Explorer**: revalidates the volume first, then opens it in File Explorer.
 - **Import from SD**: opens Setup with the card as an import source.
 - **Eject**: see [Eject the SD card](#eject-the-sd-card).

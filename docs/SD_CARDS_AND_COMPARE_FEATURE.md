@@ -6,7 +6,6 @@ Partly implemented (2026-11-30). Phases 1 and 2 of the [implementation sequence]
 
 Open items for the implemented phases:
 
-- When a card has no valid default list, the Compare handoff keeps the previously selected ROM list instead of leaving the source unselected.
 - The card list refreshes on entry and on request; device events are not used.
 - Optional card ROM counts are not shown.
 - There are no frontend tests, and physical FAT32/exFAT validation has not been recorded.
