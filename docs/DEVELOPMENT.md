@@ -58,7 +58,7 @@ npm.cmd run start:demo   # dev server at http://localhost:4300/romnomicon/
 npm.cmd run build:demo   # static site in dist/romnomicon-demo/browser/
 ```
 
-The `demo` configuration in `angular.json` replaces `src/backend/providers.ts` with `src/demo/demo-providers.ts` and sets the base href to `/romnomicon/`. For another path, pass `-- --base-href /other/` (keep the trailing slash). The site has no routes, so refreshing never needs server rewrites. The output contains only static files: the bundle with the seed, system logos, fonts and licenses. Box art is loaded at runtime from libretro-thumbnails. The desktop `npm.cmd run build` never includes demo code.
+Merges to `main` publish the demo automatically after CI passes; see [deployment](DEPLOYMENT.md) for logs, redeploys and rollback. The `demo` configuration in `angular.json` replaces `src/backend/providers.ts` with `src/demo/demo-providers.ts` and sets the base href to `/romnomicon/`. For another path, pass `-- --base-href /other/` (keep the trailing slash). The site has no routes, so refreshing never needs server rewrites. The output contains only static files: the bundle with the seed, system logos, fonts and licenses. Box art is loaded at runtime from libretro-thumbnails. The desktop `npm.cmd run build` never includes demo code.
 
 `npm.cmd test` runs the Vitest unit tests (currently the web demo backend in `src/demo/`). To regenerate the demo's library seed from the active library's browse snapshot, see [web demo data](DEMO_DATA.md#regenerate-the-library).
 

@@ -2,7 +2,7 @@
 
 ## Automated checks and web demo parity
 
-CI (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`. The demo deployment workflow (issue #14) calls it, so a failure blocks publishing.
+CI (`.github/workflows/ci.yml`) runs on every pull request. On pushes to `main`, the [demo deployment workflow](DEPLOYMENT.md) runs it before publishing, so a failure blocks the deployment and leaves the live demo unchanged.
 
 | Check | Command | Catches |
 | --- | --- | --- |
