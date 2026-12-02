@@ -1776,7 +1776,21 @@ nav { flex-wrap: wrap; min-width: 0; }
   border-bottom: 1px solid var(--line);
   font-size: 13px;
 }
-.demo-banner p { text-align: center; }
+.demo-banner p {
+  max-width: 1100px;
+  margin: 0;
+  text-align: center;
+  line-height: 1.35;
+}
+.demo-banner button { flex-shrink: 0; }
+@media (max-width: 650px) {
+  .demo-banner {
+    gap: 6px 10px;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+  .demo-banner p { max-width: 520px; }
+}
 .app-shell.has-demo {
   grid-template-rows: auto auto minmax(0, 1fr);
   grid-template-areas: "demo" "bar" "main";
