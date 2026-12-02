@@ -2,6 +2,10 @@
 @if (demo) {
 <aside class="demo-banner" aria-label="Demo notice">
   <p><strong>Live demo</strong> · Sample library and SD cards · Every action is simulated in your browser · Refreshing starts over.</p>
+  <!-- Viewport advisories: CSS media queries show at most one, matching the desktop window's 1050px default and 760px minimum widths. -->
+  <p class="demo-advisory demo-advisory-desktop" data-advisory="desktop">ROMnomicon is designed for desktop use and is best experienced at a viewport width of at least 1050px.</p>
+  <p class="demo-advisory demo-advisory-small" data-advisory="small"><strong>Small screen:</strong> ROMnomicon is a desktop app, and this view may not represent it well. It is best at a viewport width of at least 1050px.</p>
+  <p class="demo-advisory demo-advisory-portrait" data-advisory="portrait"><strong>Small screen:</strong> ROMnomicon is a desktop app, and this view may not represent it well. Rotate to landscape for a more representative view; it is best at a viewport width of at least 1050px.</p>
   <button type="button" (click)="resetDemo()">Reset demo</button>
 </aside>
 }

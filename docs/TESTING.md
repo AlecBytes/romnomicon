@@ -19,6 +19,7 @@ CI (`.github/workflows/ci.yml`) runs on every pull request. On pushes to `main`,
 The tests cover:
 
 - opening Library at the project path, with the banner, logos, fonts and box art;
+- the banner's viewport advisories at wide, narrower-desktop, narrow portrait and narrow landscape sizes, updating on resize and rotation without a reload;
 - filtering ROMs;
 - creating and renaming a list;
 - registering a card after Scan Card;
