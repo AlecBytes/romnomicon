@@ -229,3 +229,68 @@ test('separate browser contexts never share changes or use browser storage', asy
   await first.close();
   await second.close();
 });
+
+/** The one visible viewport advisory in the demo banner, or null when none shows. */
+async function visibleAdvisory(page: Page) {
+  const banner = page.getByRole('complementary', { name: 'Demo notice' });
+  await expect(banner).toContainText('Live demo');
+  const shown: string[] = [];
+  for (const advisory of await banner.locator('[data-advisory]').all()) {
+    if (await advisory.isVisible()) shown.push((await advisory.getAttribute('data-advisory')) ?? '');
+  }
+  expect(shown.length, `at most one advisory, saw ${shown.join(', ')}`).toBeLessThanOrEqual(1);
+  return shown[0] ?? null;
+}
+
+test.describe('viewport advisories in the demo banner', () => {
+  test('wide viewports show only the standard banner', async ({ page }) => {
+    await openDemo(page);
+    expect(await visibleAdvisory(page)).toBeNull();
+    await page.setViewportSize({ width: 1050, height: 800 });
+    expect(await visibleAdvisory(page)).toBeNull();
+  });
+
+  test('narrower desktop widths recommend 1050px', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 800 });
+    await openDemo(page);
+    expect(await visibleAdvisory(page)).toBe('desktop');
+    await expect(page.locator('[data-advisory="desktop"]')).toContainText('at least 1050px');
+    await page.setViewportSize({ width: 760, height: 900 });
+    expect(await visibleAdvisory(page)).toBe('desktop');
+  });
+
+  test('narrow portrait recommends landscape and keeps Reset demo usable', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDemo(page);
+    expect(await visibleAdvisory(page)).toBe('portrait');
+    const portrait = page.locator('[data-advisory="portrait"]');
+    await expect(portrait).toContainText('landscape');
+    await expect(portrait).toContainText('at least 1050px');
+    const reset = page.getByRole('button', { name: 'Reset demo' });
+    await expect(reset).toBeVisible();
+    await reset.click();
+    await expect(page.getByText('368 ROMs in 12 systems')).toBeVisible();
+    expect(await visibleAdvisory(page)).toBe('portrait');
+  });
+
+  test('rotating and resizing update the advisory without a reload', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDemo(page);
+    await page.evaluate(() => { (window as unknown as { advisoryMarker: boolean }).advisoryMarker = true; });
+    expect(await visibleAdvisory(page)).toBe('portrait');
+
+    await page.setViewportSize({ width: 700, height: 390 });
+    expect(await visibleAdvisory(page)).toBe('small');
+    await expect(page.locator('[data-advisory="small"]')).not.toContainText('landscape');
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    expect(await visibleAdvisory(page)).toBe('desktop');
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    expect(await visibleAdvisory(page)).toBeNull();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await visibleAdvisory(page)).toBe('portrait');
+    expect(await page.evaluate(() => (window as unknown as { advisoryMarker?: boolean }).advisoryMarker)).toBe(true);
+  });
+});

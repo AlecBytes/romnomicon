@@ -1819,6 +1819,24 @@ nav { flex-wrap: wrap; min-width: 0; }
   }
   .demo-banner p { max-width: 520px; }
 }
+/* Viewport advisories: at most one shows, chosen by width and orientation. */
+.demo-advisory { display: none; flex-basis: 100%; }
+.demo-advisory-small,
+.demo-advisory-portrait {
+  padding: 6px 10px;
+  border: 1px solid var(--amber);
+  border-radius: 6px;
+  color: var(--ink);
+}
+@media (min-width: 760px) and (max-width: 1049.98px) {
+  .demo-advisory-desktop { display: block; }
+}
+@media (max-width: 759.98px) and (orientation: landscape) {
+  .demo-advisory-small { display: block; }
+}
+@media (max-width: 759.98px) and (orientation: portrait) {
+  .demo-advisory-portrait { display: block; }
+}
 .app-shell.has-demo {
   grid-template-rows: auto auto minmax(0, 1fr);
   grid-template-areas: "demo" "bar" "main";
