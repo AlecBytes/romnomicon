@@ -273,8 +273,8 @@ pub fn publish_scraped_artwork(
                 .iter()
                 .any(|(path, png)| *png && path == &destination)
         {
-            let _existing = native::open_replaceable(&destination)?;
-            native::publish_replacement(&staged, &destination)?;
+            let existing = native::open_replaceable(&destination)?;
+            native::publish_replacement_holding(&staged, &destination, Some(existing))?;
         } else if let Err(error) = native::publish(&staged, &destination) {
             if !replace && artwork_exists(source, kind)? {
                 return Ok(ArtworkPublication::Skipped);

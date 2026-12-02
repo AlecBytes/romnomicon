@@ -432,18 +432,56 @@ pub(crate) fn stage(path: &Path) -> Outcome<File> {
         .map_err(describe)
 }
 
+/// `FILE_INFO_BY_HANDLE_CLASS::FileRenameInfo`.
+#[cfg(windows)]
+const FILE_RENAME_INFO: i32 = 3;
+/// `FILE_INFO_BY_HANDLE_CLASS::FileRenameInfoEx`.
+#[cfg(windows)]
+const FILE_RENAME_INFO_EX: i32 = 22;
+/// `FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS`.
+#[cfg(windows)]
+const POSIX_REPLACE: u32 = 0x1 | 0x2;
+/// `ReplaceIfExists = TRUE` in the legacy `FILE_RENAME_INFO` union.
+#[cfg(windows)]
+const LEGACY_REPLACE: u32 = 1;
+
 #[cfg(windows)]
 pub(crate) fn publish(staged: &File, destination: &Path) -> Outcome<()> {
-    rename(staged, destination, false)
+    rename(staged, destination, FILE_RENAME_INFO, 0).map_err(describe)
 }
 
 #[cfg(windows)]
 pub(crate) fn publish_replacement(staged: &File, destination: &Path) -> Outcome<()> {
-    rename(staged, destination, true)
+    publish_replacement_holding(staged, destination, None)
+}
+
+/// Replaces `destination` with `staged`.
+///
+/// NTFS uses a POSIX-semantics rename, so the replacement works while
+/// `existing` (the caller's `open_replaceable` handle to the old file) stays
+/// open and the old file cannot change underneath it. FAT32 and exFAT do not
+/// implement `FileRenameInfoEx` and reject it with `ERROR_INVALID_PARAMETER`
+/// (87) or `ERROR_NOT_SUPPORTED` (50). There, `existing` is closed (a legacy
+/// replacement fails while the target is open) and a handle-based legacy
+/// `FileRenameInfo` replacement is used instead.
+#[cfg(windows)]
+pub(crate) fn publish_replacement_holding(
+    staged: &File,
+    destination: &Path,
+    existing: Option<File>,
+) -> Outcome<()> {
+    match rename(staged, destination, FILE_RENAME_INFO_EX, POSIX_REPLACE) {
+        Ok(()) => Ok(()),
+        Err(error) if matches!(error.raw_os_error(), Some(87 | 50)) => {
+            drop(existing);
+            rename(staged, destination, FILE_RENAME_INFO, LEGACY_REPLACE).map_err(describe)
+        }
+        Err(error) => Err(describe(error)),
+    }
 }
 
 #[cfg(windows)]
-fn rename(staged: &File, destination: &Path, replace: bool) -> Outcome<()> {
+fn rename(staged: &File, destination: &Path, class: i32, flags: u32) -> std::io::Result<()> {
     use std::mem::{offset_of, size_of};
     #[repr(C)]
     struct RenameInformation {
@@ -468,13 +506,68 @@ fn rename(staged: &File, destination: &Path, replace: bool) -> Outcome<()> {
             ptr.cast::<u8>().add(header).cast(),
             name.len(),
         );
-        (*ptr).flags = if replace { 3 } else { 0 };
-        let class = if replace { 22 } else { 3 };
+        (*ptr).flags = flags;
         if SetFileInformationByHandle(staged.as_raw_handle(), class, ptr.cast(), len as u32) == 0 {
-            return Err(describe(std::io::Error::last_os_error()));
+            return Err(std::io::Error::last_os_error());
         }
     }
     Ok(())
+}
+
+#[cfg(all(test, windows))]
+mod rename_tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    fn staged_with(dir: &Path, bytes: &[u8]) -> File {
+        let mut file = stage(&dir.join("next.part")).unwrap();
+        file.write_all(bytes).unwrap();
+        file.sync_all().unwrap();
+        file
+    }
+
+    fn contents(path: &Path) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        File::open(path).unwrap().read_to_end(&mut bytes).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn replacement_keeps_working_while_the_old_file_is_held() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("card.json");
+        std::fs::write(&target, b"old").unwrap();
+        let staged = staged_with(dir.path(), b"new");
+        let held = open_replaceable(&target).unwrap();
+        publish_replacement_holding(&staged, &target, Some(held)).unwrap();
+        drop(staged);
+        assert_eq!(contents(&target), b"new");
+        assert!(!dir.path().join("next.part").exists());
+    }
+
+    /// The FAT32/exFAT fallback: a legacy handle-based replacement.
+    #[test]
+    fn legacy_replacement_replaces_the_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("card.json");
+        std::fs::write(&target, b"old").unwrap();
+        let staged = staged_with(dir.path(), b"new");
+        rename(&staged, &target, FILE_RENAME_INFO, LEGACY_REPLACE).unwrap();
+        drop(staged);
+        assert_eq!(contents(&target), b"new");
+        assert!(!dir.path().join("next.part").exists());
+    }
+
+    #[test]
+    fn plain_publication_never_replaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("card.json");
+        std::fs::write(&target, b"old").unwrap();
+        let staged = staged_with(dir.path(), b"new");
+        assert!(publish(&staged, &target).is_err());
+        drop(staged);
+        assert_eq!(contents(&target), b"old");
+    }
 }
 
 #[cfg(windows)]
