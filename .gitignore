@@ -30,3 +30,9 @@ Thumbs.db
 
 # Per-user Claude Code settings.
 /.claude/settings.local.json
+
+# Playwright output.
+/test-results/
+/playwright-report/
+/blob-report/
+

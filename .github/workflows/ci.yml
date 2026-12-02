@@ -1,0 +1,71 @@
+name: CI
+
+# Validates every pull request and push to main. The demo deployment workflow
+# (issue #14) calls this workflow and publishes only when every job passes.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Frontend, demo and browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Shared UI imports no native runtime
+        run: npm run check:native-boundary
+      - name: Tauri commands match the typed command map
+        run: npm run check:contract
+      - name: Unit tests (demo backend, seed integrity)
+        run: npm test
+      - name: Desktop frontend build
+        run: npm run build
+      - name: Web demo build
+        run: npm run build:demo
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser regression tests
+        run: npx playwright test
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+  rust:
+    name: Rust tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Tauri embeds dist/rom-curator/browser at compile time.
+      - name: Desktop frontend build
+        run: npm run build
+      - uses: Swatinem/rust-cache@v2
+      - name: Rust workspace tests
+        run: cargo test --workspace --locked

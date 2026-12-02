@@ -42,8 +42,12 @@ Run the Rust tests and build the frontend:
 cargo test --workspace --locked
 npm.cmd run build
 npm.cmd run check:native-boundary
+npm.cmd run check:contract
 npm.cmd test
+npm.cmd run test:e2e   # builds the demo and runs the Playwright browser tests
 ```
+
+Run `npx.cmd playwright install chromium` once before the first browser test run. CI runs the same checks; see [automated checks](TESTING.md#automated-checks-and-web-demo-parity).
 
 ### Web demo
 
