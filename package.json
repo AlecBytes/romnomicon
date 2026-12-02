@@ -10,6 +10,8 @@
     "build:demo": "ng build --configuration demo",
     "check:native-boundary": "node scripts/check-native-boundary.cjs",
     "test": "ng test",
+    "test:e2e": "npm run build:demo && playwright test",
+    "check:contract": "node scripts/check-command-contract.cjs",
     "release": "node scripts/build-release.cjs",
     "tauri": "tauri"
   },
@@ -28,6 +30,7 @@
     "@angular/cli": "^21.0.0",
     "@angular/compiler": "^21.0.0",
     "@angular/compiler-cli": "^21.0.0",
+    "@playwright/test": "^1.65.2",
     "@tauri-apps/cli": "^2.0.0",
     "jsdom": "^29.1.1",
     "typescript": "~5.9.3",

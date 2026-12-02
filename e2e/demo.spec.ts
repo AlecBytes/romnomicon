@@ -1,0 +1,215 @@
+import type { Page } from '@playwright/test';
+import { expect, idle, nav, openDemo, test, watch } from './fixtures';
+
+/** Selects the list source and the Miyoo (F:) card destination, then compares. */
+async function compareListWithMiyoo(page: Page) {
+  await nav(page, 'Compare');
+  const setup = page.getByRole('region', { name: 'Comparison setup' });
+  await setup.getByLabel('Source type').selectOption('list');
+  await setup.locator('#list').selectOption({ label: 'Pocket Classics · 26 ROMs' });
+  await setup.getByLabel('Destination type').selectOption('card');
+  await setup.getByLabel('Destination SD card').selectOption('F:\\');
+  await expect(setup.getByText('F:\\Roms')).toBeVisible();
+  await setup.getByRole('button', { name: /^Compare( again)?$/ }).click();
+  await expect(page.locator('#comparison-title')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Upload ROMs \(\d+\)$/ })).toBeVisible();
+  await idle(page);
+  await openResults(page);
+}
+
+/** Expands the ROM results so the comparison counts are shown. */
+async function openResults(page: Page) {
+  const toggle = page.locator('button.result-toggle').first();
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(page.locator('[aria-label="Comparison counts"]')).toBeVisible();
+}
+
+const count = (page: Page, label: string) =>
+  page.locator('[aria-label="Comparison counts"] > div', { hasText: label }).locator('b');
+
+/** The Miyoo card's last upload time as SD Cards shows it. */
+async function miyooLastUpload(page: Page) {
+  await nav(page, 'SD Cards');
+  await page.getByRole('button', { name: /^Miyoo Mini Plus - Main/ }).click();
+  await expect(page.locator('.card-storage-figures')).toBeVisible();
+  const lastUpload = page.locator('dt', { hasText: 'Last upload' }).locator('xpath=following-sibling::dd');
+  return (await lastUpload.textContent())?.trim() ?? '';
+}
+
+test('opens on Library under /romnomicon/ with the banner, logos and box art', async ({ page, monitor }) => {
+  await openDemo(page);
+  expect(new URL(page.url()).pathname).toBe('/romnomicon/');
+  const banner = page.getByRole('complementary', { name: 'Demo notice' });
+  await expect(banner).toContainText('Live demo');
+  await expect(banner.getByRole('button', { name: 'Reset demo' })).toBeVisible();
+  await expect(page.getByText('E:\\ROMnomicon Library')).toBeVisible();
+
+  const logo = page.locator('img[src^="assets/system-logos/"]').first();
+  await expect(logo).toBeVisible();
+  expect(await logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.locator('rom-thumbnail img[src^="blob:"]').first()).toBeVisible();
+  expect(monitor.artRequests.length).toBeGreaterThan(0);
+  const fontsLoaded = await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some(font => font.status === 'loaded'); });
+  expect(fontsLoaded).toBe(true);
+});
+
+test('filters ROMs within a system', async ({ page }) => {
+  await openDemo(page);
+  await page.getByRole('complementary', { name: 'Systems' }).getByRole('button', { name: /^Game Boy Advance/ }).click();
+  await expect(page.getByRole('heading', { name: 'Game Boy Advance', level: 2 })).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search this system' }).fill('Castlevania');
+  const rows = page.locator('table.library-table tbody tr');
+  await expect(rows).toHaveCount(3);
+  await rows.first().click();
+  await expect(page.getByRole('complementary', { name: 'ROM details' })).toContainText('Castlevania');
+});
+
+test('creates and renames a ROM list that Compare can use', async ({ page }) => {
+  await openDemo(page);
+  await nav(page, 'ROM Lists');
+  await page.getByRole('button', { name: 'New list' }).click();
+  await page.locator('#name').fill('Test picks');
+  await page.getByRole('button', { name: /^Select all \d+ ROMs for / }).first().click();
+  await page.getByRole('button', { name: 'Save list' }).click();
+  await expect(page.locator('#edit-list option', { hasText: 'Test picks' })).toHaveCount(1);
+
+  await page.locator('#name').fill('Test picks renamed');
+  await page.getByRole('button', { name: 'Save list' }).click();
+  await expect(page.locator('#edit-list option', { hasText: 'Test picks renamed' })).toHaveCount(1);
+  await nav(page, 'Compare');
+  await expect(page.locator('#list option', { hasText: 'Test picks renamed' })).toHaveCount(1);
+});
+
+test('registers an unregistered card after an explicit firmware scan', async ({ page }) => {
+  await openDemo(page);
+  await nav(page, 'SD Cards');
+  await page.getByRole('button', { name: /^SD Card \(H:\)/ }).click();
+  await page.getByRole('group', { name: 'Card actions' }).getByRole('button', { name: 'Register' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Register this card' });
+  await dialog.getByRole('button', { name: 'Scan Card' }).click();
+  const found = dialog.locator('[aria-label="Found on the card"]');
+  await expect(found).toContainText('Allium');
+  await expect(found).toContainText('v0.24.0');
+  await dialog.getByLabel('Card name').fill('Brick - Allium');
+  await dialog.getByRole('button', { name: 'Register card' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#card-workspace-title')).toHaveText('Brick - Allium');
+  await expect(page.getByRole('status').filter({ hasText: 'Card registered' })).toBeVisible();
+});
+
+test('compares a list with a card, uploads the missing ROMs, and the card updates', async ({ page }) => {
+  await openDemo(page);
+  const before = await miyooLastUpload(page);
+  await compareListWithMiyoo(page);
+  await expect(count(page, 'Only in source')).toHaveText('6');
+
+  await page.getByRole('button', { name: 'Upload ROMs (6)' }).click();
+  const review = page.locator('#art-transfer-review');
+  await expect(review).toBeVisible();
+  await review.getByRole('button', { name: 'Confirm upload' }).click();
+  await expect(page.getByRole('status', { name: 'Copy result' })).toContainText('6 ROMs copied');
+  await idle(page);
+  await openResults(page);
+  await expect(count(page, 'Only in source')).toHaveText('0');
+
+  const after = await miyooLastUpload(page);
+  expect(after).not.toBe(before);
+});
+
+test('removes unlisted ROMs only after the review is confirmed', async ({ page }) => {
+  await openDemo(page);
+  await compareListWithMiyoo(page);
+
+  await page.getByRole('button', { name: 'Remove Unlisted ROMs…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Remove unlisted ROMs' });
+  await expect(dialog.getByRole('list', { name: 'Files to remove' }).getByRole('listitem')).toHaveCount(4);
+  await expect(dialog).toContainText('GB/Tobu Tobu Girl (World).gb');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Remove Unlisted ROMs…' }).click();
+  await expect(dialog.getByRole('list', { name: 'Files to remove' }).getByRole('listitem')).toHaveCount(4);
+
+  await dialog.getByRole('button', { name: 'Permanently remove' }).click();
+  await expect(page.getByText('4 files removed from the SD card.')).toBeVisible();
+  await idle(page);
+  await page.getByRole('button', { name: 'Remove Unlisted ROMs…' }).click();
+  await expect(dialog).toContainText('No unlisted ROM files are eligible for removal on this card.');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+});
+
+test('scans the BIOS folder and scrapes missing Nintendo 64 box art', async ({ page, monitor }) => {
+  await openDemo(page);
+  await nav(page, 'BIOS');
+  await page.getByRole('button', { name: 'Choose BIOS folder' }).click();
+  const gba = page.locator('details.bios-group', { has: page.locator('summary', { hasText: 'Game Boy Advance' }) });
+  await gba.locator('summary').click();
+  await expect(gba.getByText('gba_bios.bin').first()).toBeVisible();
+
+  await nav(page, 'Art');
+  await page.locator('select').filter({ has: page.locator('option[value="n64"]') }).selectOption('n64');
+  const requestsBefore = monitor.artRequests.length;
+  await page.getByRole('button', { name: 'Scrape Nintendo 64' }).click();
+  const run = page.locator('[aria-label="Latest artwork run"]');
+  await expect(run).toBeVisible({ timeout: 30_000 });
+  const downloaded = run.locator('dt', { hasText: 'Downloaded' }).locator('xpath=following-sibling::dd');
+  await expect(downloaded).not.toHaveText('0');
+  await expect.poll(() => monitor.artRequests.length).toBeGreaterThan(requestsBefore);
+});
+
+test('explains native-only features honestly', async ({ page }) => {
+  await openDemo(page);
+  await nav(page, 'SD Cards');
+  await page.getByRole('button', { name: /^Miyoo Mini Plus - Main/ }).click();
+  await page.getByRole('button', { name: 'Open Miyoo Mini Plus - Main in File Explorer' }).click();
+  await expect(page.getByText('File Explorer is not available in the browser demo.', { exact: false })).toBeVisible();
+  await nav(page, 'Settings');
+  await expect(page.getByText('In the browser demo, the window size follows your browser window.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Apply size' })).toHaveCount(0);
+});
+
+test('theme changes apply, and Reset demo and reload restore the sample state', async ({ page }) => {
+  await openDemo(page);
+  await nav(page, 'Settings');
+  await page.getByRole('radio', { name: 'Matrix' }).check();
+  await expect(page.locator('.app-shell')).toHaveAttribute('data-theme', 'matrix');
+  await nav(page, 'ROM Lists');
+  await page.getByRole('button', { name: 'Delete list' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Delete/ }).click();
+  await expect(page.locator('#edit-list option:not([value=""])')).toHaveCount(5);
+
+  await page.getByRole('button', { name: 'Reset demo' }).click();
+  await openDemo(page);
+  await expect(page.locator('.app-shell')).toHaveAttribute('data-theme', 'retro-vibes');
+  await nav(page, 'ROM Lists');
+  await expect(page.locator('#edit-list option:not([value=""])')).toHaveCount(6);
+
+  await nav(page, 'Settings');
+  await page.getByRole('radio', { name: 'Matrix' }).check();
+  await page.reload();
+  await openDemo(page);
+  await expect(page.locator('.app-shell')).toHaveAttribute('data-theme', 'retro-vibes');
+});
+
+test('separate browser contexts never share changes or use browser storage', async ({ browser }) => {
+  const first = await browser.newContext();
+  const second = await browser.newContext();
+  const [a, b] = [await first.newPage(), await second.newPage()];
+  const monitors = [await watch(a), await watch(b)];
+  await openDemo(a);
+  await openDemo(b);
+  await nav(a, 'Settings');
+  await a.getByRole('radio', { name: 'Matrix' }).check();
+  await expect(a.locator('.app-shell')).toHaveAttribute('data-theme', 'matrix');
+  await b.reload();
+  await openDemo(b);
+  await expect(b.locator('.app-shell')).toHaveAttribute('data-theme', 'retro-vibes');
+
+  const stored = await a.evaluate(async () => ({
+    local: localStorage.length, session: sessionStorage.length,
+    databases: (await indexedDB.databases()).length, cookies: document.cookie,
+  }));
+  expect(stored).toEqual({ local: 0, session: 0, databases: 0, cookies: '' });
+  for (const monitor of monitors) expect(monitor.problems).toEqual([]);
+  await first.close();
+  await second.close();
+});

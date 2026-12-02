@@ -1,5 +1,48 @@
 # Testing plan
 
+## Automated checks and web demo parity
+
+CI (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`. The demo deployment workflow (issue #14) calls it, so a failure blocks publishing.
+
+| Check | Command | Catches |
+| --- | --- | --- |
+| Native boundary | `npm.cmd run check:native-boundary` | Shared UI importing Tauri outside `src/backend/tauri-*.ts`. |
+| Command contract | `npm.cmd run check:contract` | A Tauri command registered in `src-tauri/src/main.rs` but missing from `src/backend/commands.ts`, or the reverse. |
+| Demo coverage | `npm.cmd test` (strict compile) | `DemoBackend` lacking a handler for any command in the map, or handling it with the wrong argument or result types. |
+| Unit tests | `npm.cmd test` | Seed integrity and simulated workflows (`src/demo/*.spec.ts`). |
+| Builds | `npm.cmd run build`, `npm.cmd run build:demo` | Either Angular target failing to compile. |
+| Browser regression | `npm.cmd run test:e2e` | Workflows, assets and isolation in the built demo under `/romnomicon/` (`e2e/`). |
+| Rust | `cargo test --workspace --locked` (Windows job) | Core and desktop behavior with synthetic fixtures. |
+
+`npm.cmd run test:e2e` builds the demo, serves it with `scripts/serve-demo.mjs` at `http://localhost:4310/romnomicon/`, and runs Playwright in Chromium. Run `npx.cmd playwright install chromium` once first. To rerun the tests without rebuilding, use `npx.cmd playwright test`; add `--ui` or `--headed` to watch them.
+
+The tests cover:
+
+- opening Library at the project path, with the banner, logos, fonts and box art;
+- filtering ROMs;
+- creating and renaming a list;
+- registering a card after Scan Card;
+- List → Compare → upload → Compare, with the card's last upload time;
+- the removal review, both cancel and confirm;
+- BIOS scan and Art scraping;
+- honest native limits;
+- theme changes, Reset demo and reload;
+- independent browser contexts with no browser storage.
+
+A shared fixture fails any test with:
+
+- console or page errors;
+- HTTP errors or failed requests;
+- any network access other than the app itself and `raw.githubusercontent.com/libretro-thumbnails/`. Those art requests are answered with a stub image, so the tests never depend on the network.
+
+Maintenance rules:
+
+- A change to a Tauri command updates `src/backend/commands.ts`, `DemoBackend` and its unit tests in the same change.
+- Unsupported demo actions reject with an explanation and never return false success.
+- New user-facing workflows get a browser test when the demo can show them.
+
+These checks validate the shared UI and the simulated demo only. They do not establish physical SD card, Windows integration or release-build correctness; use the desktop scenarios below and the manual checklists for those.
+
 ## Manual test checklists
 
 Checklists the owner runs by hand against the Windows executable are interactive HTML files in `testing/UI/`, named `<feature>-manual-tests.html`. [managed-library-manual-tests.html](../testing/UI/managed-library-manual-tests.html) is the reference example. Each checklist:
