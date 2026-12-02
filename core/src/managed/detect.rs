@@ -14,8 +14,8 @@ pub(super) enum Detected {
     /// Inside a folder the owner chose to ignore.
     Ignored,
     /// Not a ROM: a text file with a ROM extension, or a file whose folder belongs
-    /// to a system that doesn't use this file type. Reported as excluded.
-    Excluded,
+    /// to a system that doesn't use this file type. Reported as excluded, with why.
+    Excluded(String),
     /// No basis; the folder to offer for a mapping.
     Unknown(String),
 }
@@ -102,6 +102,65 @@ pub(super) fn sniff_disc(b: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// "A", "A and B", "A, B and C", or "A, B, C and 4 others".
+fn listing(labels: &[&str]) -> String {
+    const SHOWN: usize = 3;
+    match labels {
+        [] => String::new(),
+        [only] => (*only).to_owned(),
+        _ if labels.len() > SHOWN + 1 => {
+            format!("{} and {} others", labels[..SHOWN].join(", "), labels.len() - SHOWN)
+        }
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// Why a file in a folder named for `system` was excluded although other systems use its type.
+fn wrong_folder(system: &str, ext: &str, candidates: &[String]) -> String {
+    let users: Vec<&str> = candidates.iter().map(|id| systems::system_label(id)).collect();
+    format!(
+        "{} (from the folder name) doesn't use .{ext} files; .{ext} is used by {}",
+        systems::system_label(system),
+        listing(&users)
+    )
+}
+
+/// Images, text and metadata that sit beside ROM sets without being part of one.
+pub(super) fn incidental(path: &str) -> bool {
+    matches!(
+        extension(path).as_str(),
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "txt" | "nfo" | "xml" | "ini" | "db" | "pdf" | "htm" | "html"
+    )
+}
+
+/// For a file below a folder mapped to a system whose games are only archives (arcade,
+/// Neo Geo), and not itself such an archive: the unpacked set it belongs to, which is
+/// the folder directly below the system folder ("mame/galaga/"), or a loose file with a
+/// known ROM extension directly in the system folder. Returns that path and the system.
+/// The nearest mapped folder decides, as it does for detection's folder hint.
+pub(super) fn unpacked_set(root_name: &str, path: &str, mappings: &FolderMappings) -> Option<(String, String)> {
+    let dirs = parent_dirs(path);
+    if dirs.iter().chain([&root_name]).any(|d| systems::folder_ignored(d, mappings)) {
+        return None;
+    }
+    let (depth, system) = dirs
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(i, d)| systems::mapped_system(d, mappings).map(|s| (Some(i), s)))
+        .or_else(|| systems::mapped_system(root_name, mappings).map(|s| (None, s)))?;
+    let ext = extension(path);
+    if !systems::archive_only(&system) || systems::system_recognizes_extension(&system, &ext) {
+        return None;
+    }
+    let set = depth.map_or(0, |i| i + 1);
+    if set < dirs.len() {
+        Some((format!("{}/", dirs[..=set].join("/")), system))
+    } else {
+        systems::known_extension(&ext).then(|| (path.to_owned(), system))
+    }
+}
+
 fn parent_dirs(path: &str) -> Vec<&str> {
     let mut dirs: Vec<&str> = path.split('/').collect();
     dirs.pop();
@@ -129,7 +188,7 @@ impl Library {
         if extension(&entry.path) == "md" {
             let head = read_head(&root.join(rom_path(&entry.path)?))?;
             if !head.contains(&0) && std::str::from_utf8(&head).is_ok() {
-                return Ok(Detected::Excluded);
+                return Ok(Detected::Excluded("a text file, not a Mega Drive ROM".into()));
             }
         }
         if let [only] = candidates.as_slice() {
@@ -180,7 +239,7 @@ impl Library {
         match hint {
             Some(system) if candidates.contains(&system) => Ok(Detected::System(system, "folder name")),
             // A loose track or chip file inside another system's folder.
-            Some(_) => Ok(Detected::Excluded),
+            Some(system) => Ok(Detected::Excluded(wrong_folder(&system, &extension(&entry.path), &candidates))),
             None => Ok(unknown()),
         }
     }

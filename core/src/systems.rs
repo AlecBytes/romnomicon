@@ -261,6 +261,21 @@ pub fn system_recognizes_extension(system: &str, extension: &str) -> bool {
         })
 }
 
+/// True for systems whose games are only ever archives, such as arcade ROM sets.
+pub fn archive_only(system: &str) -> bool {
+    catalogue()
+        .systems
+        .iter()
+        .find(|entry| entry.id == system)
+        .is_some_and(|entry| {
+            !entry.extensions.is_empty()
+                && entry
+                    .extensions
+                    .iter()
+                    .all(|candidate| matches!(candidate.to_ascii_lowercase().as_str(), "zip" | "7z"))
+        })
+}
+
 /// Canonical systems whose catalogue lists this file extension.
 pub fn systems_for_extension(extension: &str) -> Vec<String> {
     catalogue()

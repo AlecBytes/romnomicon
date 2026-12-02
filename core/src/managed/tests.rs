@@ -499,6 +499,50 @@ fn detects_systems_from_files_not_folder_names() {
     assert!(lib.roms().join("megadrive/Sonic.bin").is_file());
 }
 #[test]
+fn explains_exclusions_and_reports_unzipped_arcade_sets_once() {
+    let t = tempdir().unwrap();
+    let root = t.path().join("managed");
+    mkdir(&root);
+    let lib = Library::create(&root).unwrap();
+    let src = t.path().join("roms");
+    let put = |rel: &str, bytes: &[u8]| {
+        let path = src.join(rel);
+        mkdir(path.parent().unwrap());
+        fs::write(path, bytes).unwrap();
+    };
+    // An unzipped merged set: chip files with known and unknown extensions, a clone folder and a readme.
+    put("mame-libretro/galaga/gg1_1b.3p", b"chip");
+    put("mame-libretro/galaga/galaga84/1c.bin", b"chip");
+    put("mame-libretro/galaga/readme.txt", b"notes");
+    put("mame-libretro/pacman/pacman.5e", b"chip");
+    put("mame-libretro/loose.bin", b"chip");
+    // Beside the sets, not part of any: stays silent.
+    put("mame-libretro/notes.txt", b"notes");
+    put("mame-libretro/Imgs/galaga.png", b"image");
+    put("psx/Game/Game (Disc 1).7z", b"archive");
+    put("megadrive/README.md", b"# Notes
+");
+    let plan = lib.preview(vec![src.clone()], false, &|| Ok(()), &|_| {}).unwrap();
+    let excluded: Vec<&str> = plan.issues.iter().map(String::as_str).filter(|i| i.starts_with("Excluded")).collect();
+    assert_eq!(
+        excluded,
+        [
+            "Excluded: mame-libretro/galaga/ — an unzipped Arcade set (2 files). Arcade games must be one .zip or .7z per game, named after the set, such as galaga.zip.",
+            "Excluded: mame-libretro/loose.bin — Arcade games must be zipped sets (.zip or .7z), not loose files.",
+            "Excluded: mame-libretro/pacman/ — an unzipped Arcade set (1 file). Arcade games must be one .zip or .7z per game, named after the set, such as pacman.zip.",
+            "Excluded: megadrive/README.md — a text file, not a Mega Drive ROM.",
+            "Excluded: psx/Game/Game (Disc 1).7z — PlayStation (from the folder name) doesn't use .7z files; .7z is used by Arcade and Neo Geo.",
+        ],
+        "{:?}",
+        plan.issues
+    );
+    assert!(plan.items.is_empty(), "{:?}", plan.items.iter().map(|i| &i.path).collect::<Vec<_>>());
+
+    // Choosing the arcade folder itself as the source names sets from its top level.
+    let plan = lib.preview(vec![src.join("mame-libretro")], false, &|| Ok(()), &|_| {}).unwrap();
+    assert!(plan.issues.iter().any(|i| i.starts_with("Excluded: galaga/ — an unzipped Arcade set (2 files).")), "{:?}", plan.issues);
+}
+#[test]
 fn identifies_nes_by_content_after_a_differing_ines_header() {
     let t = tempdir().unwrap();
     let root = t.path().join("managed");
