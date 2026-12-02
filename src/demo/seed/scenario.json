@@ -42,6 +42,48 @@
       "variant": ""
     }
   },
+  "gamers": [
+    {
+      "id": "3f6c2a10-7b4d-4e8a-9c1f-2d5e6a7b8c01",
+      "name": "Alex",
+      "color": "#3b5dc9",
+      "avatar": "🎮",
+      "archived": false,
+      "createdAt": "2026-09-01T18:00:00Z",
+      "updatedAt": "2026-09-01T18:00:00Z",
+      "archivedAt": null
+    },
+    {
+      "id": "3f6c2a10-7b4d-4e8a-9c1f-2d5e6a7b8c02",
+      "name": "Riley",
+      "color": "#38b764",
+      "avatar": "🦊",
+      "archived": false,
+      "createdAt": "2026-09-01T18:01:00Z",
+      "updatedAt": "2026-10-12T09:30:00Z",
+      "archivedAt": null
+    },
+    {
+      "id": "3f6c2a10-7b4d-4e8a-9c1f-2d5e6a7b8c03",
+      "name": "Sam",
+      "color": "#ef7d57",
+      "avatar": null,
+      "archived": false,
+      "createdAt": "2026-09-01T18:02:00Z",
+      "updatedAt": "2026-09-01T18:02:00Z",
+      "archivedAt": null
+    },
+    {
+      "id": "3f6c2a10-7b4d-4e8a-9c1f-2d5e6a7b8c04",
+      "name": "Grandpa Lou",
+      "color": "#566c86",
+      "avatar": "🎣",
+      "archived": true,
+      "createdAt": "2026-08-01T12:00:00Z",
+      "updatedAt": "2026-11-05T20:15:00Z",
+      "archivedAt": "2026-11-05T20:15:00Z"
+    }
+  ],
   "lists": [
     {
       "id": "list-pocket-classics",
@@ -257,6 +299,9 @@
       "registeredAt": "2026-09-14T18:22:05Z",
       "lastSeenAt": "2026-11-30T19:41:00Z",
       "defaultList": "list-pocket-classics",
+      "gamer": {
+        "gamerId": "3f6c2a10-7b4d-4e8a-9c1f-2d5e6a7b8c02"
+      },
       "firmware": null,
       "files": [
         {
@@ -401,6 +446,10 @@
       "registeredAt": "2026-10-02T09:15:44Z",
       "lastSeenAt": "2026-11-28T08:12:30Z",
       "defaultList": "list-gba-essentials",
+      "gamer": {
+        "gamerId": null,
+        "shared": true
+      },
       "firmware": null,
       "files": [
         {
@@ -511,6 +560,9 @@
       "registeredAt": "2026-08-01T12:00:00Z",
       "lastSeenAt": "2026-11-02T17:31:00Z",
       "defaultList": "list-playstation-shelf",
+      "gamer": {
+        "gamerId": "3f6c2a10-7b4d-4e8a-9c1f-2d5e6a7b8c04"
+      },
       "firmware": null,
       "files": [
         {
@@ -608,6 +660,7 @@
     "Choose the local BIOS folder": "C:\\Demo\\BIOS",
     "Choose where to create the library": "E:\\",
     "Open an existing managed library": "E:\\ROMnomicon Library",
+    "Choose where to export the save": "C:\\Demo\\Save exports",
     "Choose ROM source folders": [
       "C:\\Demo\\New Finds"
     ]

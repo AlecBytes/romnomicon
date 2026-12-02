@@ -43,6 +43,7 @@ Files on cards and directories use the library's `system/path` form. A file that
   - `registered`, `registeredAt`, `lastSeenAt` and `defaultList`.
   - `firmware`: the result returned by Scan Card.
   - `files`.
+- **Gamers** (`gamers[]`): fictional family profiles in the seeded library's Saves catalog, in the same shape as `core::gamers::Gamer`. IDs are lower-case UUIDs and names are unique. Each card may have a `gamer` assignment (`gamerId`, optional `shared` and `autoBackup`) for the seeded library; only registered cards can have one.
 - **Directories** (`directories[]`): virtual folders for the Compare "Custom directory" endpoint. Their folders are named by system ID.
 - **Pickers** (`pickers`): picker title → fictional folder (or folders). Card ROM folder pickers answer `<card root>Roms`, and the generic-firmware SD BIOS picker answers `<card root>BIOS`. Unknown titles act as a cancelled picker.
 - **Import sources** (`importSources[]`): virtual Setup source folders. Each file has:
@@ -78,6 +79,10 @@ The seeded scenario has four cards:
   - Sets `lastSyncedAt` after an uncancelled card upload.
 - **Removal** removes exactly the reviewed unlisted files, and refuses a preview that no longer matches.
 - **Cards**: registration, edits with revision checks, new device profiles, firmware scan with cancel, default lists, forget and eject all update the same state that SD Cards and Compare read.
+- **Gamers** (`src/demo/demo-gamers.ts`): the seed has Alex, Riley, Sam and the archived Grandpa Lou. The Miyoo card belongs to Riley, the RG35XX card is shared and the disconnected Retroid card still shows Grandpa Lou as archived. Catalogs are kept per library root, so a new library starts without gamers and a reopened one shows its own; create, edit, archive, restore, reattachment review and card assignment follow the desktop rules. Forgetting a card or assigning it a new ID clears its assignment.
+- **Saves**: `discover_card_saves` returns fictional, typed results built from a registered, connected card's firmware and ROMs (`src/demo/demo-saves.ts`): Onion profiles, slots and companions; MinUI tag and full-filename matches with an unverified-release warning; and `needsConfiguration`, `unsupported` or `unknownFirmware` statuses. Unregistered and disconnected cards are refused. Custom folders, RetroArch settings and ROM hash checks reject because they would read real card contents. Cancellation works.
+- **Save backups** (`src/demo/demo-save-backups.ts`): `preview_save_backup`, `run_save_backup`, `cancel_save_backup` and `card_save_backups` follow the desktop gamer rules (the Miyoo card defaults to Riley, the shared RG35XX card needs a choice, archived gamers are refused) and run only the latest reviewed plan with the reviewed gamer. Histories are kept in memory per library root and gamer and reset with the seed. File contents are fictional: each "hash" is derived from the card, path, size and time, so an identical run reports unchanged files. Cancellation keeps files copied before it, like the desktop. The card is never changed, and ROM hash checks reject as they do for discovery.
+- **Saves page** (`src/demo/demo-saves-library.ts`, seed in `src/demo/demo-saves-seed.ts`): `list_saves`, `save_line`, `save_session`, `annotate_save_version`, `associate_save`, `export_save`, `preview_save_removal` and `remove_save_versions` follow the desktop derivation and edit rules over the in-memory histories. The seed holds ten fictional sessions (`5e55a0de-0000-4000-8000-0000000000NN`): Alex's Pokemon Gold on the forgotten "Miyoo Mini - Hand-me-down" card (four versions with a clock companion, one returning to earlier contents), a partial session with a failed file and warnings, and a separate one-time line on the disconnected Retroid card with a save now missing; Riley's independent Pokemon Gold, a state with a preview and an unmatched "Mario Kart SC (Fan Translation).gba" save to associate on the forgotten "TrimUI Brick - Loaner" card; and archived Lou's history with an interrupted session. Sam has none, and the Miyoo Mini Plus - Main and RG35XX Plus cards start without backups. Export answers the `Choose where to export the save` picker with `C:\Demo\Save exports`, remembers exported names per folder and refuses repeats; nothing is written anywhere. Edits and exports reset with the seed.
 - **Settings**: appearance, window size, sidebar width and Library display.
 - **Setup**:
   - Creating a library makes a new, empty library with no lists. The sample library is put aside, and **Open existing library** restores it.
@@ -121,6 +126,9 @@ The seeded scenario has four cards:
 - scraping, scrape cancellation and media limits;
 - refusal of ScreenScraper account actions;
 - local art import;
-- BIOS scan, preview and upload.
+- BIOS scan, preview and upload;
+- gamers: seeded profiles, create/rename/archive/restore, assignment and automatic-backup confirmation, forget and re-registration, library scoping, reattachment review, seed validation and reset (`demo-gamers.spec.ts`).
+- save backups: default and one-time gamers, shared and archived refusals, companions, the full inventory, unchanged runs, plan binding, cancellation and reset (`demo-save-backups.spec.ts`).
+- Saves page: lines, versions, companions, missing saves, edits, association rules, export collisions, removal and reset (`demo-saves-library.spec.ts`).
 
 Browser tests and deployment checks are issue #13.

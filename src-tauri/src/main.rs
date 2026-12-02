@@ -8,8 +8,11 @@ use core::{
 mod artwork;
 mod cards;
 mod compare;
+mod gamers;
 mod library_display;
 mod managed;
+mod saves;
+mod saves_page;
 #[cfg(windows)]
 mod scrape;
 use artwork::{ArtworkRegistry, CompareResults, ListRow};
@@ -144,6 +147,9 @@ struct CardBinding {
     /// Default ROM list per managed library: library ID to list ID.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     default_lists: BTreeMap<String, String>,
+    /// Gamer assignment per managed library: library ID to assignment.
+    #[serde(default, deserialize_with = "gamers::lenient_assignments", skip_serializing_if = "BTreeMap::is_empty")]
+    gamers: BTreeMap<String, gamers::CardAssignment>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -1963,6 +1969,14 @@ fn main() {
             cards::open_card_in_explorer,
             cards::set_card_default_list,
             cards::forget_card,
+            gamers::list_gamers,
+            gamers::create_gamer,
+            gamers::update_gamer,
+            gamers::archive_gamer,
+            gamers::restore_gamer,
+            gamers::preview_saves_reattach,
+            gamers::reattach_saves,
+            gamers::set_card_gamer,
             cards::detect_card_firmware,
             cards::cancel_firmware_scan,
             scan_folder_layout,
@@ -2007,6 +2021,20 @@ fn main() {
             compare::compare_endpoints,
             compare::cancel_compare,
             compare::scan_directory_layout,
+            saves::discover_card_saves,
+            saves::cancel_save_discovery,
+            saves::preview_save_backup,
+            saves::run_save_backup,
+            saves::cancel_save_backup,
+            saves::card_save_backups,
+            saves_page::list_saves,
+            saves_page::save_line,
+            saves_page::save_session,
+            saves_page::annotate_save_version,
+            saves_page::associate_save,
+            saves_page::export_save,
+            saves_page::preview_save_removal,
+            saves_page::remove_save_versions,
             preview_copy_folders,
             copy_roms,
             preview_bios,

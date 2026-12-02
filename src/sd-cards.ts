@@ -5,6 +5,8 @@ import {
   type CardFile, type CardRecord, type CardSaveResult, type CardsOverview, type CardStatus, type CardView,
   type CompareHandoff, type DeviceProfile, type Drive, type FirmwareDetection,
 } from './cards-shared';
+import { CardSaveBackups } from './card-save-backups';
+import { gamerBadge, type Gamer, type GamersOverview } from './gamers-shared';
 
 interface ListOption { id: string; name: string; items?: { system: string }[]; }
 
@@ -36,7 +38,7 @@ const statusLabels: Record<CardStatus, string> = {
  * workspace with details, identity conflicts, storage, default ROM list, Explorer,
  * eject and the Compare handoff. Selection is presentation state only.
  */
-@Component({ selector: 'sd-cards', templateUrl: './sd-cards.html' })
+@Component({ selector: 'sd-cards', imports: [CardSaveBackups], templateUrl: './sd-cards.html' })
 export class SdCards implements OnInit, OnDestroy {
   @Input() devices: Record<string, DeviceProfile> = {};
   @Input() lists: ListOption[] = [];
@@ -49,6 +51,8 @@ export class SdCards implements OnInit, OnDestroy {
   @Output() compare = new EventEmitter<CompareHandoff>();
   @Output() importFrom = new EventEmitter<string>();
   @Output() ejected = new EventEmitter<string>();
+  /** Open the Saves page filtered to this card ID. */
+  @Output() viewSaves = new EventEmitter<string>();
   private readonly cd = inject(ChangeDetectorRef);
   private readonly injector = inject(Injector);
   private readonly backend = inject(Backend);
@@ -61,8 +65,13 @@ export class SdCards implements OnInit, OnDestroy {
   readonly formatCardTime = formatCardTime;
   readonly formatBytes = formatBytes;
   readonly driveLetter = driveLetter;
+  readonly gamerBadge = gamerBadge;
 
   overview: CardsOverview | null = null;
+  /** The active library's gamers; `null` without a library. */
+  gamers: GamersOverview | null = null;
+  /** Gamer chosen in the details dialog; applied after the card details save. */
+  cardGamerChoice = '';
   busy = '';
   error = '';
   notice = '';
@@ -104,7 +113,7 @@ export class SdCards implements OnInit, OnDestroy {
     if (!query) return this.cards;
     return this.cards.filter(card => [
       this.title(card), card.record ? this.device(card) : '', card.record ? this.firmware(card) : '',
-      card.drive ? driveLetter(card.drive.root) : '', this.statusLabel(card),
+      card.drive ? driveLetter(card.drive.root) : '', this.statusLabel(card), card.gamer?.name ?? '',
     ].some(text => text.toLowerCase().includes(query)));
   }
 
@@ -221,7 +230,13 @@ export class SdCards implements OnInit, OnDestroy {
   }
 
   private async load() {
-    const overview = await this.backend.call('list_cards');
+    const [overview, gamers] = await Promise.all([
+      this.backend.call('list_cards'),
+      this.hasLibrary ? this.backend.call('list_gamers').catch((error): GamersOverview => ({
+        libraryId: null, state: 'unavailable', gamers: [], owner: null, error: String(error), warning: null,
+      })) : Promise.resolve(null),
+    ]);
+    this.gamers = gamers;
     this.revokeIcons();
     for (const card of overview.cards) {
       const url = card.drive?.icon ? iconBlobUrl(card.drive.icon) : null;
@@ -332,6 +347,73 @@ export class SdCards implements OnInit, OnDestroy {
     });
   }
 
+  // ----- Gamer assignment -----
+
+  /** Active gamers that can be assigned. */
+  get assignableGamers(): Gamer[] { return this.gamers?.gamers.filter(gamer => !gamer.archived) ?? []; }
+  /** Gamers can be assigned when the active library's Saves catalog is ready or not created yet. */
+  get gamersUsable() { return this.gamers?.state === 'ready' || this.gamers?.state === 'missing'; }
+  /** Relays a save backup's activity label to the app without blocking this page's own jobs. */
+  backupActivity(label: string) { this.activity.emit(label); }
+  gamersProblem() {
+    const gamers = this.gamers;
+    if (!gamers) return '';
+    if (gamers.state === 'foreignLibrary') return "The library's Saves catalog belongs to another library. Review it in Settings > Gamers.";
+    return gamers.error ? `Gamers are unavailable: ${gamers.error}` : 'Gamers are unavailable.';
+  }
+  gamerValue(card: CardView) { return card.gamer?.state === 'ok' ? card.gamer.gamerId ?? '' : ''; }
+  gamerWarning(card: CardView) {
+    const gamer = card.gamer;
+    if (!gamer) return '';
+    switch (gamer.state) {
+      case 'archived': return `${gamer.name ?? 'The assigned gamer'} is archived. Restore them in Settings or choose another gamer.`;
+      case 'missing': return 'The assigned gamer no longer exists in this library. Choose another gamer or clear the assignment.';
+      case 'unavailable': return "The library's Saves catalog is unavailable, so the assigned gamer could not be checked.";
+      default: return '';
+    }
+  }
+  autoBackupNote(card: CardView) {
+    switch (card.gamer?.autoBackup) {
+      case 'needsConfirmation': return 'The card identity changed since automatic backups were allowed. Confirm them again to keep them on.';
+      case 'blocked': return 'Automatic backups are blocked until the card identity and gamer are valid.';
+      default: return '';
+    }
+  }
+  canAutoBackup(card: CardView) {
+    return card.gamer?.state === 'ok' && !card.gamer.shared && card.status !== 'duplicate' && card.status !== 'identityChanged';
+  }
+
+  private assignGamer(card: CardView, gamerId: string | null, shared: boolean, autoBackup: boolean, success: string) {
+    const cardId = card.cardId;
+    if (!cardId) return;
+    return this.run('Saving gamer assignment…', async () => {
+      await this.backend.call('set_card_gamer', { cardId, gamerId, shared, autoBackup });
+      await this.load();
+      this.notice = success;
+    });
+  }
+
+  setGamer(card: CardView, gamerId: string) {
+    const name = this.assignableGamers.find(gamer => gamer.id === gamerId)?.name;
+    const reset = !!card.gamer && card.gamer.autoBackup !== 'off' && (card.gamer.gamerId ?? '') !== gamerId;
+    return this.assignGamer(card, gamerId || null, card.gamer?.shared ?? false, false,
+      (name ? `${name} is now this card's gamer.` : 'The card is now unassigned.')
+      + (reset ? ' Automatic backups were turned off; allow them again to confirm the new gamer.' : ''));
+  }
+
+  setShared(card: CardView, shared: boolean) {
+    // Keep the current gamer even when archived or missing; the backend refuses those instead of dropping them.
+    const gamerId = card.gamer?.gamerId ?? null;
+    return this.assignGamer(card, gamerId, shared, false,
+      shared ? 'This card is marked as shared. Backups from it are manual only.' : 'This card is no longer marked as shared.');
+  }
+
+  setAutoBackup(card: CardView, enabled: boolean) {
+    const gamerId = card.gamer?.gamerId ?? null;
+    return this.assignGamer(card, gamerId, false, enabled,
+      enabled ? `Automatic backups are allowed for ${card.gamer?.name ?? 'this gamer'} on this card.` : 'Automatic backups are off for this card.');
+  }
+
   // ----- Card details -----
 
   get cardDeviceOptions() {
@@ -374,6 +456,8 @@ export class SdCards implements OnInit, OnDestroy {
       this.scanError = '';
       this.detected.clear();
       this.registering = file.status === 'missing' || (file.status === 'valid' && !card.registered);
+      // Registration never restores an earlier assignment; editing shows the current one.
+      this.cardGamerChoice = this.registering ? '' : this.gamerValue(card);
       this.registrationStep = this.registering ? 'choose' : 'form';
       this.original = file.status === 'valid' ? JSON.stringify(file.record) : null;
       if (file.status === 'valid' && file.record) {
@@ -506,20 +590,36 @@ export class SdCards implements OnInit, OnDestroy {
     const record = this.cardDraft;
     if (!drive || !record) return;
     const registering = this.registering;
+    const card = this.target;
+    const gamerId = this.cardGamerChoice;
+    const gamerChanged = this.gamersUsable && gamerId !== (registering || !card ? '' : this.gamerValue(card));
     return this.run('Saving card details…', async () => {
       if (registering && this.original !== null && JSON.stringify(record) === this.original) {
         // Re-registering unchanged details only links the card to this PC; nothing is written.
         await this.backend.call('accept_card_identity', { root: drive.root, identity: drive.identity });
         dialog.close();
-        await this.finishWrite(null, 'Card registered on this PC.');
+        await this.finishWrite(await this.applyDialogGamer(record.cardId, gamerId, gamerChanged, card), 'Card registered on this PC.');
         return;
       }
       const result = await this.backend.call('save_card_metadata', {
         root: drive.root, identity: drive.identity, record, expectedRevision: this.cardRevision,
       });
       dialog.close();
-      await this.finishWrite(result.warning, registering ? 'Card registered and its details verified.' : 'Card details saved and verified.');
+      const assigned = await this.applyDialogGamer(result.file.record?.cardId ?? record.cardId, gamerId, gamerChanged, card);
+      await this.finishWrite([result.warning, assigned].filter(Boolean).join(' ') || null,
+        registering ? 'Card registered and its details verified.' : 'Card details saved and verified.');
     });
+  }
+
+  /** Applies the dialog's gamer choice after the card details saved; returns a warning on failure. */
+  private async applyDialogGamer(cardId: string, gamerId: string, changed: boolean, card: CardView | null): Promise<string | null> {
+    if (!changed || !cardId) return null;
+    try {
+      await this.backend.call('set_card_gamer', { cardId, gamerId: gamerId || null, shared: card?.gamer?.shared ?? false, autoBackup: false });
+      return null;
+    } catch (error) {
+      return `The card details were saved, but the gamer could not be assigned: ${String(error)} Choose the gamer on the card page to retry.`;
+    }
   }
 
   private async finishWrite(warning: string | null, success: string) {

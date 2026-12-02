@@ -8,6 +8,7 @@ import type { CardRecord, DeviceProfile, FirmwareDetection } from '../cards-shar
 import type { Hashes } from '../library-shared';
 import type { LibraryDisplaySettings } from '../library-display';
 import type { ListArt, MenuPosition, ReferenceStatus, Theme } from '../backend/contracts';
+import type { Gamer } from '../gamers-shared';
 
 export interface LibrarySeedEntry {
   /** Stable record ID. */
@@ -65,6 +66,8 @@ export interface SeedCard {
   files: SeedFile[];
   /** BIOS files already on the card, relative to its root (e.g. `BIOS/gba_bios.bin`). */
   bios?: string[];
+  /** Gamer assignment for the seeded library; omit for an unassigned card. */
+  gamer?: { gamerId: string | null; shared?: boolean; autoBackup?: boolean };
 }
 
 export interface SeedDirectory { path: string; files: SeedFile[]; }
@@ -108,6 +111,8 @@ export interface ScenarioSeed {
     library_display: LibraryDisplaySettings; scraper: ScraperPreferences;
   };
   devices: Record<string, DeviceProfile>;
+  /** Fictional gamer profiles in the seeded library's Saves catalog. */
+  gamers: Gamer[];
   lists: SeedList[];
   cards: SeedCard[];
   directories: SeedDirectory[];

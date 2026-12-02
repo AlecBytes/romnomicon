@@ -1,0 +1,214 @@
+<section class="card-section card-section-wide" aria-labelledby="card-backups-title">
+  <h4 id="card-backups-title">Save backups</h4>
+  @if (!card.registered) {
+    <p class="muted">Register the card to back up its saves.</p>
+  } @else if (!usable) {
+    <p class="muted">{{problem || 'Open a managed library to back up saves.'}}</p>
+  } @else {
+    @if (historyError) {
+      <p class="setup-note error">Backup history is unavailable: {{historyError}}</p>
+    } @else if (history && history.sessions.length) {
+      <ul class="backup-history" aria-label="Recent backups from this card">
+        @for (session of history.sessions.slice(0, 3); track session.id) {
+          <li>
+            <span class="badge" [class.match]="session.status === 'complete'" [class.warn]="session.status !== 'complete'">{{statusLabel(session.status)}}</span>
+            <span><strong>{{formatCardTime(session.finishedAt)}}</strong> for {{gamerName(session.gamerId)}}@if (session.gamerSource === 'override') { <small class="muted"> (one-time choice)</small> }</span>
+            <small class="muted">{{countsLine(session)}}</small>
+          </li>
+        }
+      </ul>
+      @if (history.sessions.length > 3) { <small class="muted">{{history.sessions.length - 3}} earlier {{history.sessions.length - 3 === 1 ? 'backup' : 'backups'}} from this card.</small> }
+    } @else if (history) {
+      <p class="muted">No backups from this card yet.</p>
+    }
+    @if (history?.issues?.length) {
+      <small class="setup-note error">{{history!.issues.length}} backup {{history!.issues.length === 1 ? 'record was' : 'records were'}} unreadable and skipped. They were not changed.</small>
+    }
+    <div class="backup-actions">
+      <button type="button" (click)="open(backupDialog)" [disabled]="disabled || !canBackUp">Back up saves…</button>
+      @if (card.cardId; as cardId) {
+        <button type="button" (click)="viewSaves.emit(cardId)" [disabled]="disabled">View in Saves</button>
+      }
+      @if (card.status !== 'connected' || !card.drive) {
+        <small class="muted">Connect the card to back up its saves.</small>
+      } @else if (!assignable.length) {
+        <small class="muted">Add a gamer in Settings first.</small>
+      } @else {
+        <small class="muted">Copies the card's saves into the library for a gamer. The card is not changed.</small>
+      }
+    </div>
+  }
+</section>
+
+<dialog #backupDialog class="save-backup-dialog" aria-labelledby="save-backup-title" (cancel)="onCancel($event)" (close)="onClose()">
+  <form method="dialog">
+    <h2 id="save-backup-title">Back up saves from {{card.record?.name || 'this card'}}</h2>
+
+    @switch (step) {
+      @case ('gamer') {
+        <p>ROMnomicon reads the card's save folders and copies the saves you choose into the library's Saves folder, kept apart for each gamer. Nothing on the card is changed.</p>
+        <div class="backup-form">
+          <label>Whose saves are these?
+            <select [value]="gamerChoice" (change)="gamerChoice = $any($event.target).value">
+              <option value="" [selected]="!gamerChoice" disabled>Choose a gamer</option>
+              @for (gamer of assignable; track gamer.id) {
+                <option [value]="gamer.id" [selected]="gamer.id === gamerChoice">{{gamer.name}}{{gamer.id === defaultGamerId ? ' (card\'s gamer)' : ''}}</option>
+              }
+            </select>
+          </label>
+          @if (card.gamer?.shared) {
+            <small class="setup-note">This card is shared, so choose who these saves belong to each time.</small>
+          } @else if (!defaultGamerId) {
+            <small class="setup-note">This card has no gamer, so choose who these saves belong to.</small>
+          } @else if (gamerChoice && gamerChoice !== defaultGamerId) {
+            <small class="setup-note">One-time choice. The card stays assigned to {{defaultGamerName}}.</small>
+          }
+          <label class="card-gamer-check"><input type="checkbox" [checked]="verifyRoms" (change)="verifyRoms = $any($event.target).checked">
+            Check ROM identities (reads each matched cartridge ROM; slower)</label>
+        </div>
+        @if (error) { <p class="message error" role="alert">{{error}}</p> }
+        <div class="dialog-actions">
+          <button type="submit" value="cancel">Cancel</button>
+          <button type="button" class="primary" (click)="find()" [disabled]="!gamerChoice">Find saves</button>
+        </div>
+      }
+
+      @case ('finding') {
+        <div class="scan-progress" role="status">
+          <progress aria-label="Finding saves"></progress>
+          <span>Reading the card's save folders…</span>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" (click)="cancel()" [disabled]="cancelPending">{{cancelPending ? 'Cancelling…' : 'Cancel'}}</button>
+        </div>
+      }
+
+      @case ('review') {
+        @if (preview; as preview) {
+          <p class="backup-gamer">
+            <span class="gamer-badge" aria-hidden="true" [style.background-color]="preview.gamer.color">{{gamerBadge(preview.gamer)}}</span>
+            <span>For <strong>{{preview.gamer.name}}</strong>
+              @if (preview.gamerSource === 'override') { <small class="muted"> · one-time choice; the card's gamer is unchanged</small> }
+              @else { <small class="muted"> · the card's gamer</small> }
+            </span>
+          </p>
+          @if (preview.discovery.rule; as rule) {
+            <small class="muted">{{rule.label}} save folders, checked against {{rule.verifiedRelease}}{{rule.cardVerified ? '' : ' (not yet confirmed on a real card)'}}.</small>
+          }
+          @if (preview.lastSession; as last) {
+            <small class="muted">Last backup for {{preview.gamer.name}} from this card: {{formatCardTime(last.finishedAt)}} ({{statusLabel(last.status)}}).</small>
+          }
+          @if (preview.discovery.warnings.length || preview.discovery.issues.length) {
+            <details class="backup-notes">
+              <summary>{{preview.discovery.warnings.length + preview.discovery.issues.length}} notes about this card's save folders</summary>
+              <ul>
+                @for (note of preview.discovery.warnings; track $index) { <li>{{note}}</li> }
+                @for (issue of preview.discovery.issues; track $index) { <li class="error">{{issue}}</li> }
+              </ul>
+            </details>
+          }
+          @if (!groups.length) {
+            <p class="message" role="status">{{discoveryMessage(preview.discovery.status) || 'No saves were found on this card.'}}</p>
+            <div class="dialog-actions">
+              <button type="button" (click)="back()">Back</button>
+              <button type="submit" value="close" class="primary">Close</button>
+            </div>
+          } @else {
+            <div class="backup-families" role="group" aria-label="Choose what to back up">
+              @for (family of ['save', 'state']; track family) {
+                @if (familyState($any(family)); as state) {
+                  @if (state.count) {
+                    <label class="card-gamer-check"><input type="checkbox" [checked]="state.all" [indeterminate]="state.some"
+                      (change)="setFamily($any(family), $any($event.target).checked)">
+                      {{family === 'save' ? 'Saves' : 'Save states'}} ({{state.count}})</label>
+                  }
+                }
+              }
+            </div>
+            <ul class="backup-groups" aria-label="Saves found on the card">
+              @for (group of groups; track group.id) {
+                <li>
+                  <label>
+                    <input type="checkbox" [checked]="group.selected" (change)="group.selected = $any($event.target).checked">
+                    <span class="backup-group-main">
+                      <strong>{{group.primary.name}}</strong>
+                      <small class="muted">
+                        {{kindLabel(group.primary.kind)}}{{slotLabel(group.primary) ? ' · ' + slotLabel(group.primary) : ''}}{{companions(group) ? ' · with ' + companions(group) : ''}}
+                        · {{formatSize(group.size)}}
+                        @if (group.primary.subprofile) { · {{group.primary.subprofile === 'inactive' ? 'inactive profile' : group.primary.subprofile + ' profile'}} }
+                      </small>
+                    </span>
+                    <span class="badge" [class.match]="group.primary.rom.status === 'matched'" [class.warn]="group.primary.rom.status === 'ambiguous'">{{romLabel(group.primary)}}</span>
+                  </label>
+                </li>
+              }
+            </ul>
+            <p class="backup-summary">{{selectedGroups.length}} of {{groups.length}} selected · {{selectedFiles}} {{selectedFiles === 1 ? 'file' : 'files'}} · {{formatSize(selectedBytes)}}
+              @if (preview.availableBytes !== null) { · {{formatSize(preview.availableBytes)}} free in the library }</p>
+            <div class="dialog-actions">
+              <button type="button" (click)="back()">Back</button>
+              <button type="submit" value="cancel">Cancel</button>
+              <button type="button" class="primary" (click)="start()" [disabled]="!selectedGroups.length">Back up {{selectedGroups.length}} {{selectedGroups.length === 1 ? 'save' : 'saves'}}</button>
+            </div>
+          }
+        }
+      }
+
+      @case ('running') {
+        <div class="scan-progress" role="status">
+          <progress aria-label="Files backed up" [value]="progress?.done ?? 0" [max]="progress?.total || 1"></progress>
+          <span>{{progress?.done ?? 0}} of {{progress?.total ?? 0}} files · {{formatSize(progress?.bytes ?? 0)}} copied</span>
+          @if (progress?.path) { <small class="muted backup-path">{{progress?.path}}</small> }
+        </div>
+        @if (error) { <p class="message error" role="alert">{{error}}</p> }
+        <div class="dialog-actions">
+          <button type="button" (click)="cancel()" [disabled]="cancelPending">{{cancelPending ? 'Cancelling…' : 'Cancel backup'}}</button>
+        </div>
+      }
+
+      @case ('report') {
+        @if (report; as report) {
+          <p class="message" [class.error]="report.status !== 'complete'" role="status">{{reportHeadline(report)}}</p>
+          @if (report.interruption) { <p class="setup-note error">{{report.interruption}}</p> }
+          <dl class="card-config backup-counts">
+            <div><dt>New</dt><dd>{{report.counts.new}}</dd></div>
+            <div><dt>Changed</dt><dd>{{report.counts.changed}}</dd></div>
+            <div><dt>Unchanged</dt><dd>{{report.counts.unchanged}}</dd></div>
+            <div><dt>Failed</dt><dd>{{report.counts.failed}}</dd></div>
+            <div><dt>Missing from card</dt><dd>{{report.counts.missing}}</dd></div>
+            <div><dt>Not copied</dt><dd>{{report.counts.notCopied}}</dd></div>
+            <div><dt>Copied</dt><dd>{{formatSize(report.bytesCopied)}}</dd></div>
+            <div><dt>Not selected</dt><dd>{{report.counts.notSelected}}</dd></div>
+          </dl>
+          @for (section of [{ outcome: 'failed', title: 'Could not be copied' }, { outcome: 'notCopied', title: 'Not copied before the backup stopped' }, { outcome: 'missing', title: 'No longer on the card (earlier versions are kept)' }]; track section.outcome) {
+            @if (reportEntries($any(section.outcome)); as entries) {
+              @if (entries.length) {
+                <details class="backup-notes" [open]="section.outcome === 'failed'">
+                  <summary>{{section.title}} ({{entries.length}})</summary>
+                  <ul>
+                    @for (entry of entries; track entry.path) {
+                      <li><code>{{entry.path}}</code>@if (entry.message) { — {{entry.message}} }</li>
+                    }
+                  </ul>
+                </details>
+              }
+            }
+          }
+          <small class="muted">Saved to the library's Saves folder for {{gamerName(report.gamerId)}}. The card was not changed.</small>
+        }
+        <div class="dialog-actions">
+          <button type="submit" value="close" class="primary">Close</button>
+        </div>
+      }
+
+      @case ('failed') {
+        <p class="message error" role="alert">{{error}}</p>
+        <p>Nothing on the card was changed. Review the backup again to retry.</p>
+        <div class="dialog-actions">
+          <button type="button" (click)="back()">Review again</button>
+          <button type="submit" value="close" class="primary">Close</button>
+        </div>
+      }
+    }
+  </form>
+</dialog>

@@ -8,6 +8,7 @@
 import type { ScrapeOptions, ScrapeProgress, ScrapeReport, ScrapeTarget, ScraperAccount, ScraperPreferences, ScrapeMedia } from '../artwork-scraper';
 import type { CardFile, CardRecord, CardSaveResult, CardsOverview, Drive, Firmware, FirmwareDetection } from '../cards-shared';
 import type { FolderClassification } from '../compare-endpoints';
+import type { GamerDraft, GamersOverview, SavesReattachPreview } from '../gamers-shared';
 import type { LibraryStatus, Progress } from '../library-shared';
 import type { LibraryDisplaySettings } from '../library-display';
 import type {
@@ -16,6 +17,9 @@ import type {
   LibraryArtworkRow, LibraryLocation, ListArt, ListItem, MaintenanceAction, MenuPosition, RemovalPreview, RemovalReport,
   ReferenceStatus, Settings, Systems, Theme, TransferArtwork, TransferRequest,
 } from './contracts';
+import type { SaveBackupHistory, SaveBackupPreview, SaveBackupProgress, SaveBackupSession } from './save-backup';
+import type { CardSaveDiscovery, SaveDiscoveryRequest } from './save-discovery';
+import type { LibraryRom, SaveExportReport, SaveLineDetail, SaveRemovalPreview, SavesOverview, SaveVersionEdit } from './saves-library';
 
 /** Receives progress updates while a command runs. Backends stop delivering once the command settles. */
 export type ProgressSink<T> = (update: T) => void;
@@ -70,6 +74,35 @@ export interface BackendCommands {
   detect_card_firmware: Command<CardTarget & { jobId: number }, FirmwareDetection>;
   cancel_firmware_scan: Command<{ jobId: number }, boolean>;
   scan_folder_layout: Command<CardTarget & { fallback: string | null; sdFolder: string }, FolderClassification[]>;
+
+  // Gamers (Settings) and card gamer assignments
+  list_gamers: Command<void, GamersOverview>;
+  create_gamer: Command<{ draft: GamerDraft }, GamersOverview>;
+  update_gamer: Command<{ id: string; draft: GamerDraft }, GamersOverview>;
+  archive_gamer: Command<{ id: string }, GamersOverview>;
+  restore_gamer: Command<{ id: string }, GamersOverview>;
+  preview_saves_reattach: Command<void, SavesReattachPreview>;
+  reattach_saves: Command<{ token: string }, GamersOverview>;
+  set_card_gamer: Command<{ cardId: string; gamerId: string | null; shared: boolean; autoBackup: boolean }, void>;
+  // Save discovery (read-only, registered cards)
+  discover_card_saves: Command<{ cardId: string; request: SaveDiscoveryRequest; jobId: number }, CardSaveDiscovery>;
+  cancel_save_discovery: Command<{ jobId: number }, boolean>;
+  // Manual save backups (reviewed plan, then run; the card is never written)
+  preview_save_backup: Command<{ cardId: string; gamerId: string | null; request: SaveDiscoveryRequest; jobId: number }, SaveBackupPreview>;
+  run_save_backup: Command<{
+    planId: string; gamerId: string; selected: string[]; jobId: number; progress: ProgressSink<SaveBackupProgress>;
+  }, SaveBackupSession>;
+  cancel_save_backup: Command<{ jobId: number }, boolean>;
+  card_save_backups: Command<{ cardId: string }, SaveBackupHistory>;
+  // Saves page (library-wide history; edits are append-only; no restore)
+  list_saves: Command<void, SavesOverview>;
+  save_line: Command<{ lineId: string }, SaveLineDetail>;
+  save_session: Command<{ gamerId: string; sessionId: string }, SaveBackupSession>;
+  annotate_save_version: Command<{ lineId: string; sessionId: string; edit: SaveVersionEdit }, SaveLineDetail>;
+  associate_save: Command<{ lineId: string; rom: LibraryRom | null }, SaveLineDetail>;
+  export_save: Command<{ lineId: string; sessionId: string; includeCompanions: boolean; destination: string }, SaveExportReport>;
+  preview_save_removal: Command<{ lineId: string; sessionIds: string[] }, SaveRemovalPreview>;
+  remove_save_versions: Command<{ token: string }, SaveLineDetail>;
 
   // Compare, copy and removal
   scan_directory_layout: Command<{ path: string }, FolderClassification[]>;

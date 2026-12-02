@@ -1,7 +1,7 @@
 <div class="app-shell" [class.menu-left]="settings.menu_position === 'left'" [class.menu-right]="settings.menu_position === 'right'" [class.has-demo]="!!demo" [attr.data-theme]="settings.theme">
 @if (demo) {
 <aside class="demo-banner" aria-label="Demo notice">
-  <p><strong>Live demo</strong> · Sample library and SD cards · Every action is simulated in your browser · Refreshing starts over.</p>
+  <p><strong>Live demo</strong> · ROMnomicon is an independent ROM library and SD card management application. This interactive demo uses simulated library data and does not distribute ROMs or BIOS files. ROMnomicon is not affiliated with or endorsed by any game publisher or console manufacturer.</p>
   <!-- Viewport advisories: CSS media queries show at most one, matching the desktop window's 1050px default and 760px minimum widths. -->
   <p class="demo-advisory demo-advisory-desktop" data-advisory="desktop">ROMnomicon is designed for desktop use and is best experienced at a viewport width of at least 1050px.</p>
   <p class="demo-advisory demo-advisory-small" data-advisory="small"><strong>Small screen:</strong> ROMnomicon is a desktop app, and this view may not represent it well. It is best at a viewport width of at least 1050px.</p>
@@ -15,6 +15,7 @@
     <button type="button" [attr.aria-current]="page === 'setup' ? 'page' : null" (click)="pickLibrary()" [disabled]="!!busy">Setup</button>
     <button type="button" [attr.aria-current]="page === 'library' ? 'page' : null" (click)="showLibrary()" [disabled]="!!busy || !settings.left">Library</button>
     <button type="button" [attr.aria-current]="page === 'cards' ? 'page' : null" (click)="showCards()" [disabled]="!!busy">SD Cards</button>
+    <button type="button" [attr.aria-current]="page === 'saves' ? 'page' : null" (click)="showSaves()" [disabled]="!!busy || !settings.left">Saves</button>
     <button type="button" [attr.aria-current]="page === 'compare' ? 'page' : null" (click)="showCompare()" [disabled]="!!busy">Compare</button>
     <button type="button" [attr.aria-current]="page === 'lists' ? 'page' : null" (click)="showLists()" [disabled]="!!busy || !settings.left">ROM Lists</button>
     <button type="button" [attr.aria-current]="page === 'art' ? 'page' : null" (click)="showArtworkLibrary()" [disabled]="!!busy || !settings.left">Art</button>
@@ -71,7 +72,10 @@
   } @else if (page === 'cards') {
     <sd-cards [devices]="settings.devices" [lists]="settings.profiles" [hasLibrary]="!!settings.left" [focusKey]="cardsFocus"
       (activity)="busy=$event" (settingsChanged)="cardSettingsChanged()" (compare)="openCompareFromCard($event)"
-      (importFrom)="pickLibrary($event)" (ejected)="cardEjected($event)"></sd-cards>
+      (importFrom)="pickLibrary($event)" (ejected)="cardEjected($event)" (viewSaves)="showSaves($event)"></sd-cards>
+  } @else if (page === 'saves') {
+    <saves-page [libraryFolder]="settings.left" [systems]="systems" [focusCard]="savesFocus"
+      (activity)="busy=$event" (openCard)="showCards($event)"></saves-page>
   } @else if (page === 'compare') {
     <header class="intro"><p class="muted" id="compare-heading" tabindex="-1">Compare ROM collections by system and filename, then approve any transfer.</p></header>
     @if (busy && !resultsBusy) { <p class="message" role="status">{{busy}}</p> }
@@ -882,6 +886,7 @@
           </div>
         </div>
       </section>
+      <gamer-settings></gamer-settings>
       <section class="panel settings-section" aria-labelledby="settings-scraper-title">
         <header class="settings-section-header">
           <h2 id="settings-scraper-title">Artwork Scraper</h2>

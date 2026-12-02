@@ -12,6 +12,10 @@ import type { LibraryStatus } from '../library-shared';
 import { libraryDisplayDefaults } from '../library-display';
 import { artReference, artworkPacket, fetchArt, referenceEntry } from './demo-artwork';
 import { compareInventories, compareList, Inventory, type CompareOutcome, type SideItem } from './demo-compare';
+import { DemoGamers } from './demo-gamers';
+import { DemoSaveBackups } from './demo-save-backups';
+import { DemoSavesLibrary } from './demo-saves-library';
+import { checkDemoSaveRequest, demoSaveDiscovery } from './demo-saves';
 import {
   DemoState, nameKey, nowIso, systemById, systemCatalogue, systemIds,
   type DemoCard, type DemoDirectory, type DemoEntry, type DemoFile,
@@ -105,6 +109,9 @@ export class DemoBackend extends Backend {
   private importPlan: { plan: ImportPlan; files: { root: string; file: SeedImportFile }[] } | null = null;
   private deleteToken: string | null = null;
   private readonly biosPlans = new Map<string, { session: string; card: DemoCard; rows: BiosPreviewRow[] }>();
+  private readonly gamers: DemoGamers;
+  private readonly saveBackups: DemoSaveBackups;
+  private readonly savesLibrary: DemoSavesLibrary;
 
   constructor(
     readonly state = new DemoState(),
@@ -112,6 +119,9 @@ export class DemoBackend extends Backend {
     private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
   ) {
     super();
+    this.gamers = new DemoGamers(state);
+    this.saveBackups = new DemoSaveBackups(state, this.gamers);
+    this.savesLibrary = new DemoSavesLibrary(state, this.gamers);
   }
 
   /** Restores the seed and cancels running jobs. */
@@ -122,6 +132,9 @@ export class DemoBackend extends Backend {
     this.importPlan = null;
     this.deleteToken = null;
     this.biosPlans.clear();
+    this.gamers.reset();
+    this.saveBackups.reset();
+    this.savesLibrary.reset();
     this.state.reset();
   }
 
@@ -219,6 +232,7 @@ export class DemoBackend extends Backend {
       defaultList: card.registered && defaultId
         ? list ? { id: list.id, name: list.name, state: 'ok' } : { id: defaultId, name: null, state: 'missing' }
         : null,
+      gamer: this.gamers.cardGamer(card),
     };
   }
 
@@ -442,6 +456,7 @@ export class DemoBackend extends Backend {
       const card = this.state.mountedCard(root, identity);
       if (!card.record) fail('This card has no ROMnomicon details.');
       card.record = { ...card.record, cardId: crypto.randomUUID() };
+      card.gamers = {}; // A new card ID starts unassigned, like a new desktop registry record.
       card.revision = this.state.nextRevision();
       this.register(card);
       return { file: this.cardFile(card), warning: null };
@@ -471,8 +486,18 @@ export class DemoBackend extends Backend {
     forget_card: ({ cardId }) => {
       const card = this.state.cardById(cardId);
       if (!card?.registered) fail('That card is not in this PC\'s card list.');
-      Object.assign(card, { registered: false, registeredAt: null, lastSeenAt: null, defaultLists: {} });
+      Object.assign(card, { registered: false, registeredAt: null, lastSeenAt: null, defaultLists: {}, gamers: {} });
     },
+
+    // ----- Gamers and card gamer assignments -----
+    list_gamers: () => this.gamers.overview(),
+    create_gamer: ({ draft }) => this.gamers.create(draft),
+    update_gamer: ({ id, draft }) => this.gamers.update(id, draft),
+    archive_gamer: ({ id }) => this.gamers.setArchived(id, true),
+    restore_gamer: ({ id }) => this.gamers.setArchived(id, false),
+    preview_saves_reattach: () => this.gamers.previewReattach(),
+    reattach_saves: ({ token }) => this.gamers.reattach(token),
+    set_card_gamer: ({ cardId, gamerId, shared, autoBackup }) => this.gamers.assign(this.state.cardById(cardId), gamerId, shared, autoBackup),
     detect_card_firmware: async ({ root, identity, jobId }) => {
       const card = this.state.mountedCard(root, identity);
       if (card.registered) fail('This card is already registered on this PC. Its details can be edited instead.');
@@ -489,6 +514,66 @@ export class DemoBackend extends Backend {
     },
     cancel_firmware_scan: ({ jobId }) => this.cancelJob('firmware', jobId),
     scan_folder_layout: ({ root, identity }) => this.layout(this.state.mountedCard(root, identity)),
+
+    // ----- Save discovery (read-only) -----
+    discover_card_saves: async ({ cardId, request, jobId }) => {
+      const card = this.state.cardById(cardId);
+      if (!card?.registered) fail('Register this card on this PC before looking for its saves.');
+      if (!card.mounted || !card.volume) fail('This card is not connected. Insert it and refresh the card list.');
+      checkDemoSaveRequest(request);
+      if (this.running('saves')) fail('Save discovery is already running.');
+      const { job, done } = this.startJob('saves', jobId);
+      try {
+        for (let step = 0; step < 4; step++) {
+          await this.pause(this.timing.stepMs);
+          if (job.cancelled) fail('Save discovery cancelled.');
+        }
+        const discovery = demoSaveDiscovery(card);
+        return { cardId, cardName: card.record?.name ?? '', volumeIdentity: card.volume.identity, root: card.volume.root, discovery };
+      } finally {
+        done();
+      }
+    },
+    cancel_save_discovery: ({ jobId }) => this.cancelJob('saves', jobId),
+
+    // ----- Manual save backups (simulated history; nothing touches a disk) -----
+    preview_save_backup: async ({ cardId, gamerId, request, jobId }) => {
+      if (this.running('backup')) fail('A save backup is already running.');
+      const { job, done } = this.startJob('backup', jobId);
+      try {
+        for (let step = 0; step < 3; step++) {
+          await this.pause(this.timing.stepMs);
+          if (job.cancelled) fail('Save backup review cancelled.');
+        }
+        return this.saveBackups.preview(this.state.cardById(cardId), gamerId, request);
+      } finally {
+        done();
+      }
+    },
+    run_save_backup: async ({ planId, gamerId, selected, jobId, progress }) => {
+      if (this.running('backup')) fail('A save backup is already running.');
+      const { job, done } = this.startJob('backup', jobId);
+      try {
+        return await this.saveBackups.run(planId, gamerId, selected, {
+          step: () => this.pause(this.timing.stepMs), cancelled: () => job.cancelled, progress,
+        });
+      } finally {
+        done();
+      }
+    },
+    cancel_save_backup: ({ jobId }) => this.cancelJob('backup', jobId),
+    card_save_backups: ({ cardId }) => this.saveBackups.history(cardId),
+
+    // ----- Saves page (derived from the simulated manifests and append-only edits; no restore) -----
+    list_saves: () => this.savesLibrary.overview(),
+    save_line: ({ lineId }) => this.savesLibrary.detail(lineId),
+    save_session: ({ gamerId, sessionId }) => this.savesLibrary.session(gamerId, sessionId),
+    annotate_save_version: ({ lineId, sessionId, edit }) => this.savesLibrary.annotate(lineId, sessionId, edit),
+    associate_save: ({ lineId, rom }) => this.savesLibrary.associate(lineId, rom),
+    export_save: ({ lineId, sessionId, includeCompanions, destination }) =>
+      this.savesLibrary.exportVersion(lineId, sessionId, includeCompanions, destination),
+    preview_save_removal: ({ lineId, sessionIds }) => this.savesLibrary.previewRemoval(lineId, sessionIds),
+    remove_save_versions: ({ token }) => this.savesLibrary.remove(token),
 
     // ----- Compare, copy and removal -----
     scan_directory_layout: ({ path }) => this.layout(this.state.directoryAt(path)),

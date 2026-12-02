@@ -1408,6 +1408,34 @@ dialog .actions {
 .card-config-notes dd { white-space: pre-line; }
 .storage-bar { display: block; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .storage-bar span { display: block; height: 100%; background: var(--accent); }
+.backup-history { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.backup-history li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.backup-history .badge { padding: 1px 6px; font-size: 11px; }
+.backup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.save-backup-dialog { max-width: min(720px, calc(100vw - 32px)); }
+.save-backup-dialog form { display: grid; gap: 10px; }
+.save-backup-dialog h2 { margin: 0; }
+.save-backup-dialog p { margin: 0; }
+.backup-form { display: grid; gap: 8px; }
+.backup-form label:not(.card-gamer-check) { display: grid; gap: 6px; }
+.backup-gamer { display: flex; align-items: center; gap: 8px; }
+.backup-families { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.backup-groups { display: grid; gap: 2px; max-height: min(46vh, 420px); overflow: auto; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--line); border-radius: 8px; }
+.backup-groups label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.backup-groups label:hover { background: var(--subtle); }
+.backup-group-main { display: grid; gap: 2px; min-width: 0; }
+.backup-group-main strong { overflow-wrap: anywhere; }
+.backup-groups .badge { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.backup-summary { font-size: 13px; color: var(--muted); }
+.backup-notes summary { cursor: pointer; }
+.backup-notes ul { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; overflow-wrap: anywhere; }
+.backup-notes li.error { color: var(--danger); }
+.backup-counts { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.backup-path { overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .backup-groups label { grid-template-columns: auto minmax(0, 1fr); }
+  .backup-groups .badge { grid-column: 2; justify-self: start; }
+}
 @container (max-width: 720px) {
   .cards-layout { grid-template-columns: minmax(0, 1fr); }
   .card-navigator { padding: 0 0 14px; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -1776,7 +1804,21 @@ nav { flex-wrap: wrap; min-width: 0; }
   border-bottom: 1px solid var(--line);
   font-size: 13px;
 }
-.demo-banner p { text-align: center; }
+.demo-banner p {
+  max-width: 1100px;
+  margin: 0;
+  text-align: center;
+  line-height: 1.35;
+}
+.demo-banner button { flex-shrink: 0; }
+@media (max-width: 650px) {
+  .demo-banner {
+    gap: 6px 10px;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+  .demo-banner p { max-width: 520px; }
+}
 /* Viewport advisories: at most one shows, chosen by width and orientation. */
 .demo-advisory { display: none; flex-basis: 100%; }
 .demo-advisory-small,
@@ -1813,4 +1855,77 @@ nav { flex-wrap: wrap; min-width: 0; }
     grid-template-rows: auto auto minmax(0, 1fr);
     grid-template-areas: "demo" "bar" "main";
   }
+}
+/* Gamers (Settings) and card gamer assignments (SD Cards) */
+gamer-settings { display: block; min-width: 0; }
+.gamer-settings > .message, .gamer-settings > .setup-note, .gamer-settings > .card-warning, .gamer-settings > p { margin-top: 12px; }
+.gamer-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.gamer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.gamer-row.archived { opacity: .8; }
+.gamer-name { font-weight: 700; overflow-wrap: anywhere; min-width: 0; }
+.gamer-actions { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+.gamer-badge {
+  display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--line); color: #1a1c2c; font-weight: 700; font-size: 14px; line-height: 1; overflow: hidden;
+  border: 2px solid var(--line);
+}
+.gamer-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; align-items: end; width: 100%; }
+.gamer-form h3, .gamer-form .actions { grid-column: 1 / -1; margin: 0; }
+.gamer-add { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.gamer-archived { margin-top: 14px; }
+.gamer-archived summary { cursor: pointer; font-weight: 700; }
+.card-gamer-current { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.card-gamer-current strong { overflow-wrap: anywhere; }
+.card-gamer-check { display: flex; align-items: center; gap: 6px; }
+
+/* Saves page */
+.saves-views { display: inline-flex; gap: 0; }
+.saves-views button { border-radius: 0; }
+.saves-views button:first-child { border-radius: 8px 0 0 8px; }
+.saves-views button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.saves-views button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+.saves-layout { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); }
+.saves-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.saves-filters label { display: grid; gap: 3px; min-width: 0; font-size: 12px; color: var(--muted); }
+.saves-filters select, .saves-filters input { width: 100%; min-width: 0; }
+.saves-filter-wide { grid-column: 1 / -1; }
+.saves-filter-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 0; }
+.saves-gamer { display: grid; gap: 6px; min-width: 0; }
+.saves-gamer-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 1rem; overflow-wrap: anywhere; }
+.saves-gamer-title .gamer-badge { width: 24px; height: 24px; font-size: 13px; }
+.saves-gamer-title .badge { padding: 1px 6px; font-size: 11px; }
+.saves-games { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.saves-game { display: grid; gap: 4px; min-width: 0; }
+.saves-game-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.saves-game-title strong { min-width: 0; overflow-wrap: anywhere; }
+.saves-game-title small { flex: 0 0 auto; }
+.saves-game > .card-nav-list { padding-left: 54px; }
+.save-line-row { flex-wrap: wrap; }
+.save-line-row .badge { flex: 0 0 auto; padding: 1px 6px; font-size: 11px; }
+.saves-detail-heading { display: flex; align-items: flex-start; gap: 10px; }
+.saves-detail-heading > div { min-width: 0; }
+.save-detail code, .saves-written code, .save-backup-dialog code { overflow-wrap: anywhere; word-break: break-word; }
+.save-versions { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.save-version { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.save-version.pinned { border-color: var(--accent); }
+.save-version-check { padding-top: 2px; }
+.save-version-main { display: grid; gap: 4px; min-width: 0; }
+.save-version-main small { overflow-wrap: anywhere; }
+.save-version-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; }
+.save-version-head .badge { padding: 1px 6px; font-size: 11px; }
+.save-version-label { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.save-version-note { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.save-version-actions { display: flex; flex-wrap: wrap; gap: 2px 4px; margin-left: -8px; }
+.saves-sessions { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.saves-session-row { width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; text-align: left; font-weight: 400; background: transparent; }
+.saves-session-row:hover { background: var(--subtle); }
+.saves-session-row .badge { flex: 0 0 auto; padding: 1px 6px; font-size: 11px; }
+.saves-session-main { display: grid; gap: 2px; min-width: 0; }
+.saves-session-main small { overflow-wrap: anywhere; }
+.saves-written { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; }
+.save-backup-dialog textarea { width: 100%; resize: vertical; font: inherit; }
+.save-backup-dialog select[size] { width: 100%; }
+@container (max-width: 760px) {
+  .saves-layout { grid-template-columns: minmax(0, 1fr); }
+  .saves-game > .card-nav-list { padding-left: 0; }
 }

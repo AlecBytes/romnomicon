@@ -175,10 +175,34 @@ impl Library {
             let inv = crate::scan_tree_with(&root, check)?;
             plan.issues.extend(inv.issues);
             let root_name = root.file_name().and_then(|n| n.to_str()).unwrap_or("").to_owned();
+            // Unzipped arcade-style sets are reported once per set, not once per chip file.
+            let mappings = active_mappings();
+            let mut unpacked = BTreeMap::<String, (String, usize)>::new();
+            let mut in_unpacked = BTreeSet::new();
+            for path in inv.files.values() {
+                if detect::incidental(path) {
+                    continue;
+                }
+                if let Some((set, system)) = detect::unpacked_set(&root_name, path, &mappings) {
+                    unpacked.entry(set).or_insert((system, 0)).1 += 1;
+                    in_unpacked.insert(path.clone());
+                }
+            }
+            for (set, (system, files)) in unpacked {
+                let label = systems::system_label(&system);
+                plan.issues.push(match set.strip_suffix('/') {
+                    Some(folder) => format!(
+                        "Excluded: {set} — an unzipped {label} set ({files} file{}). {label} games must be one .zip or .7z per game, named after the set, such as {}.zip.",
+                        if files == 1 { "" } else { "s" },
+                        folder.rsplit('/').next().unwrap_or(folder),
+                    ),
+                    None => format!("Excluded: {set} — {label} games must be zipped sets (.zip or .7z), not loose files."),
+                });
+            }
             let used: BTreeSet<_> = inv.entries.values().flat_map(|e| e.files.iter()).collect();
             for path in inv.files.values() {
-                if !used.contains(path) && systems::known_extension(&extension(path)) {
-                    plan.issues.push(format!("Excluded: {path}"))
+                if !used.contains(path) && !in_unpacked.contains(path) && systems::known_extension(&extension(path)) {
+                    plan.issues.push(format!("Excluded: {path} — it could not be grouped into a game; see its other note."))
                 }
             }
             let mut unknown = BTreeSet::new();
@@ -200,7 +224,8 @@ impl Library {
                         candidates.push((base, system, Entry { path, files }, basis));
                     }
                     detect::Detected::Ignored => {}
-                    detect::Detected::Excluded => plan.issues.push(format!("Excluded: {}", entry.path)),
+                    detect::Detected::Excluded(_) if in_unpacked.contains(&entry.path) => {}
+                    detect::Detected::Excluded(reason) => plan.issues.push(format!("Excluded: {} — {reason}.", entry.path)),
                     detect::Detected::Unknown(folder) => {
                         plan.issues.push(format!("Unknown system: {}", entry.path));
                         unknown.insert(folder);

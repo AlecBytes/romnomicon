@@ -268,7 +268,7 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-fn validate_timestamp(label: &str, value: &str) -> Outcome<()> {
+pub(crate) fn validate_timestamp(label: &str, value: &str) -> Outcome<()> {
     let error = || format!("Invalid {label} timestamp. Use UTC YYYY-MM-DDTHH:MM:SSZ.");
     let bytes = value.as_bytes();
     let separators = [
@@ -631,9 +631,9 @@ fn publish(dir: &Path, target: &Path, previous: Option<&[u8]>, bytes: &[u8]) -> 
             if current_bytes != old_bytes {
                 return Err("The card details changed before publication.".into());
             }
-            io::publish(&staged, target, true)
+            io::replace(&staged, target, current)
         } else {
-            io::publish(&staged, target, false)
+            io::publish(&staged, target)
         }
     })();
     if result.is_err() {
@@ -701,12 +701,14 @@ mod io {
         })
     }
     #[cfg(windows)]
-    pub fn publish(staged: &Staged, target: &Path, replace: bool) -> Outcome<()> {
-        if replace {
-            native::publish_replacement(&staged.file, target)
-        } else {
-            native::publish(&staged.file, target)
-        }
+    pub fn publish(staged: &Staged, target: &Path) -> Outcome<()> {
+        native::publish(&staged.file, target)
+    }
+    /// Replaces `target`, handing over the caller's handle to the old file so
+    /// the FAT32/exFAT fallback can close it first.
+    #[cfg(windows)]
+    pub fn replace(staged: &Staged, target: &Path, current: File) -> Outcome<()> {
+        native::publish_replacement_holding(&staged.file, target, Some(current))
     }
     #[cfg(windows)]
     pub fn discard(staged: &Staged) {
@@ -763,14 +765,15 @@ mod io {
         })
     }
     #[cfg(not(windows))]
-    pub fn publish(staged: &Staged, target: &Path, replace: bool) -> Outcome<()> {
-        if replace {
-            fs::rename(&staged.path, target).map_err(describe)
-        } else {
-            // A hard link fails if the target appeared, so nothing is replaced.
-            fs::hard_link(&staged.path, target).map_err(describe)?;
-            fs::remove_file(&staged.path).map_err(describe)
-        }
+    pub fn publish(staged: &Staged, target: &Path) -> Outcome<()> {
+        // A hard link fails if the target appeared, so nothing is replaced.
+        fs::hard_link(&staged.path, target).map_err(describe)?;
+        fs::remove_file(&staged.path).map_err(describe)
+    }
+    #[cfg(not(windows))]
+    pub fn replace(staged: &Staged, target: &Path, current: File) -> Outcome<()> {
+        drop(current);
+        fs::rename(&staged.path, target).map_err(describe)
     }
     #[cfg(not(windows))]
     pub fn discard(staged: &Staged) {

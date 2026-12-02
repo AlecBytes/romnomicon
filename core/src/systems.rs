@@ -106,6 +106,20 @@ fn terminal_tag(folder: &str) -> Option<&str> {
     .then_some(tag)
 }
 
+/// The terminal `(TAG)` of a folder name, such as `GB` in `Game Boy (GB)`.
+pub(crate) fn folder_tag(folder: &str) -> Option<&str> {
+    terminal_tag(folder)
+}
+
+/// The canonical system whose catalogue tags include `tag` (case-insensitive).
+pub(crate) fn system_for_tag(tag: &str) -> Option<&'static str> {
+    catalogue()
+        .systems
+        .iter()
+        .find(|system| system.tags.iter().any(|candidate| candidate.eq_ignore_ascii_case(tag)))
+        .map(|system| system.id.as_str())
+}
+
 /// Removes a leading sort prefix such as `01) ` used to order folders on MinUI cards.
 fn strip_sort_prefix(folder: &str) -> &str {
     let trimmed = folder.trim_start();
@@ -244,6 +258,21 @@ pub fn system_recognizes_extension(system: &str, extension: &str) -> bool {
                 .extensions
                 .iter()
                 .any(|candidate| candidate.eq_ignore_ascii_case(extension))
+        })
+}
+
+/// True for systems whose games are only ever archives, such as arcade ROM sets.
+pub fn archive_only(system: &str) -> bool {
+    catalogue()
+        .systems
+        .iter()
+        .find(|entry| entry.id == system)
+        .is_some_and(|entry| {
+            !entry.extensions.is_empty()
+                && entry
+                    .extensions
+                    .iter()
+                    .all(|candidate| matches!(candidate.to_ascii_lowercase().as_str(), "zip" | "7z"))
         })
 }
 

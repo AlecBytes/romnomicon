@@ -26,6 +26,9 @@ The tests cover:
 - List → Compare → upload → Compare, with the card's last upload time;
 - the removal review, both cancel and confirm;
 - BIOS scan and Art scraping;
+- Settings > Gamers, card gamer assignment (including a disconnected card) and registration without a restored assignment (`e2e/gamers.spec.ts`);
+- manual save backups from the card page: review, companions, report, history, an unchanged second run, a shared card's one-time choice in a narrow window, a disconnected card and reset (`e2e/save-backups.spec.ts`);
+- the Saves page: independent gamer histories, divergent sources for one game, a partial session summary, pins and notes surviving navigation and cleared by reset, association, export refusing a repeat, removal keeping the latest, **View in Saves** from a card and a narrow window (`e2e/saves-page.spec.ts`);
 - honest native limits;
 - theme changes, Reset demo and reload;
 - independent browser contexts with no browser storage.
@@ -166,6 +169,15 @@ Interactive checklist for the master/detail page: [sd-cards-master-detail-manual
 - Mount a cloned card, or the same marker on two volumes, and check **Duplicate card ID**. Reformat a card that keeps its marker and check **Identity changed**. Resolve each one through **This is the same card** or a new ID. Check that an invalid or newer-version marker is reported and preserved.
 - Check **Open folder** and **Eject**, including the multi-slot reader confirmation and a card held open by another app. Check that **Forget card…** removes only the local entry and that the card can be registered again.
 
+## Gamers
+
+- Run `cargo test --workspace --locked` to cover, with synthetic fixtures and fictional names:
+  - the Saves catalog: first-gamer creation, stable UUIDs across renames, archive and restore without deletion, name, color and avatar validation, uniqueness including archived gamers, preserved invalid, newer and unrecognized stores, version 1 migration, and token-bound reattachment of another library's catalog (`core::gamers`);
+  - the catalog surviving an index rebuild and library deletion, and a new library seeing a copied catalog only as foreign until reattached (`managed::tests`);
+  - card assignments: old settings round-tripping unchanged, malformed entries dropped, no substitution, archived and unknown gamers refused, shared cards manual only, separate automatic-backup confirmation, reset on reassignment, reconfirmation after an identity change, blocked conflicts, several cards per gamer, archive turning automatic backups off, library scoping, and forget clearing the assignment (`src-tauri` `gamers::tests`, `cards::tests`).
+- With a disposable library on the desktop: add gamers, rename one, archive and restore one, and confirm `Saves/catalog.json` keeps the same IDs. Rebuild the index and delete the library, and check that `Saves` is kept. Copy that `Saves` folder into a new library and check that its gamers stay hidden until **Reattach Saves catalog** is confirmed.
+- With a disposable registered card: assign a gamer while connected and while disconnected, mark the card shared, allow automatic backups, then reassign and check that they turn off. Accept a new volume identity and check **Confirm automatic backups**. Forget and re-register the card and check that it starts unassigned. Open another library and check that the first library's assignments are not shown.
+
 ## Compare endpoints
 
 Interactive checklist: [compare-endpoints-manual-tests.html](../testing/UI/compare-endpoints-manual-tests.html).
@@ -178,6 +190,46 @@ Interactive checklist: [compare-endpoints-manual-tests.html](../testing/UI/compa
 - After comparing, change the list, swap the destination drive, or remove a folder, and check that the transfer asks for a new comparison.
 - Check that artwork and BIOS actions appear only for a list or library source going to a card, and **Remove Unlisted ROMs** only for a saved list going to a card.
 - Cancel a long comparison and a transfer. Check that Import opens Setup with the correct source folder.
+
+## Save discovery
+
+No UI exists yet, so there is no manual checklist. Run `cargo test --workspace --locked` for:
+
+- every enabled rule (OnionOS, MinUI, TortOS, generic RetroArch) with synthetic fixtures named like firmware output;
+- Onion active, guest and conflicting profiles; numbered, default and auto slots; companions and their groups;
+- multi-disc M3U and disc-file names; one name on two systems; ROM revisions;
+- custom folders, their validation (traversal, absolute and backslash paths, denied folders, ROM-folder and mapping overlap, family mismatch) and unsupported or unknown firmware;
+- missing and unreadable folders reported as `noSaveFolders` or `inaccessible`; junction links refused; card removal and cancellation ending without a result; raw device and network roots refused;
+- reference-verified identities and the missing-reference warning; an unchanged directory snapshot after discovery;
+- the desktop command's registered-card resolution and request shape.
+
+`npm.cmd test` covers the demo's typed results, statuses, refusals and cancellation (`src/demo/demo-saves.spec.ts`). Real layouts still need the owner checks under [Pending owner verification](references/save-layouts.md#pending-owner-verification).
+
+## Save backups
+
+`cargo test --workspace --locked` covers, with synthetic cards and libraries only:
+
+- the first backup's complete inventory (selected, not selected, companions), the card left unchanged, and the committed manifest matching the returned session;
+- unchanged runs adding no blobs, changed saves, and A, B, A reusing the earlier blob; two gamers on one card kept apart; one gamer with two divergent cards kept on separate lines;
+- unmatched saves kept; files deleted from the card reported as missing with their blobs kept;
+- a file removed or changed after the review (partial session); hard links refused;
+- card removal mid-backup (interrupted, captured files kept) and cancellation before the first file (nothing recorded); a full library drive; a crash before the manifest commit (no session, blobs reused, leftover staging cleared); a damaged stored blob detected and replaced;
+- invalid selections, unknown and invalid gamers, and archived gamers refused without creating anything; history for archived gamers and forgotten cards; unreadable, newer and stray manifests skipped and preserved; a foreign or missing catalog blocking history and writes (`core::saves::backup`);
+- default and one-time gamer resolution, shared and unassigned cards needing a choice, and plan binding to the reviewed plan and gamer (`src-tauri` `saves::tests`).
+
+`npm.cmd test` covers the demo simulation (`src/demo/demo-save-backups.spec.ts`) and `npm.cmd run test:e2e` the card-page workflow (`e2e/save-backups.spec.ts`). Physical cards need the owner checklist [save-backups-manual-tests.html](../testing/UI/save-backups-manual-tests.html), which covers the library `Saves` layout, versions, gamer choice, cancellation, card removal, and the index rebuild and delete preview keeping `Saves`.
+
+## Saves page
+
+`cargo test --workspace --locked` covers, with synthetic libraries only (`core::saves::history`):
+
+- versions from captures (A, B, A flagged as returning), unchanged captures extending a version, companions and orphan companions, missing files, two gamers kept apart and one gamer's divergent cards kept on separate lines;
+- notes and pins (last wins, limits, trimming), associations (only without a verified identity, only library ROMs, clearing), stray, invalid and newer edit files reported and preserved;
+- removal previews keeping the latest and pinned versions, revalidation at confirmation, and stored contents kept;
+- export of verified copies with optional companions, taken names refused with nothing written, destinations in the library, damaged blobs and junctions refused;
+- read-only calls creating nothing, no catalog, a foreign catalog, and the desktop removal token binding (`src-tauri` `saves_page::tests`).
+
+`npm.cmd test` covers the demo (`src/demo/demo-saves-library.spec.ts`) and `npm.cmd run test:e2e` the page (`e2e/saves-page.spec.ts`). The owner checklist [saves-page-manual-tests.html](../testing/UI/saves-page-manual-tests.html) covers real backups, edits in the library folder, export and removal.
 
 ## Firmware detection
 

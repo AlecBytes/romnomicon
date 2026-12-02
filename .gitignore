@@ -31,6 +31,9 @@ Thumbs.db
 # Per-user Claude Code settings.
 /.claude/settings.local.json
 
+# Agent git worktrees.
+/.claude/worktrees/
+
 # Playwright output.
 /test-results/
 /playwright-report/

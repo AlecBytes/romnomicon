@@ -41,6 +41,9 @@ test('opens on Library under /romnomicon/ with the banner, logos and box art', a
   expect(new URL(page.url()).pathname).toBe('/romnomicon/');
   const banner = page.getByRole('complementary', { name: 'Demo notice' });
   await expect(banner).toContainText('Live demo');
+  await expect(banner).toContainText('ROMnomicon is an independent ROM library and SD card management application.');
+  await expect(banner).toContainText('This interactive demo uses simulated library data and does not distribute ROMs or BIOS files.');
+  await expect(banner).toContainText('ROMnomicon is not affiliated with or endorsed by any game publisher or console manufacturer.');
   await expect(banner.getByRole('button', { name: 'Reset demo' })).toBeVisible();
   await expect(page.getByText('E:\\ROMnomicon Library')).toBeVisible();
 
@@ -51,6 +54,19 @@ test('opens on Library under /romnomicon/ with the banner, logos and box art', a
   expect(monitor.artRequests.length).toBeGreaterThan(0);
   const fontsLoaded = await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some(font => font.status === 'loaded'); });
   expect(fontsLoaded).toBe(true);
+});
+
+test('keeps the demo disclaimer readable on a mobile viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openDemo(page);
+  const banner = page.getByRole('complementary', { name: 'Demo notice' });
+  await expect(banner).toContainText('ROMnomicon is an independent ROM library');
+  await expect(banner.getByRole('button', { name: 'Reset demo' })).toBeVisible();
+  const box = await banner.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  await expect(page.getByRole('navigation', { name: 'Workspace' })).toBeVisible();
 });
 
 test('filters ROMs within a system', async ({ page }) => {
