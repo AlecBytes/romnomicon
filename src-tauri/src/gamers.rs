@@ -104,7 +104,7 @@ pub(crate) fn library_gamers(settings: &Settings) -> Option<LibraryGamers> {
 }
 
 /// Gamers of a usable store (ready, or missing and therefore empty).
-fn ready_gamers(status: store::StoreStatus) -> Outcome<BTreeMap<String, Gamer>> {
+pub(crate) fn ready_gamers(status: store::StoreStatus) -> Outcome<BTreeMap<String, Gamer>> {
     match status.state {
         StoreState::Ready | StoreState::Missing => {
             Ok(status.gamers.into_iter().map(|gamer| (gamer.id.clone(), gamer)).collect())

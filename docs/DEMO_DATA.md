@@ -81,6 +81,7 @@ The seeded scenario has four cards:
 - **Cards**: registration, edits with revision checks, new device profiles, firmware scan with cancel, default lists, forget and eject all update the same state that SD Cards and Compare read.
 - **Gamers** (`src/demo/demo-gamers.ts`): the seed has Alex, Riley, Sam and the archived Grandpa Lou. The Miyoo card belongs to Riley, the RG35XX card is shared and the disconnected Retroid card still shows Grandpa Lou as archived. Catalogs are kept per library root, so a new library starts without gamers and a reopened one shows its own; create, edit, archive, restore, reattachment review and card assignment follow the desktop rules. Forgetting a card or assigning it a new ID clears its assignment.
 - **Saves**: `discover_card_saves` returns fictional, typed results built from a registered, connected card's firmware and ROMs (`src/demo/demo-saves.ts`): Onion profiles, slots and companions; MinUI tag and full-filename matches with an unverified-release warning; and `needsConfiguration`, `unsupported` or `unknownFirmware` statuses. Unregistered and disconnected cards are refused. Custom folders, RetroArch settings and ROM hash checks reject because they would read real card contents. Cancellation works.
+- **Save backups** (`src/demo/demo-save-backups.ts`): `preview_save_backup`, `run_save_backup`, `cancel_save_backup` and `card_save_backups` follow the desktop gamer rules (the Miyoo card defaults to Riley, the shared RG35XX card needs a choice, archived gamers are refused) and run only the latest reviewed plan with the reviewed gamer. Histories are kept in memory per library root and gamer and reset with the seed. File contents are fictional: each "hash" is derived from the card, path, size and time, so an identical run reports unchanged files. Cancellation keeps files copied before it, like the desktop. The card is never changed, and ROM hash checks reject as they do for discovery.
 - **Settings**: appearance, window size, sidebar width and Library display.
 - **Setup**:
   - Creating a library makes a new, empty library with no lists. The sample library is put aside, and **Open existing library** restores it.
@@ -126,5 +127,6 @@ The seeded scenario has four cards:
 - local art import;
 - BIOS scan, preview and upload;
 - gamers: seeded profiles, create/rename/archive/restore, assignment and automatic-backup confirmation, forget and re-registration, library scoping, reattachment review, seed validation and reset (`demo-gamers.spec.ts`).
+- save backups: default and one-time gamers, shared and archived refusals, companions, the full inventory, unchanged runs, plan binding, cancellation and reset (`demo-save-backups.spec.ts`).
 
 Browser tests and deployment checks are issue #13.

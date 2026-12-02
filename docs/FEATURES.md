@@ -61,7 +61,7 @@ Registered cards are remembered in local app data. That record holds the accepte
 The **Gamer** section of a registered card shows its [gamer](#gamers) for the active library and lets you choose another one or **Unassigned**. It works while the card is disconnected and needs an open managed library. Several cards can belong to the same gamer. Nothing is ever assigned automatically: a new card starts unassigned, the details dialog offers a **Gamer** choice when registering or editing, and registering a card again after **Forget card…** does not bring back its earlier gamer.
 
 - **Shared card (manual backups only)** marks a card several people use. A shared card can also have no gamer.
-- **Allow automatic backups** is off by default and records the owner's choice for the planned save backups; Saves backups are not available yet. It can be turned on only for a non-shared card with an active gamer, as a separate step after the gamer is assigned. Choosing another gamer turns it off. After **This is the same card** accepts a new Windows volume identity, the card asks you to **Confirm automatic backups** again. A duplicate card ID, a changed identity, or an archived, missing or unreadable gamer blocks it.
+- **Allow automatic backups** is off by default and records the owner's choice for the planned automatic save backups, which are not available yet; [manual backups](#back-up-a-cards-saves) are. It can be turned on only for a non-shared card with an active gamer, as a separate step after the gamer is assigned. Choosing another gamer turns it off. After **This is the same card** accepts a new Windows volume identity, the card asks you to **Confirm automatic backups** again. A duplicate card ID, a changed identity, or an archived, missing or unreadable gamer blocks it.
 - An archived gamer stays on the card with an **Archived** badge and a warning; a gamer that no longer exists in the library shows as missing. Neither is replaced with another gamer.
 - Assignments belong to one library. Switching libraries shows that library's assignments only, and changing the gamer later never relabels saves already kept for the previous gamer.
 
@@ -84,7 +84,7 @@ For a match, the scan result lists what it found: the firmware, its version and 
 
 ### Discover saves on a card
 
-Save discovery is available to the backend and the web demo through `discover_card_saves`; it has no page or button yet, and backup, history and restore belong to later phases of [#27](https://github.com/AlecBytes/romnomicon/issues/27).
+Save discovery finds a card's progress files. [Back up a card's saves](#back-up-a-cards-saves) runs it during the review, and it is also available to the backend and the web demo on its own through `discover_card_saves`. A Saves page, restore and automatic backups belong to later phases of [#27](https://github.com/AlecBytes/romnomicon/issues/27).
 
 - It works only on a registered, connected card. The card is found by its card ID and the accepted Windows volume identity, and its `card.json` must still carry that ID. The firmware, version, slot and ROM folder come from the card's saved details. It never runs **Scan Card**.
 - Rules exist for OnionOS, MinUI, TortOS and generic RetroArch (with an explicitly named `retroarch.cfg`). Allium, Adam and other firmware are reported as unsupported. Up to 32 custom card-relative save folders can be added to any request. Every rule is based on upstream sources and is still pending confirmation on a real card; results say so, and warn when the card's firmware version differs from the release a rule was checked against.
@@ -93,6 +93,18 @@ Save discovery is available to the backend and the web demo through `discover_ca
 - Missing, unreadable or linked save folders are reported instead of an empty result. Discovery reads no file contents and writes nothing, including the card's last upload time.
 
 See the [save layout reference](references/save-layouts.md) for the exact paths and evidence.
+
+### Back up a card's saves
+
+The **Save backups** section of a registered card lists the latest backup sessions from that card in the active library: when each finished, for which gamer, whether it was **Complete**, **Partial** or **Interrupted**, and how many files were new, changed, unchanged, failed or missing. **Back up saves…** needs a connected, registered card, an open managed library and at least one active gamer.
+
+1. Choose whose saves these are. The card's gamer is preselected. Choosing someone else is a one-time choice: the card's assignment does not change. A shared or unassigned card has no preselection, so you must choose. Archived gamers are not offered. **Check ROM identities** optionally hashes matched cartridge ROMs during discovery.
+2. **Find saves** runs [save discovery](#discover-saves-on-a-card) and shows the review: the gamer and whether it is the card's gamer, the save rule and the release it was checked against, discovery notes, and one row per save or state slot with its type, slot, companions, size and ROM match. **Saves** and **Save states** select or clear whole categories. Companion files (RTC, previews, disc notes) always go with their save or state. Saves in an inactive firmware profile start unselected. If nothing can be backed up, the review says why (no save folders, unreadable folders, unsupported or unknown firmware, or settings it cannot read).
+3. **Back up N saves** copies the selection with progress and **Cancel backup**. The report shows the outcome, the counts, the bytes copied and the files that failed, were not copied before a cancellation, or are no longer on the card.
+
+Backups only read the card; its files, `card.json` and last upload time never change. Each gamer's backups are kept in the library's `Saves/<gamer ID>` folder, apart from everyone else's. Contents are stored once per gamer, named by their SHA-256, so an unchanged save adds no new version, and a save that returns to an earlier state reuses the stored copy. Every session records the card's whole save inventory, including files not selected, and keeps the source card's ID, name, device, firmware and version, the gamer and whether that gamer was a one-time choice, each file's modification time on the card, the backup time, size and hash. Histories are kept per source card and firmware profile, so two cards with different progress for the same game never overwrite each other. A save deleted from the card is reported as missing and its earlier versions stay.
+
+A file that cannot be read safely (gone, changed type, a link or hard link, or larger than 256 MiB) fails on its own and makes the session **Partial**. A cancellation, card removal or a library write failure stops the session: files already copied and verified are kept and the session is **Interrupted**, or nothing is recorded when nothing was copied. The library drive needs room for the selection plus a small margin before anything is copied. Nothing is cleaned up automatically yet, and **Delete library…** and **Rebuild from files** keep the `Saves` folder.
 
 ## Compare and copy
 

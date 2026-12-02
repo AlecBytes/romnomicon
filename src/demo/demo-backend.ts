@@ -13,6 +13,7 @@ import { libraryDisplayDefaults } from '../library-display';
 import { artReference, artworkPacket, fetchArt, referenceEntry } from './demo-artwork';
 import { compareInventories, compareList, Inventory, type CompareOutcome, type SideItem } from './demo-compare';
 import { DemoGamers } from './demo-gamers';
+import { DemoSaveBackups } from './demo-save-backups';
 import { checkDemoSaveRequest, demoSaveDiscovery } from './demo-saves';
 import {
   DemoState, nameKey, nowIso, systemById, systemCatalogue, systemIds,
@@ -108,6 +109,7 @@ export class DemoBackend extends Backend {
   private deleteToken: string | null = null;
   private readonly biosPlans = new Map<string, { session: string; card: DemoCard; rows: BiosPreviewRow[] }>();
   private readonly gamers: DemoGamers;
+  private readonly saveBackups: DemoSaveBackups;
 
   constructor(
     readonly state = new DemoState(),
@@ -116,6 +118,7 @@ export class DemoBackend extends Backend {
   ) {
     super();
     this.gamers = new DemoGamers(state);
+    this.saveBackups = new DemoSaveBackups(state, this.gamers);
   }
 
   /** Restores the seed and cancels running jobs. */
@@ -127,6 +130,7 @@ export class DemoBackend extends Backend {
     this.deleteToken = null;
     this.biosPlans.clear();
     this.gamers.reset();
+    this.saveBackups.reset();
     this.state.reset();
   }
 
@@ -527,6 +531,34 @@ export class DemoBackend extends Backend {
       }
     },
     cancel_save_discovery: ({ jobId }) => this.cancelJob('saves', jobId),
+
+    // ----- Manual save backups (simulated history; nothing touches a disk) -----
+    preview_save_backup: async ({ cardId, gamerId, request, jobId }) => {
+      if (this.running('backup')) fail('A save backup is already running.');
+      const { job, done } = this.startJob('backup', jobId);
+      try {
+        for (let step = 0; step < 3; step++) {
+          await this.pause(this.timing.stepMs);
+          if (job.cancelled) fail('Save backup review cancelled.');
+        }
+        return this.saveBackups.preview(this.state.cardById(cardId), gamerId, request);
+      } finally {
+        done();
+      }
+    },
+    run_save_backup: async ({ planId, gamerId, selected, jobId, progress }) => {
+      if (this.running('backup')) fail('A save backup is already running.');
+      const { job, done } = this.startJob('backup', jobId);
+      try {
+        return await this.saveBackups.run(planId, gamerId, selected, {
+          step: () => this.pause(this.timing.stepMs), cancelled: () => job.cancelled, progress,
+        });
+      } finally {
+        done();
+      }
+    },
+    cancel_save_backup: ({ jobId }) => this.cancelJob('backup', jobId),
+    card_save_backups: ({ cardId }) => this.saveBackups.history(cardId),
 
     // ----- Compare, copy and removal -----
     scan_directory_layout: ({ path }) => this.layout(this.state.directoryAt(path)),
