@@ -1,6 +1,9 @@
 # Web demo deployment
 
-The public web demo is at **https://alecbytes.github.io/romnomicon-demo/**. GitHub Pages paths follow the site repository's name and are case-sensitive.
+The public web demo has two addresses, both serving the same deployment:
+
+- **https://www.alecbytes.com/romnomicon-demo** is the preferred address. The portfolio site proxies it; see [portfolio address](#portfolio-address).
+- **https://alecbytes.github.io/romnomicon-demo/** is the GitHub Pages origin and the fallback. GitHub Pages paths follow the site repository's name and are case-sensitive.
 
 ## How it works
 
@@ -18,10 +21,34 @@ The public web demo is at **https://alecbytes.github.io/romnomicon-demo/**. GitH
 - **Concurrency:** deployments run one at a time; a newer run waits rather than interrupting a publish.
 - **No paid hosting.** The workflow uses GitHub-hosted runners and Pages only.
 
+## Portfolio address
+
+The portfolio site ([AlecBytes/portfolio](https://github.com/AlecBytes/portfolio), Next.js 14 on Vercel) serves the demo at its own hostname using two external rewrites in its `next.config.mjs`, added in AlecBytes/portfolio#3 for issue #15:
+
+| Source | Destination |
+| --- | --- |
+| `/romnomicon-demo` | `https://alecbytes.github.io/romnomicon-demo/` |
+| `/romnomicon-demo/:path*` | `https://alecbytes.github.io/romnomicon-demo/:path*` |
+
+- **One build serves both addresses.** The demo is built with the absolute base href `/romnomicon-demo/`, so its scripts, styles, fonts, logos and `version.json` resolve under the same path on either host. Box art loads directly from libretro-thumbnails.
+- **Trailing slash:** the bare path's rewrite targets the Pages URL with its trailing slash, because GitHub Pages would otherwise redirect visitors to `github.io`. The portfolio keeps Next.js's default `trailingSlash: false`, so `/romnomicon-demo/` redirects to `/romnomicon-demo` on the same host, as `/chatbot` does. `alecbytes.com` redirects to `www.alecbytes.com`.
+- **No portfolio rebuild for demo updates.** Every successful ROMnomicon deployment reaches both addresses on its own; a failed deployment leaves the previous version at both.
+- **Caching:** GitHub Pages sends `Cache-Control: max-age=600`, and Vercel and browsers honor it. A new deployment can therefore take up to about 10 minutes to appear at the portfolio address. Compare `version.json` at both addresses to see which commit each serves.
+- **No DNS, domain, Pages custom-domain or credential changes are involved.** The portfolio's chatbot rewrites and pages are unchanged.
+- **Rollback:** revert AlecBytes/portfolio#3, or delete the two rewrite entries, and Vercel's redeploy removes the portfolio address. The GitHub Pages address keeps working.
+- **Owner-only:** portfolio changes deploy through the portfolio's Vercel project. Vercel preview deployments are behind Vercel Authentication, so check them while signed in.
+
+Production verification on 2026-12-01, after AlecBytes/portfolio#3 merged:
+
+- `/romnomicon-demo` and its scripts, styles, fonts, logos and `version.json` returned 200 through `www.alecbytes.com`.
+- The trailing-slash and apex redirects stayed on the portfolio host.
+- The portfolio's home, About, Projects, Resume and Contact pages, and its chatbot, returned 200.
+- Headless Edge rendered the full demo, with the banner, 368 ROMs, logos and box art. The owner confirmed it in a browser.
+
 ## Check a deployment
 
 - **Logs:** Actions → **Deploy web demo** in this repository. The **Validate** jobs show the checks, and **Build and publish the demo** shows the published commit and the live check.
-- **Live version:** open https://alecbytes.github.io/romnomicon-demo/version.json. Its `commit` is the deployed commit of this repository.
+- **Live version:** open https://alecbytes.github.io/romnomicon-demo/version.json, or https://www.alecbytes.com/romnomicon-demo/version.json for the portfolio address (allow about 10 minutes for caches). Its `commit` is the deployed commit of this repository.
 - **Pages build:** the site repository's Actions tab shows GitHub's `pages build and deployment` run for each push to `gh-pages`.
 
 ## Redeploy or roll back
@@ -47,4 +74,10 @@ To rotate the key:
 4. Delete the local key files.
 5. Run the workflow manually to confirm the new key works.
 
-Renaming the site repository changes the Pages path. If you rename it, update `SITE_REPOSITORY`, `SITE_URL` and `BASE_HREF` in the workflow, and this page, in the same change. A custom domain such as `alecbytes.com/romnomicon/` is issue #15.
+Renaming the site repository changes the Pages path. If you rename it, change all of these in the same change:
+
+- `SITE_REPOSITORY`, `SITE_URL` and `BASE_HREF` in the workflow;
+- the portfolio rewrites;
+- this page.
+
+The portfolio address relies on the base href staying `/romnomicon-demo/`.
