@@ -397,7 +397,8 @@ export class SdCards implements OnInit, OnDestroy {
   }
 
   setShared(card: CardView, shared: boolean) {
-    const gamerId = card.gamer?.state === 'ok' ? card.gamer.gamerId : null;
+    // Keep the current gamer even when archived or missing; the backend refuses those instead of dropping them.
+    const gamerId = card.gamer?.gamerId ?? null;
     return this.assignGamer(card, gamerId, shared, false,
       shared ? 'This card is marked as shared. Backups from it are manual only.' : 'This card is no longer marked as shared.');
   }
