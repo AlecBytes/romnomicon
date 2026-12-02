@@ -1,13 +1,17 @@
 name: CI
 
-# Validates every pull request and push to main. The demo deployment workflow
-# (issue #14) calls this workflow and publishes only when every job passes.
+# Validates every pull request. Pushes to main are validated by the demo
+# deployment workflow (deploy-demo.yml), which calls this workflow and publishes
+# only when every job passes, so main is not validated twice.
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      ref:
+        description: Commit, branch or tag to validate (defaults to the triggering commit).
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -23,6 +27,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -62,6 +68,8 @@ jobs:
         working-directory: C:\romnomicon
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       # The runner's workspace drive is ReFS. ROMnomicon only copies to FAT,
       # exFAT and NTFS volumes (core::native::check_space), and the tests copy
       # into fixtures beside the sources, so they run from an NTFS folder on C:.

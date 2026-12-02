@@ -1,0 +1,104 @@
+name: Deploy web demo
+
+# Publishes the static web demo to the public AlecBytes/romnomicon-demo repository,
+# whose GitHub Pages site serves https://alecbytes.github.io/romnomicon-demo/.
+# Every push to main (and every manual run) is validated by the full CI first;
+# a failed check stops the run before anything is published, so the last good
+# deployment stays live. Only the built static site leaves this private repository.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, tag or branch to deploy (leave empty for the latest main). Use a known-good commit to roll back.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+# One deployment at a time; a queued run waits instead of cancelling a publish in progress.
+concurrency:
+  group: demo-deploy
+  cancel-in-progress: false
+
+env:
+  SITE_REPOSITORY: AlecBytes/romnomicon-demo
+  SITE_BRANCH: gh-pages
+  SITE_URL: https://alecbytes.github.io/romnomicon-demo/
+  BASE_HREF: /romnomicon-demo/
+
+jobs:
+  validate:
+    name: Validate
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ inputs.ref || github.sha }}
+
+  publish:
+    name: Build and publish the demo
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the demo for the site path
+        run: npm run build:demo -- --base-href "$BASE_HREF"
+      - name: Check and stamp the site
+        id: site
+        run: |
+          set -euo pipefail
+          site=dist/romnomicon-demo/browser
+          grep -q "<base href=\"$BASE_HREF\">" "$site/index.html"
+          if find "$site" -name '*.map' | grep -q .; then echo "Source maps must not be published." >&2; exit 1; fi
+          commit=$(git rev-parse HEAD)
+          printf '{"commit":"%s","builtAt":"%s"}\n' "$commit" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$site/version.json"
+          touch "$site/.nojekyll"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "Publishing $(find "$site" -type f | wc -l) files for $commit"
+      - name: Publish to the site repository
+        env:
+          DEPLOY_KEY: ${{ secrets.DEMO_DEPLOY_KEY }}
+          COMMIT: ${{ steps.site.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_KEY" ]; then echo "The DEMO_DEPLOY_KEY secret is missing." >&2; exit 1; fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/demo_deploy_key
+          chmod 600 ~/.ssh/demo_deploy_key
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/demo_deploy_key -o IdentitiesOnly=yes"
+          cd dist/romnomicon-demo/browser
+          git init -q -b "$SITE_BRANCH"
+          git config user.name "romnomicon-deploy"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Deploy ROMnomicon web demo (${COMMIT:0:12})"
+          git push --force "git@github.com:${SITE_REPOSITORY}.git" "HEAD:${SITE_BRANCH}"
+          rm -f ~/.ssh/demo_deploy_key
+      - name: Wait for the live site to serve this build
+        env:
+          COMMIT: ${{ steps.site.outputs.commit }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 40); do
+            live=$(curl -fsS "${SITE_URL}version.json?attempt=$attempt" 2>/dev/null || true)
+            if printf '%s' "$live" | grep -q "\"$COMMIT\""; then
+              for path in "" main.js styles.css assets/system-logos/gb.png; do
+                curl -fsS -o /dev/null "${SITE_URL}${path}"
+              done
+              echo "Live: ${SITE_URL} serves $COMMIT"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "The site did not serve $COMMIT within 10 minutes. Check the Pages build in ${SITE_REPOSITORY}." >&2
+          exit 1

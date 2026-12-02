@@ -29,6 +29,7 @@ The workspace-level [instructions](../../AGENTS.md) apply. Read this file first,
 | Implementation boundaries / data flow | [Architecture](docs/ARCHITECTURE.md#subsystem-boundaries), then its subsystem section |
 | Frontend ↔ backend calls / Tauri commands / web demo parity | [Frontend backend boundary](docs/ARCHITECTURE.md#frontend-backend-boundary) and `src/backend/commands.ts` |
 | Web demo backend / seed data | [Web demo data](docs/DEMO_DATA.md), `src/demo/` |
+| Web demo deployment / CI | [Deployment](docs/DEPLOYMENT.md), `.github/workflows/` |
 | Prior choices / excluded features | [Decision index](docs/DECISIONS.md) |
 | Setup / commands / Windows builds | [Developer guide](docs/DEVELOPMENT.md) |
 | Validation | Applicable scenarios in the [testing plan](docs/TESTING.md) |
