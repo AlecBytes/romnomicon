@@ -43,6 +43,7 @@ Files on cards and directories use the library's `system/path` form. A file that
   - `registered`, `registeredAt`, `lastSeenAt` and `defaultList`.
   - `firmware`: the result returned by Scan Card.
   - `files`.
+- **Gamers** (`gamers[]`): fictional family profiles in the seeded library's Saves catalog, in the same shape as `core::gamers::Gamer`. IDs are lower-case UUIDs and names are unique. Each card may have a `gamer` assignment (`gamerId`, optional `shared` and `autoBackup`) for the seeded library; only registered cards can have one.
 - **Directories** (`directories[]`): virtual folders for the Compare "Custom directory" endpoint. Their folders are named by system ID.
 - **Pickers** (`pickers`): picker title → fictional folder (or folders). Card ROM folder pickers answer `<card root>Roms`, and the generic-firmware SD BIOS picker answers `<card root>BIOS`. Unknown titles act as a cancelled picker.
 - **Import sources** (`importSources[]`): virtual Setup source folders. Each file has:
@@ -78,6 +79,7 @@ The seeded scenario has four cards:
   - Sets `lastSyncedAt` after an uncancelled card upload.
 - **Removal** removes exactly the reviewed unlisted files, and refuses a preview that no longer matches.
 - **Cards**: registration, edits with revision checks, new device profiles, firmware scan with cancel, default lists, forget and eject all update the same state that SD Cards and Compare read.
+- **Gamers** (`src/demo/demo-gamers.ts`): the seed has Alex, Riley, Sam and the archived Grandpa Lou. The Miyoo card belongs to Riley, the RG35XX card is shared and the disconnected Retroid card still shows Grandpa Lou as archived. Catalogs are kept per library root, so a new library starts without gamers and a reopened one shows its own; create, edit, archive, restore, reattachment review and card assignment follow the desktop rules. Forgetting a card or assigning it a new ID clears its assignment.
 - **Settings**: appearance, window size, sidebar width and Library display.
 - **Setup**:
   - Creating a library makes a new, empty library with no lists. The sample library is put aside, and **Open existing library** restores it.
@@ -121,6 +123,7 @@ The seeded scenario has four cards:
 - scraping, scrape cancellation and media limits;
 - refusal of ScreenScraper account actions;
 - local art import;
-- BIOS scan, preview and upload.
+- BIOS scan, preview and upload;
+- gamers: seeded profiles, create/rename/archive/restore, assignment and automatic-backup confirmation, forget and re-registration, library scoping, reattachment review, seed validation and reset (`demo-gamers.spec.ts`).
 
 Browser tests and deployment checks are issue #13.

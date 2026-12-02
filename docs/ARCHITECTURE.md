@@ -25,6 +25,7 @@ Angular has **Setup**, **Library**, **SD Cards**, **Compare**, **ROM Lists**, **
 ## Persistence
 
 - `core::managed::Library` validates the library UUID, manifest-selected SQLite database, Windows volume identity and directory guards. SQLite holds launch entries, physical files, ordered dependencies, raw hash cache, identification evidence, provenance, lists and import journals. List IDs resolve to current system-relative paths at the card workflow boundary. Archive and membership edits are transactional.
+- `core::gamers` keeps gamer profiles in the portable Saves catalog `Saves/catalog.json` at the library root (format `ROMnomicon-Saves`, schema version 1). It is separate from SQLite, so index rebuilds and app-data loss never touch it, and library deletion keeps it. The catalog records the owning library UUID; a catalog with another owner is never listed or changed until `reattach_preview` and a token-bound `reattach` record the old owner in `previousLibraryIds`. Reads are bounded and strict (unknown fields are refused), validate canonical UUIDs, names, unique case-insensitive names, `#rrggbb` colors, avatars and UTC timestamps, and pass through a version migration step. Invalid, newer and unrecognized stores (a `Saves` folder without a catalog that holds anything other than catalog staging files) are reported and preserved. Writes run under the library writer lock and directory guards, stage `catalog-<uuid>.part`, read it back, publish by replacement and verify the published bytes. A later schema change bumps the version and adds a migration.
 - Tauri stores the active binding, preferences, device registry and UI projections in `managed-settings.json` under app data. Each library UUID has a separate browse-only JSON snapshot. The portable database remains authoritative. Opening another library requires explicit location review. Startup does not migrate older settings or move external files.
 
 ## Library and import flow
@@ -44,7 +45,8 @@ Angular has **Setup**, **Library**, **SD Cards**, **Compare**, **ROM Lists**, **
   - a lenient last-verified `snapshot` of the portable record, which is dropped rather than failing settings when its shape changes;
   - `registeredAt` and `lastSeenAt`;
   - last-known capacity and available bytes;
-  - `defaultLists`, which maps a library ID to a list ID.
+  - `defaultLists`, which maps a library ID to a list ID;
+  - `gamers`, which maps a library ID to a gamer assignment: an optional gamer UUID, a `shared` (manual-only) flag, the `autoBackup` preference (off by default), the `confirmedIdentity` it was confirmed for and `updatedAt`. Malformed entries are dropped on load rather than failing settings, and an empty map is not written, so older settings round-trip unchanged.
 
   **Binding and refresh:**
   - `bind_card` fills the snapshot while preserving the registration time and default lists.
@@ -53,7 +55,9 @@ Angular has **Setup**, **Library**, **SD Cards**, **Compare**, **ROM Lists**, **
 
   **Other commands:**
   - `set_card_default_list` validates the list against the active library and never substitutes another.
-  - `forget_card` removes only the registry record.
+  - `forget_card` removes only the registry record, including its gamer assignments; gamers and saves stay in the library.
+  - `set_card_gamer` (`src-tauri/src/gamers.rs`) validates the gamer against the active library's catalog, refuses archived and unknown gamers, never substitutes one, and accepts `autoBackup` only when the stored gamer is unchanged, the card is not shared and no mounted duplicate or changed identity exists. Reassignment stores the preference off. `CardAssignment::auto_backup_confirmed` requires the confirmation to match the current volume identity, so `accept_card_identity` keeps the assignment but requires reconfirmation. `merge_cards` reports the assignment for the active library only, with the gamer state (`ok`, `archived`, `missing`, `unavailable`, `none`) and automatic-backup state (`off`, `ready`, `needsConfirmation`, `blocked`).
+  - Gamer commands (`list_gamers`, `create_gamer`, `update_gamer`, `archive_gamer`, `restore_gamer`, `preview_saves_reattach`, `reattach_saves`) write only the catalog, except that `archive_gamer` also turns off automatic backups on that gamer's cards. None of them write general settings.
   - `open_card_in_explorer` revalidates the live volume identity before `ShellExecuteW`.
 
   A registry record never authorizes a write.
