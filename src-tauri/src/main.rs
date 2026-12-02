@@ -11,6 +11,7 @@ mod compare;
 mod gamers;
 mod library_display;
 mod managed;
+mod saves;
 #[cfg(windows)]
 mod scrape;
 use artwork::{ArtworkRegistry, CompareResults, ListRow};
@@ -2019,6 +2020,8 @@ fn main() {
             compare::compare_endpoints,
             compare::cancel_compare,
             compare::scan_directory_layout,
+            saves::discover_card_saves,
+            saves::cancel_save_discovery,
             preview_copy_folders,
             copy_roms,
             preview_bios,

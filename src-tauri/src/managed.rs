@@ -15,7 +15,7 @@ static REFERENCE: OnceLock<Result<PathBuf, String>> = OnceLock::new();
 pub fn init_reference(app_data: &Path) {
     let _ = REFERENCE.get_or_init(|| reference::install(BUNDLED_REFERENCE, &app_data.join("reference")));
 }
-fn open_reference() -> Outcome<Reference> {
+pub(crate) fn open_reference() -> Outcome<Reference> {
     match REFERENCE.get() {
         Some(Ok(path)) => Reference::open(path),
         Some(Err(e)) => Err(e.clone()),
