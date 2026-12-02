@@ -82,6 +82,18 @@ The ROM folder is filled in only when it exists. A version file in an unexpected
 
 For a match, the scan result lists what it found: the firmware, its version and the ROM folder as a path from the card root (such as `\Roms`), each shown as **Not found** when absent. Every filled-in field is marked **Detected** and stays editable. Cancelling the scan, closing the dialog, or a failed scan registers nothing; choose **Manual Registration** or continue in the form. Only the details you confirm with **Register card** are saved, and scan results are not kept.
 
+### Discover saves on a card
+
+Save discovery is available to the backend and the web demo through `discover_card_saves`; it has no page or button yet, and backup, history and restore belong to later phases of [#27](https://github.com/AlecBytes/romnomicon/issues/27).
+
+- It works only on a registered, connected card. The card is found by its card ID and the accepted Windows volume identity, and its `card.json` must still carry that ID. The firmware, version, slot and ROM folder come from the card's saved details. It never runs **Scan Card**.
+- Rules exist for OnionOS, MinUI, TortOS and generic RetroArch (with an explicitly named `retroarch.cfg`). Allium, Adam and other firmware are reported as unsupported. Up to 32 custom card-relative save folders can be added to any request. Every rule is based on upstream sources and is still pending confirmation on a real card; results say so, and warn when the card's firmware version differs from the release a rule was checked against.
+- Only battery saves, RTC files, save states, state previews and MinUI state disc notes are listed, with their path, profile, slot, core or system folder, size and modification time. Wi-Fi credentials, settings, configuration, play activity and achievements are never listed. Each Onion profile is reported separately.
+- Each save is matched to ROMs in the card's own ROM folder by system folder and exact filename (or stem, for firmware that names saves that way): matched, ambiguous or unmatched, with a confidence. Optionally, a matched cartridge ROM is hashed against the bundled reference data; only that verified identity can link a game across devices. Cards with saves but no ROMs are supported.
+- Missing, unreadable or linked save folders are reported instead of an empty result. Discovery reads no file contents and writes nothing, including the card's last upload time.
+
+See the [save layout reference](references/save-layouts.md) for the exact paths and evidence.
+
 ## Compare and copy
 
 Compare has independent **Source** and **Destination** selectors:

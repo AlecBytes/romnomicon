@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": "2026-12-01.1",
+  "patternSets": [
+    {
+      "id": "retroarch-savefile",
+      "family": "save",
+      "name": "stem",
+      "files": [
+        { "pattern": "{name}.srm", "type": "save" },
+        { "pattern": "{name}.rtc", "type": "rtc" }
+      ],
+      "sources": [
+        "https://github.com/libretro/RetroArch/blob/v1.22.2/file_path_special.h (blob c8a25f9b88f3bcdc88d3267dc1657a5ec8a74acb: FILE_PATH_SRM_EXTENSION .srm, FILE_PATH_RTC_EXTENSION .rtc)",
+        "https://github.com/libretro/RetroArch/blob/v1.22.2/runloop.c (blob 679517b280af602969d9bb7f72d0e91a061761ee: savefile = content basename without extension + .srm)"
+      ]
+    },
+    {
+      "id": "retroarch-savestate",
+      "family": "state",
+      "name": "stem",
+      "files": [
+        { "pattern": "{name}.state", "type": "state", "slot": "0" },
+        { "pattern": "{name}.state.auto", "type": "state", "slot": "auto", "auto": true },
+        { "pattern": "{name}.state{n}", "type": "state", "slots": [1, 999] },
+        { "pattern": "{name}.state.png", "type": "statePreview", "slot": "0" },
+        { "pattern": "{name}.state.auto.png", "type": "statePreview", "slot": "auto", "auto": true },
+        { "pattern": "{name}.state{n}.png", "type": "statePreview", "slots": [1, 999] }
+      ],
+      "sources": [
+        "https://github.com/libretro/RetroArch/blob/v1.22.2/runloop.c (blob 679517b280af602969d9bb7f72d0e91a061761ee: runloop_get_savestate_path appends the slot number for slots above 0 and .auto for the auto slot; slots wrap at 999)",
+        "https://github.com/libretro/RetroArch/blob/v1.22.2/tasks/task_screenshot.c (blob 4c6457f9a954c1d102123a57500c3d5843e478b5: a savestate thumbnail is the state path + .png)"
+      ]
+    },
+    {
+      "id": "minui-save",
+      "family": "save",
+      "name": "fileName",
+      "files": [
+        { "pattern": "{name}.sav", "type": "save" },
+        { "pattern": "{name}.rtc", "type": "rtc" }
+      ],
+      "sources": [
+        "https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/workspace/all/minarch/minarch.c (blob 071ee0bd7df1443ba983db5bab69f8418d249885: SRAM %s/%s.sav and RTC %s/%s.rtc in core.saves_dir with game.name, the ROM or M3U file name including its extension)"
+      ]
+    },
+    {
+      "id": "minui-state",
+      "family": "state",
+      "name": "fileName",
+      "files": [
+        { "pattern": "{name}.st9", "type": "state", "slot": "9", "auto": true },
+        { "pattern": "{name}.st8", "type": "state", "slot": "8" },
+        { "pattern": "{name}.st{n}", "type": "state", "slots": [0, 7] }
+      ],
+      "sources": [
+        "https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/workspace/all/minarch/minarch.c (blob 071ee0bd7df1443ba983db5bab69f8418d249885: %s/%s.st%i; MENU_SLOT_COUNT 8; st8 is a MiniUI default state)",
+        "https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/workspace/all/common/defines.h (blob f7bba1c58c87c2035e00f8400fb4d5cf78492465: AUTO_RESUME_SLOT 9)"
+      ]
+    },
+    {
+      "id": "minui-state-companion",
+      "family": "state",
+      "name": "fileName",
+      "files": [
+        { "pattern": "{name}.{n}.bmp", "type": "statePreview", "slots": [0, 7] },
+        { "pattern": "{name}.{n}.txt", "type": "stateDisc", "slots": [0, 7] }
+      ],
+      "sources": [
+        "https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/workspace/all/minarch/minarch.c (blob 071ee0bd7df1443ba983db5bab69f8418d249885: menu.minui_dir is .userdata/shared/.minui/<tag>; %s/%s.%d.bmp preview and %s/%s.%d.txt disc path per slot)"
+      ]
+    },
+    {
+      "id": "tortos-save",
+      "family": "save",
+      "name": "stem",
+      "files": [{ "pattern": "{name}.srm", "type": "save" }],
+      "sources": [
+        "https://github.com/ericreinsmidt/diatom/blob/f006ccc73a0ecbdad903261da47ea21e65d4d72d/src/save.c (blob c6db373155596cc84c948cf6d070408e6332b38e: %s/%s.srm with the ROM basename stripped of its extension)",
+        "https://github.com/ericreinsmidt/TortOS/blob/v2.3.0/config/systems.cfg (blob 08a678841ab5837e589bd22649ae94480da25bad: .srm files sit flat in Saves/ named after the ROM)"
+      ]
+    },
+    {
+      "id": "tortos-state",
+      "family": "state",
+      "name": "fileName",
+      "files": [
+        { "pattern": "{name}.auto.state", "type": "state", "slot": "auto", "auto": true },
+        { "pattern": "{name}.{n}.state", "type": "state", "slots": [1, 6] },
+        { "pattern": "{name}.auto.bmp", "type": "statePreview", "slot": "auto", "auto": true },
+        { "pattern": "{name}.{n}.bmp", "type": "statePreview", "slots": [1, 6] }
+      ],
+      "sources": [
+        "https://github.com/ericreinsmidt/TortOS/blob/v2.3.0/src/main.c (blob a195e91d1e6759925f9dbc7b547f6c433ffb16ba: %s/.tortos/%s/%s.%s.state and .bmp under P_SHARED with the ROM folder and ROM file name; slot names 1..GM_SLOTS and auto)",
+        "https://github.com/ericreinsmidt/TortOS/blob/v2.3.0/src/game_menu.h (blob 9ef39546f63bc36cf20c867a3d8168d7d25816df: GM_SLOTS 6)"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "onion",
+      "label": "OnionOS",
+      "firmware": "onion",
+      "releases": ["v4.3.1"],
+      "verifiedRelease": "v4.3.1-1 (tag object e351d0ee1ef21c5746ed6db42a0842df152ddd29, commit 7dfc008b851398dcfe57819519efe5f958c77f65)",
+      "cardVerified": false,
+      "romRoot": "Roms",
+      "profiles": [
+        {
+          "id": "current",
+          "path": "Saves/CurrentProfile",
+          "roles": [
+            { "whenPresent": "Saves/GuestProfile", "role": "main" },
+            { "whenPresent": "Saves/MainProfile", "role": "guest" }
+          ]
+        },
+        { "id": "guest", "path": "Saves/GuestProfile", "inactive": true },
+        { "id": "main", "path": "Saves/MainProfile", "inactive": true }
+      ],
+      "locations": [
+        { "id": "saves", "root": "{profile}/saves", "layout": "perCore", "patterns": "retroarch-savefile", "exclude": ["PlayActivityBackup", "PICO-8"] },
+        { "id": "states", "root": "{profile}/states", "layout": "perCore", "patterns": "retroarch-savestate", "exclude": ["Drastic"] },
+        { "id": "legacy-saves", "profile": "legacy", "root": "RetroArch/.retroarch/saves", "layout": "perCore", "patterns": "retroarch-savefile" }
+      ],
+      "limits": [
+        "OnionOS layouts follow the upstream v4.3.1-1 sources and have not yet been checked on a mounted card.",
+        "Drastic (Nintendo DS), PICO-8 and other standalone emulator saves are not discovered.",
+        "Each Onion profile is reported separately and is never combined with another."
+      ],
+      "sources": [
+        "https://github.com/OnionUI/Onion/blob/v4.3.1-1/static/configs/RetroArch/.retroarch/retroarch.cfg (blob 0d9245fc981875a1ca7ccdb656aa6f38a1e3fc21: savefile_directory and savestate_directory under /mnt/SDCARD/Saves/CurrentProfile, sort_savefiles_enable and sort_savestates_enable true, savestate_auto_index true)",
+        "https://github.com/OnionUI/Onion/blob/v4.3.1-1/static/packages/App/Guest%20Mode/App/Guest_Mode/launch.sh (blob b6401b01ab22fbd46ccdd69858ac659198c02fc1: CurrentProfile swaps with GuestProfile or MainProfile)",
+        "https://github.com/OnionUI/Onion/blob/v4.3.1-1/website/docs/03-faq/index.mdx (blob c07f7e8074557344c379119988963d0fc9e93c7f: saves in Saves/CurrentProfile/saves/[CORENAME], states in Saves/CurrentProfile/states/[CORENAME], legacy RetroArch/.retroarch/saves/[CORENAME], play activity in saves/playActivity.db)"
+      ]
+    },
+    {
+      "id": "minui",
+      "label": "MinUI",
+      "firmware": "minui",
+      "releases": ["MinUI-20251127-"],
+      "verifiedRelease": "v20251127-1 (commit dbf89435a5179788418ff3573042cf9c7e75d9e0)",
+      "cardVerified": false,
+      "romRoot": "Roms",
+      "locations": [
+        { "id": "saves", "root": "Saves", "layout": "perTag", "patterns": "minui-save" },
+        { "id": "states", "root": ".userdata/shared", "layout": "perTagCore", "patterns": "minui-state", "exclude": [".minui"] },
+        { "id": "state-previews", "root": ".userdata/shared/.minui", "layout": "perTag", "patterns": "minui-state-companion" }
+      ],
+      "limits": [
+        "MinUI layouts follow the upstream v20251127-1 sources and have not yet been checked on a mounted card.",
+        "Older MinUI releases that kept states under .userdata/<platform> are not discovered.",
+        "State previews are kept per system tag, not per core."
+      ],
+      "sources": [
+        "https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/workspace/all/minarch/minarch.c (blob 071ee0bd7df1443ba983db5bab69f8418d249885: config_dir USERDATA_PATH/<tag>-<core>, states_dir SHARED_USERDATA_PATH/<tag>-<core>, saves_dir Saves/<tag>)",
+        "https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/workspace/all/common/defines.h (blob f7bba1c58c87c2035e00f8400fb4d5cf78492465: USERDATA_PATH .userdata/<platform>, SHARED_USERDATA_PATH .userdata/shared)"
+      ]
+    },
+    {
+      "id": "tortos",
+      "label": "TortOS",
+      "firmware": "tortos",
+      "releases": ["2.3.", "v2.3."],
+      "verifiedRelease": "v2.3.0 (tag object 256a59f2c0763a75528969abf6c6b7d87db9fc3f, commit a6c9a2348f87eb28943a2ad3cb34ad75cf3f4cb2); Diatom f006ccc73a0ecbdad903261da47ea21e65d4d72d",
+      "cardVerified": false,
+      "romRoot": "Roms",
+      "locations": [
+        { "id": "saves", "root": "Saves", "layout": "flat", "patterns": "tortos-save" },
+        { "id": "states", "root": ".userdata/shared/.tortos", "layout": "perRomFolder", "patterns": "tortos-state" }
+      ],
+      "limits": [
+        "TortOS layouts follow the upstream v2.3.0 sources and have not yet been checked on a mounted card. TortOS 1.x is unverified.",
+        "The Diatom revision bundled with a TortOS release is not pinned upstream.",
+        "Battery saves are flat and named by ROM stem, so games with the same name on different systems are ambiguous.",
+        "Wi-Fi credentials, settings databases, cheevos.cfg and favorites.cfg are never discovered."
+      ],
+      "sources": [
+        "https://github.com/ericreinsmidt/TortOS/blob/v2.3.0/docs/guide.md (blob 507ac6d9f6ec842d5c846ad74a07e885a5cc07ca: battery saves in Saves/; settings, states and achievements in .userdata/; Wi-Fi passwords in .userdata/<device>/wifi/)",
+        "https://github.com/ericreinsmidt/TortOS/blob/v2.3.0/src/xfer.c (blob 2d35ad0ef7ae2444e9a646c6b0d26f86cb748deb: Saves/ is flat battery saves; Save States are .userdata/shared/.tortos with cheevos.cfg and favorites.cfg, which are not states)",
+        "https://github.com/ericreinsmidt/TortOS/blob/v2.3.0/src/platform.h (blob cb0319a32bdfe496ad7fb268847cf09458e5b20c: P_SHARED is .userdata/shared)"
+      ]
+    },
+    {
+      "id": "retroarch",
+      "label": "RetroArch (generic)",
+      "firmware": "generic",
+      "releases": [],
+      "verifiedRelease": "RetroArch v1.22.2 (commit 69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576)",
+      "cardVerified": false,
+      "retroarch": true,
+      "locations": [],
+      "limits": [
+        "Generic RetroArch discovery needs the card-relative path of retroarch.cfg. Only the save and state directory settings and their sort options are read.",
+        "Absolute device paths are used only with an explicit card mount prefix; ':' paths only with an explicit RetroArch folder.",
+        "Saves stored beside the ROMs (savefiles_in_content_dir, savestates_in_content_dir or an empty directory) are not discovered."
+      ],
+      "sources": [
+        "https://github.com/libretro/RetroArch/blob/v1.22.2/runloop.c (blob 679517b280af602969d9bb7f72d0e91a061761ee: content directory, then core library_name, appended for sort_save*_by_content_enable and sort_save*_enable; empty directory or *_in_content_dir uses the content folder)",
+        "https://github.com/libretro/RetroArch/blob/v1.22.2/config.def.h (blob a2f36dab486cabf970330740592ba2289eb7d7d1: DEFAULT_SORT_SAVEFILES_ENABLE and DEFAULT_SORT_SAVESTATES_ENABLE true, by-content and in-content-dir false)",
+        "https://docs.libretro.com/guides/change-directories/"
+      ]
+    }
+  ]
+}

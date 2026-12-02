@@ -188,6 +188,20 @@ Interactive checklist: [compare-endpoints-manual-tests.html](../testing/UI/compa
 - Check that artwork and BIOS actions appear only for a list or library source going to a card, and **Remove Unlisted ROMs** only for a saved list going to a card.
 - Cancel a long comparison and a transfer. Check that Import opens Setup with the correct source folder.
 
+## Save discovery
+
+No UI exists yet, so there is no manual checklist. Run `cargo test --workspace --locked` for:
+
+- every enabled rule (OnionOS, MinUI, TortOS, generic RetroArch) with synthetic fixtures named like firmware output;
+- Onion active, guest and conflicting profiles; numbered, default and auto slots; companions and their groups;
+- multi-disc M3U and disc-file names; one name on two systems; ROM revisions;
+- custom folders, their validation (traversal, absolute and backslash paths, denied folders, ROM-folder and mapping overlap, family mismatch) and unsupported or unknown firmware;
+- missing and unreadable folders reported as `noSaveFolders` or `inaccessible`; junction links refused; card removal and cancellation ending without a result; raw device and network roots refused;
+- reference-verified identities and the missing-reference warning; an unchanged directory snapshot after discovery;
+- the desktop command's registered-card resolution and request shape.
+
+`npm.cmd test` covers the demo's typed results, statuses, refusals and cancellation (`src/demo/demo-saves.spec.ts`). Real layouts still need the owner checks under [Pending owner verification](references/save-layouts.md#pending-owner-verification).
+
 ## Firmware detection
 
 Interactive checklist: [firmware-detection-manual-tests.html](../testing/UI/firmware-detection-manual-tests.html). UI tests are manual by the owner's choice; there is no frontend test runner.

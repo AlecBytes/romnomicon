@@ -17,6 +17,7 @@ import type {
   LibraryArtworkRow, LibraryLocation, ListArt, ListItem, MaintenanceAction, MenuPosition, RemovalPreview, RemovalReport,
   ReferenceStatus, Settings, Systems, Theme, TransferArtwork, TransferRequest,
 } from './contracts';
+import type { CardSaveDiscovery, SaveDiscoveryRequest } from './save-discovery';
 
 /** Receives progress updates while a command runs. Backends stop delivering once the command settles. */
 export type ProgressSink<T> = (update: T) => void;
@@ -81,6 +82,9 @@ export interface BackendCommands {
   preview_saves_reattach: Command<void, SavesReattachPreview>;
   reattach_saves: Command<{ token: string }, GamersOverview>;
   set_card_gamer: Command<{ cardId: string; gamerId: string | null; shared: boolean; autoBackup: boolean }, void>;
+  // Save discovery (read-only, registered cards)
+  discover_card_saves: Command<{ cardId: string; request: SaveDiscoveryRequest; jobId: number }, CardSaveDiscovery>;
+  cancel_save_discovery: Command<{ jobId: number }, boolean>;
 
   // Compare, copy and removal
   scan_directory_layout: Command<{ path: string }, FolderClassification[]>;
