@@ -86,6 +86,13 @@ export function expandSelection(discovery: SaveDiscovery, selected: string[]) {
 
 export class DemoSaveBackups {
   private plan: Plan | null = null;
+  private lastFinishedMs = 0;
+
+  /** Session end times strictly increase, so sessions finished within one millisecond keep their order. */
+  private nextFinishedMs() {
+    this.lastFinishedMs = Math.max(Date.now(), this.lastFinishedMs + 1);
+    return this.lastFinishedMs;
+  }
 
   constructor(private readonly state: DemoState, private readonly gamers: DemoGamers) {}
 
@@ -226,7 +233,7 @@ export class DemoSaveBackups {
         id: plan.discovery.rule.id, label: plan.discovery.rule.label, verifiedRelease: plan.discovery.rule.verifiedRelease,
         releaseVerified: plan.discovery.rule.releaseVerified, cardVerified: plan.discovery.rule.cardVerified,
       },
-      catalogVersion: plan.discovery.catalogVersion, startedAt, finishedAt: nowIso(), finishedMs: Date.now(),
+      catalogVersion: plan.discovery.catalogVersion, startedAt, finishedAt: nowIso(), finishedMs: this.nextFinishedMs(),
       status: interruption ? 'interrupted' : counts.failed || plan.discovery.truncated ? 'partial' : 'complete',
       interruption, counts, bytesCopied, blobsAdded, blobsReused, warnings: [...plan.discovery.warnings], entries,
     };
