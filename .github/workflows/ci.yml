@@ -56,8 +56,22 @@ jobs:
     name: Rust tests (Windows)
     runs-on: windows-latest
     timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: C:\romnomicon
     steps:
       - uses: actions/checkout@v4
+      # The runner's workspace drive is ReFS. ROMnomicon only copies to FAT,
+      # exFAT and NTFS volumes (core::native::check_space), and the tests copy
+      # into fixtures beside the sources, so they run from an NTFS folder on C:.
+      - name: Copy the checkout to an NTFS folder
+        working-directory: ${{ github.workspace }}
+        run: |
+          robocopy . C:\romnomicon /E /XD .git /NFL /NDL /NJH /NJS /NP
+          if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
+          (Get-Volume -DriveLetter C).FileSystemType
+          exit 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -66,6 +80,5 @@ jobs:
       # Tauri embeds dist/rom-curator/browser at compile time.
       - name: Desktop frontend build
         run: npm run build
-      - uses: Swatinem/rust-cache@v2
       - name: Rust workspace tests
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
