@@ -1,4 +1,5 @@
 import type { Backend } from './backend/backend';
+import type { CardGamer } from './gamers-shared';
 
 /** Card types and helpers shared by the SD Cards and Compare pages. */
 export type Firmware = 'onion' | 'allium' | 'minui' | 'tortos' | 'adam' | 'generic';
@@ -35,6 +36,8 @@ export interface CardView {
   key: string; cardId: string | null; status: CardStatus; drive: (Drive & { icon: string | null }) | null; record: CardRecord | null;
   registered: boolean; registeredAt: string | null; lastSeenAt: string | null; lastRoot: string | null;
   storage: CardStorage | null; romRootState: RomRootState; defaultList: DefaultList | null;
+  /** The active library's gamer assignment; `null` when unassigned or no library is active. */
+  gamer: CardGamer | null;
 }
 export interface CardsOverview { cards: CardView[]; libraryId: string | null; libraryError: string | null; }
 /** Compare handoff from the SD Cards page. Never starts a comparison or transfer. */

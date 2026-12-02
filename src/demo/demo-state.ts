@@ -4,6 +4,7 @@ import scenarioSeedJson from './seed/scenario.json';
 import type { CardRecord, DeviceProfile, FirmwareDetection } from '../cards-shared';
 import type { Profile, ReferenceStatus, Settings } from '../backend/contracts';
 import { assertValidSeed } from './seed-validate';
+import type { DemoCardGamer, DemoGamerCatalog } from './demo-gamers';
 import type { LibrarySeed, LibrarySeedEntry, ScenarioSeed, SeedBios, SeedFile, SeedImportSource, SeedVolume } from './seed-types';
 
 export interface SystemDefinition {
@@ -51,6 +52,8 @@ export interface DemoCard {
   files: DemoFile[];
   /** BIOS files on the card, relative to its root. */
   bios: string[];
+  /** Library ID → gamer assignment, like the desktop registry. */
+  gamers: Record<string, DemoCardGamer>;
 }
 
 export interface DemoDirectory { path: string; folders: Record<string, string>; files: DemoFile[]; }
@@ -99,6 +102,8 @@ export class DemoState {
   mappings = new Map<string, string | null>();
   importSources: SeedImportSource[] = [];
   bios!: SeedBios;
+  /** Saves catalogs by lower-case library root; they outlive library deletion, like `Saves/` on disk. */
+  gamerCatalogs = new Map<string, DemoGamerCatalog>();
   private revisionCounter = 0;
 
   constructor(private readonly seed: DemoSeed = defaultSeed) {
@@ -139,7 +144,16 @@ export class DemoState {
       registered: card.registered, registeredAt: card.registeredAt, lastSeenAt: card.lastSeenAt, lastAvailable: null,
       defaultLists: card.defaultList ? { [scenario.library.id]: card.defaultList } : {}, firmware: card.firmware,
       files: card.files.map(file => this.file(file)), bios: [...(card.bios ?? [])],
+      gamers: card.gamer ? {
+        [scenario.library.id]: {
+          gamerId: card.gamer.gamerId, shared: !!card.gamer.shared, autoBackup: !!card.gamer.autoBackup,
+          confirmedIdentity: card.gamer.autoBackup ? card.volume?.identity ?? `offline:${card.key}` : null,
+        },
+      } : {},
     }));
+    this.gamerCatalogs = new Map(scenario.gamers.length
+      ? [[scenario.library.root.toLowerCase(), { libraryId: scenario.library.id, previousLibraryIds: [], gamers: scenario.gamers }]]
+      : []);
     for (const card of this.cards) card.lastAvailable = this.available(card);
     this.directories = scenario.directories.map(directory => this.directory(directory.path, directory.files));
     this.pickers = scenario.pickers;

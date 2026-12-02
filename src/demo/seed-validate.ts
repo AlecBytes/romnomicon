@@ -84,6 +84,30 @@ export function seedProblems(library: LibrarySeed, scenario: ScenarioSeed, syste
   }
   for (const directory of scenario.directories) checkFiles(`Directory "${directory.path}"`, directory.files);
 
+  const gamers = new Map<string, { name: string; archived: boolean }>();
+  const gamerNames = new Set<string>();
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  for (const gamer of scenario.gamers) {
+    if (!uuid.test(gamer.id)) problem(`Gamer "${gamer.name}" needs a lower-case UUID.`);
+    if (gamers.has(gamer.id)) problem(`Duplicate gamer ID ${gamer.id}.`);
+    if (gamerNames.has(gamer.name.trim().toLowerCase())) problem(`More than one gamer is named "${gamer.name}".`);
+    if (!gamer.name.trim() || gamer.name.trim() !== gamer.name) problem(`Gamer ${gamer.id} needs a trimmed, non-empty name.`);
+    if (gamer.archived !== (gamer.archivedAt !== null)) problem(`Gamer "${gamer.name}" has an inconsistent archive state.`);
+    gamers.set(gamer.id, gamer);
+    gamerNames.add(gamer.name.trim().toLowerCase());
+  }
+  for (const card of scenario.cards) {
+    const assignment = card.gamer;
+    if (!assignment) continue;
+    const owner = `Card "${card.key}"`;
+    if (!card.registered) problem(`${owner} has a gamer assignment but is not registered.`);
+    if (assignment.gamerId && !gamers.has(assignment.gamerId)) problem(`${owner} gamer ${assignment.gamerId} does not exist.`);
+    if (!assignment.gamerId && !assignment.shared) problem(`${owner} has an empty gamer assignment; omit it instead.`);
+    if (assignment.autoBackup && (!assignment.gamerId || assignment.shared || gamers.get(assignment.gamerId)?.archived)) {
+      problem(`${owner} allows automatic backups without an active, non-shared gamer.`);
+    }
+  }
+
   for (const source of scenario.importSources) {
     const sources = new Set<string>();
     for (const file of source.files) {

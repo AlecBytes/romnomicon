@@ -8,6 +8,7 @@
 import type { ScrapeOptions, ScrapeProgress, ScrapeReport, ScrapeTarget, ScraperAccount, ScraperPreferences, ScrapeMedia } from '../artwork-scraper';
 import type { CardFile, CardRecord, CardSaveResult, CardsOverview, Drive, Firmware, FirmwareDetection } from '../cards-shared';
 import type { FolderClassification } from '../compare-endpoints';
+import type { GamerDraft, GamersOverview, SavesReattachPreview } from '../gamers-shared';
 import type { LibraryStatus, Progress } from '../library-shared';
 import type { LibraryDisplaySettings } from '../library-display';
 import type {
@@ -70,6 +71,16 @@ export interface BackendCommands {
   detect_card_firmware: Command<CardTarget & { jobId: number }, FirmwareDetection>;
   cancel_firmware_scan: Command<{ jobId: number }, boolean>;
   scan_folder_layout: Command<CardTarget & { fallback: string | null; sdFolder: string }, FolderClassification[]>;
+
+  // Gamers (Settings) and card gamer assignments
+  list_gamers: Command<void, GamersOverview>;
+  create_gamer: Command<{ draft: GamerDraft }, GamersOverview>;
+  update_gamer: Command<{ id: string; draft: GamerDraft }, GamersOverview>;
+  archive_gamer: Command<{ id: string }, GamersOverview>;
+  restore_gamer: Command<{ id: string }, GamersOverview>;
+  preview_saves_reattach: Command<void, SavesReattachPreview>;
+  reattach_saves: Command<{ token: string }, GamersOverview>;
+  set_card_gamer: Command<{ cardId: string; gamerId: string | null; shared: boolean; autoBackup: boolean }, void>;
 
   // Compare, copy and removal
   scan_directory_layout: Command<{ path: string }, FolderClassification[]>;
