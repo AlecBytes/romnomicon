@@ -269,11 +269,11 @@ pub struct Progress {
 
 // ----- Validation -----
 
-fn canonical_uuid(value: &str) -> bool {
+pub(crate) fn canonical_uuid(value: &str) -> bool {
     Uuid::parse_str(value).is_ok_and(|id| id.to_string() == value)
 }
 
-fn valid_sha(value: &str) -> bool {
+pub(crate) fn valid_sha(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
@@ -310,17 +310,17 @@ fn validate_session(session: &Session) -> Outcome<()> {
 
 /// The history line a file belongs to: source card, firmware profile and path.
 /// FAT and exFAT ignore case, so paths are compared without it.
-fn lineage(card_id: &str, profile: Option<&str>, path: &str) -> String {
+pub(crate) fn lineage(card_id: &str, profile: Option<&str>, path: &str) -> String {
     format!("{card_id}|{}|{}", profile.unwrap_or("-"), path.to_lowercase())
 }
 
-fn gamer_dir(library_root: &Path, gamer_id: &str) -> PathBuf {
+pub(crate) fn gamer_dir(library_root: &Path, gamer_id: &str) -> PathBuf {
     library_root.join(SAVES_DIR).join(gamer_id)
 }
 
 /// Reads one gamer's committed sessions, oldest first. Unreadable, newer or
 /// misplaced manifests are reported and skipped; nothing is changed.
-fn load_sessions(library_root: &Path, gamer_id: &str) -> Outcome<(Vec<Session>, Vec<String>)> {
+pub(crate) fn load_sessions(library_root: &Path, gamer_id: &str) -> Outcome<(Vec<Session>, Vec<String>)> {
     let gamer = gamer_dir(library_root, gamer_id);
     let dir = gamer.join("sessions");
     let mut sessions = Vec::new();
@@ -347,23 +347,7 @@ fn load_sessions(library_root: &Path, gamer_id: &str) -> Outcome<(Vec<Session>, 
             issues.push(format!("{label} is not a ROMnomicon session and was ignored."));
             continue;
         };
-        let path = dir.join(&name);
-        let read = (|| -> Outcome<Vec<u8>> {
-            let meta = fs::symlink_metadata(&path).map_err(describe)?;
-            if native::is_link(&meta) || !meta.is_file() {
-                return Err("it is a link or not a file".into());
-            }
-            if meta.len() > MAX_SESSION_BYTES {
-                return Err("it is larger than expected".into());
-            }
-            let mut bytes = Vec::new();
-            native::open_regular(&path)?
-                .take(MAX_SESSION_BYTES + 1)
-                .read_to_end(&mut bytes)
-                .map_err(describe)?;
-            Ok(bytes)
-        })();
-        let bytes = match read {
+        let bytes = match read_record(&dir.join(&name), MAX_SESSION_BYTES) {
             Ok(bytes) => bytes,
             Err(error) => {
                 issues.push(format!("{label} could not be read ({error}); it was skipped."));
@@ -390,6 +374,24 @@ fn load_sessions(library_root: &Path, gamer_id: &str) -> Outcome<(Vec<Session>, 
     Ok((sessions, issues))
 }
 
+/// Reads a small regular file (a manifest or edit) of at most `limit` bytes.
+/// Links, folders and larger files are refused; nothing is changed.
+pub(crate) fn read_record(path: &Path, limit: u64) -> Outcome<Vec<u8>> {
+    let meta = fs::symlink_metadata(path).map_err(describe)?;
+    if native::is_link(&meta) || !meta.is_file() {
+        return Err("it is a link or not a file".into());
+    }
+    if meta.len() > limit {
+        return Err("it is larger than expected".into());
+    }
+    let mut bytes = Vec::new();
+    native::open_regular(path)?.take(limit + 1).read_to_end(&mut bytes).map_err(describe)?;
+    if bytes.len() as u64 > limit {
+        return Err("it is larger than expected".into());
+    }
+    Ok(bytes)
+}
+
 /// The newest capture of each history line.
 struct Latest<'s> {
     lines: BTreeMap<String, (&'s SessionEntry, &'s Session)>,
@@ -410,7 +412,7 @@ impl<'s> Latest<'s> {
 }
 
 /// Requires the active library's ready catalog and returns the gamer, if listed.
-fn catalog_gamer(library_root: &Path, library_id: &str, gamer_id: &str) -> Outcome<Option<gamers::Gamer>> {
+pub(crate) fn catalog_gamer(library_root: &Path, library_id: &str, gamer_id: &str) -> Outcome<Option<gamers::Gamer>> {
     let status = gamers::status(library_root, library_id)?;
     match status.state {
         StoreState::Ready => Ok(status.gamers.into_iter().find(|gamer| gamer.id == gamer_id)),
@@ -473,11 +475,11 @@ thread_local! {
 }
 
 #[cfg(test)]
-fn inject(point: &'static str, after: usize) {
+pub(crate) fn inject(point: &'static str, after: usize) {
     FAULT.with(|fault| *fault.borrow_mut() = Some((point, after)));
 }
 
-fn fault(point: &'static str) -> Outcome<()> {
+pub(crate) fn fault(point: &'static str) -> Outcome<()> {
     #[cfg(test)]
     {
         let fire = FAULT.with(|fault| {
@@ -503,13 +505,31 @@ fn fault(point: &'static str) -> Outcome<()> {
 }
 
 /// Opens (creating when absent) a real folder and holds it against replacement.
-fn ensure_dir(path: &Path) -> Outcome<File> {
+pub(crate) fn ensure_dir(path: &Path) -> Outcome<File> {
     match fs::create_dir(path) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
         Err(error) => return Err(format!("{}: {}", path.display(), describe(error))),
     }
     native::lock_dir(path)
+}
+
+/// Removes `<uuid>.part` copies left in a held staging folder by an interrupted
+/// write. Anything else there is left alone.
+pub(crate) fn clear_staging(staging: &Path) -> Outcome<()> {
+    for item in fs::read_dir(staging).map_err(describe)? {
+        let item = item.map_err(describe)?;
+        let name = item.file_name().to_string_lossy().into_owned();
+        let meta = fs::symlink_metadata(item.path()).map_err(describe)?;
+        let leftover = name
+            .strip_suffix(".part")
+            .is_some_and(|id| Uuid::parse_str(id).is_ok());
+        if leftover && meta.is_file() && !native::is_link(&meta) {
+            let file = native::open_removable_file(&item.path())?;
+            native::delete_open_file(&file)?;
+        }
+    }
+    Ok(())
 }
 
 struct Store {
@@ -531,18 +551,7 @@ impl Store {
         for dir in [&blobs, &sessions, &staging] {
             guards.push(ensure_dir(dir)?);
         }
-        for item in fs::read_dir(&staging).map_err(describe)? {
-            let item = item.map_err(describe)?;
-            let name = item.file_name().to_string_lossy().into_owned();
-            let meta = fs::symlink_metadata(item.path()).map_err(describe)?;
-            let leftover = name
-                .strip_suffix(".part")
-                .is_some_and(|id| Uuid::parse_str(id).is_ok());
-            if leftover && meta.is_file() && !native::is_link(&meta) {
-                let file = native::open_removable_file(&item.path())?;
-                native::delete_open_file(&file)?;
-            }
-        }
+        clear_staging(&staging)?;
         Ok(Self { blobs, sessions, staging, _guards: guards })
     }
 
@@ -551,7 +560,7 @@ impl Store {
     }
 }
 
-fn hash_file(file: &mut File, check: &dyn Fn() -> Outcome<()>) -> Outcome<(String, u64)> {
+pub(crate) fn hash_file(file: &mut File, check: &dyn Fn() -> Outcome<()>) -> Outcome<(String, u64)> {
     file.seek(SeekFrom::Start(0)).map_err(describe)?;
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; BUFFER];
@@ -717,7 +726,7 @@ pub struct BackupRequest<'a> {
     pub selected: &'a BTreeSet<String>,
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|e| e.as_millis() as u64).unwrap_or_default()
 }
 

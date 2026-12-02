@@ -60,6 +60,8 @@ export class CardSaveBackups implements OnChanges {
   /** Another card job is running. */
   @Input() disabled = false;
   @Output() activity = new EventEmitter<string>();
+  /** Open this card's history on the Saves page. */
+  @Output() viewSaves = new EventEmitter<string>();
 
   private readonly backend = inject(Backend);
   private readonly cd = inject(ChangeDetectorRef);

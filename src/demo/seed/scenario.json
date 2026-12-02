@@ -660,6 +660,7 @@
     "Choose the local BIOS folder": "C:\\Demo\\BIOS",
     "Choose where to create the library": "E:\\",
     "Open an existing managed library": "E:\\ROMnomicon Library",
+    "Choose where to export the save": "C:\\Demo\\Save exports",
     "Choose ROM source folders": [
       "C:\\Demo\\New Finds"
     ]

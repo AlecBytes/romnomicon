@@ -19,6 +19,7 @@ import type {
 } from './contracts';
 import type { SaveBackupHistory, SaveBackupPreview, SaveBackupProgress, SaveBackupSession } from './save-backup';
 import type { CardSaveDiscovery, SaveDiscoveryRequest } from './save-discovery';
+import type { LibraryRom, SaveExportReport, SaveLineDetail, SaveRemovalPreview, SavesOverview, SaveVersionEdit } from './saves-library';
 
 /** Receives progress updates while a command runs. Backends stop delivering once the command settles. */
 export type ProgressSink<T> = (update: T) => void;
@@ -93,6 +94,15 @@ export interface BackendCommands {
   }, SaveBackupSession>;
   cancel_save_backup: Command<{ jobId: number }, boolean>;
   card_save_backups: Command<{ cardId: string }, SaveBackupHistory>;
+  // Saves page (library-wide history; edits are append-only; no restore)
+  list_saves: Command<void, SavesOverview>;
+  save_line: Command<{ lineId: string }, SaveLineDetail>;
+  save_session: Command<{ gamerId: string; sessionId: string }, SaveBackupSession>;
+  annotate_save_version: Command<{ lineId: string; sessionId: string; edit: SaveVersionEdit }, SaveLineDetail>;
+  associate_save: Command<{ lineId: string; rom: LibraryRom | null }, SaveLineDetail>;
+  export_save: Command<{ lineId: string; sessionId: string; includeCompanions: boolean; destination: string }, SaveExportReport>;
+  preview_save_removal: Command<{ lineId: string; sessionIds: string[] }, SaveRemovalPreview>;
+  remove_save_versions: Command<{ token: string }, SaveLineDetail>;
 
   // Compare, copy and removal
   scan_directory_layout: Command<{ path: string }, FolderClassification[]>;

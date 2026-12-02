@@ -51,6 +51,8 @@ export class SdCards implements OnInit, OnDestroy {
   @Output() compare = new EventEmitter<CompareHandoff>();
   @Output() importFrom = new EventEmitter<string>();
   @Output() ejected = new EventEmitter<string>();
+  /** Open the Saves page filtered to this card ID. */
+  @Output() viewSaves = new EventEmitter<string>();
   private readonly cd = inject(ChangeDetectorRef);
   private readonly injector = inject(Injector);
   private readonly backend = inject(Backend);

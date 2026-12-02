@@ -233,7 +233,7 @@
 
             <card-save-backups [card]="card" [gamers]="gamers?.gamers ?? []" [usable]="hasLibrary && gamersUsable"
               [problem]="hasLibrary ? gamersProblem() : 'Open a managed library to back up saves.'" [disabled]="!!busy"
-              (activity)="backupActivity($event)" />
+              (activity)="backupActivity($event)" (viewSaves)="viewSaves.emit($event)" />
 
             @if (card.record; as record) {
               <section class="card-section card-section-wide" aria-labelledby="card-config-title">

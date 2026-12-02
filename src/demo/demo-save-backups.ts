@@ -16,8 +16,17 @@ import type { DemoGamers } from './demo-gamers';
 import { checkDemoSaveRequest, demoSaveDiscovery } from './demo-saves';
 import { nowIso, type DemoCard, type DemoState } from './demo-state';
 
-/** One gamer's simulated `Saves/<gamer>` folder. */
-export interface DemoGamerSaves { blobs: Set<string>; sessions: SaveBackupSession[]; }
+/** One owner edit (`Saves/<gamer>/edits/<uuid>.json` on the desktop); see `demo-saves-library.ts`. */
+export interface DemoSaveEdit {
+  id: string; at: string; atMs: number;
+  change:
+    | { type: 'note'; line: string; session: string; label: string | null; note: string | null; pinned: boolean }
+    | { type: 'associate'; line: string; rom: { system: string; path: string } | null }
+    | { type: 'remove'; line: string; sessions: string[] };
+}
+
+/** One gamer's simulated `Saves/<gamer>` folder: blobs, session manifests and append-only owner edits. */
+export interface DemoGamerSaves { blobs: Set<string>; sessions: SaveBackupSession[]; edits: DemoSaveEdit[]; }
 
 /** Free space reported for the virtual library drive. */
 export const DEMO_LIBRARY_FREE_BYTES = 412_000_000_000;
@@ -38,7 +47,7 @@ function fail(message: string): never {
 }
 
 /** A deterministic, clearly fictional 64-hex "content hash". */
-function fakeHash(text: string) {
+export function fakeHash(text: string) {
   let out = '';
   for (let round = 0; round < 8; round++) {
     let hash = 0x811c9dc5 ^ round;
@@ -48,9 +57,9 @@ function fakeHash(text: string) {
   return out;
 }
 
-const lineage = (cardId: string, profile: string | null, path: string) => `${cardId}|${profile ?? '-'}|${path.toLowerCase()}`;
+export const lineage = (cardId: string, profile: string | null, path: string) => `${cardId}|${profile ?? '-'}|${path.toLowerCase()}`;
 
-function summary(session: SaveBackupSession): SaveBackupSummary {
+export function summary(session: SaveBackupSession): SaveBackupSummary {
   const { id, gamerId, gamerSource, card, startedAt, finishedAt, status, interruption, counts, bytesCopied } = session;
   return { id, gamerId, gamerSource, card, startedAt, finishedAt, status, interruption, counts, bytesCopied, warnings: session.warnings.length };
 }
@@ -97,7 +106,7 @@ export class DemoSaveBackups {
     let byGamer = this.state.saveBackups.get(root);
     if (!byGamer) this.state.saveBackups.set(root, byGamer = new Map());
     let saves = byGamer.get(gamerId);
-    if (!saves) byGamer.set(gamerId, saves = { blobs: new Set(), sessions: [] });
+    if (!saves) byGamer.set(gamerId, saves = { blobs: new Set(), sessions: [], edits: [] });
     return saves;
   }
 

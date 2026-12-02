@@ -26,6 +26,9 @@
     }
     <div class="backup-actions">
       <button type="button" (click)="open(backupDialog)" [disabled]="disabled || !canBackUp">Back up saves…</button>
+      @if (card.cardId; as cardId) {
+        <button type="button" (click)="viewSaves.emit(cardId)" [disabled]="disabled">View in Saves</button>
+      }
       @if (card.status !== 'connected' || !card.drive) {
         <small class="muted">Connect the card to back up its saves.</small>
       } @else if (!assignable.length) {

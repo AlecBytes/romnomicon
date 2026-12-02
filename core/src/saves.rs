@@ -1670,6 +1670,7 @@ fn discover_with(
 }
 
 pub mod backup;
+pub mod history;
 
 #[cfg(test)]
 mod tests;
