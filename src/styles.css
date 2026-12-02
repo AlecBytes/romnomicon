@@ -1796,3 +1796,24 @@ nav { flex-wrap: wrap; min-width: 0; }
     grid-template-areas: "demo" "bar" "main";
   }
 }
+/* Gamers (Settings) and card gamer assignments (SD Cards) */
+gamer-settings { display: block; min-width: 0; }
+.gamer-settings > .message, .gamer-settings > .setup-note, .gamer-settings > .card-warning, .gamer-settings > p { margin-top: 12px; }
+.gamer-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.gamer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.gamer-row.archived { opacity: .8; }
+.gamer-name { font-weight: 700; overflow-wrap: anywhere; min-width: 0; }
+.gamer-actions { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+.gamer-badge {
+  display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--line); color: #1a1c2c; font-weight: 700; font-size: 14px; line-height: 1; overflow: hidden;
+  border: 2px solid var(--line);
+}
+.gamer-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; align-items: end; width: 100%; }
+.gamer-form h3, .gamer-form .actions { grid-column: 1 / -1; margin: 0; }
+.gamer-add { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.gamer-archived { margin-top: 14px; }
+.gamer-archived summary { cursor: pointer; font-weight: 700; }
+.card-gamer-current { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.card-gamer-current strong { overflow-wrap: anywhere; }
+.card-gamer-check { display: flex; align-items: center; gap: 6px; }
