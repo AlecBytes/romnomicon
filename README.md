@@ -4,6 +4,8 @@
 
 ROMnomicon is a local Windows desktop app for organizing ROM lists and maintaining a portable master ROM collection for your retro handhelds. Choose the games you want on a card, compare what is available, and review the files to add.
 
+**[Try the live web demo](https://alecbytes.github.io/romnomicon-demo/)**. It runs the same interface in your browser with a sample library and SD cards. Every action is simulated, nothing is saved, and refreshing starts over. See [web demo data](docs/DEMO_DATA.md) and [deployment](docs/DEPLOYMENT.md).
+
 ## Features
 
 - **Managed Library:** Import copies from several sources, identify cartridges and PlayStation/Sega CD discs offline with bundled No-Intro and Redump reference data, review naming and duplicates, and verify the collection offline.
