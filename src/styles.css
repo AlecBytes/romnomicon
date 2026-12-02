@@ -1408,6 +1408,34 @@ dialog .actions {
 .card-config-notes dd { white-space: pre-line; }
 .storage-bar { display: block; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .storage-bar span { display: block; height: 100%; background: var(--accent); }
+.backup-history { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.backup-history li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.backup-history .badge { padding: 1px 6px; font-size: 11px; }
+.backup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.save-backup-dialog { max-width: min(720px, calc(100vw - 32px)); }
+.save-backup-dialog form { display: grid; gap: 10px; }
+.save-backup-dialog h2 { margin: 0; }
+.save-backup-dialog p { margin: 0; }
+.backup-form { display: grid; gap: 8px; }
+.backup-form label:not(.card-gamer-check) { display: grid; gap: 6px; }
+.backup-gamer { display: flex; align-items: center; gap: 8px; }
+.backup-families { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.backup-groups { display: grid; gap: 2px; max-height: min(46vh, 420px); overflow: auto; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--line); border-radius: 8px; }
+.backup-groups label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.backup-groups label:hover { background: var(--subtle); }
+.backup-group-main { display: grid; gap: 2px; min-width: 0; }
+.backup-group-main strong { overflow-wrap: anywhere; }
+.backup-groups .badge { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.backup-summary { font-size: 13px; color: var(--muted); }
+.backup-notes summary { cursor: pointer; }
+.backup-notes ul { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; overflow-wrap: anywhere; }
+.backup-notes li.error { color: var(--danger); }
+.backup-counts { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.backup-path { overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .backup-groups label { grid-template-columns: auto minmax(0, 1fr); }
+  .backup-groups .badge { grid-column: 2; justify-self: start; }
+}
 @container (max-width: 720px) {
   .cards-layout { grid-template-columns: minmax(0, 1fr); }
   .card-navigator { padding: 0 0 14px; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -1776,7 +1804,21 @@ nav { flex-wrap: wrap; min-width: 0; }
   border-bottom: 1px solid var(--line);
   font-size: 13px;
 }
-.demo-banner p { text-align: center; }
+.demo-banner p {
+  max-width: 1100px;
+  margin: 0;
+  text-align: center;
+  line-height: 1.35;
+}
+.demo-banner button { flex-shrink: 0; }
+@media (max-width: 650px) {
+  .demo-banner {
+    gap: 6px 10px;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+  .demo-banner p { max-width: 520px; }
+}
 .app-shell.has-demo {
   grid-template-rows: auto auto minmax(0, 1fr);
   grid-template-areas: "demo" "bar" "main";

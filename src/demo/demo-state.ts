@@ -5,6 +5,7 @@ import type { CardRecord, DeviceProfile, FirmwareDetection } from '../cards-shar
 import type { Profile, ReferenceStatus, Settings } from '../backend/contracts';
 import { assertValidSeed } from './seed-validate';
 import type { DemoCardGamer, DemoGamerCatalog } from './demo-gamers';
+import type { DemoGamerSaves } from './demo-save-backups';
 import type { LibrarySeed, LibrarySeedEntry, ScenarioSeed, SeedBios, SeedFile, SeedImportSource, SeedVolume } from './seed-types';
 
 export interface SystemDefinition {
@@ -104,6 +105,8 @@ export class DemoState {
   bios!: SeedBios;
   /** Saves catalogs by lower-case library root; they outlive library deletion, like `Saves/` on disk. */
   gamerCatalogs = new Map<string, DemoGamerCatalog>();
+  /** Library root → gamer ID → simulated save history, like the desktop `Saves/<gamer>` folders. */
+  saveBackups = new Map<string, Map<string, DemoGamerSaves>>();
   private revisionCounter = 0;
 
   constructor(private readonly seed: DemoSeed = defaultSeed) {
@@ -151,6 +154,7 @@ export class DemoState {
         },
       } : {},
     }));
+    this.saveBackups = new Map();
     this.gamerCatalogs = new Map(scenario.gamers.length
       ? [[scenario.library.root.toLowerCase(), { libraryId: scenario.library.id, previousLibraryIds: [], gamers: scenario.gamers }]]
       : []);

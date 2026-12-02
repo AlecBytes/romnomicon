@@ -227,9 +227,13 @@
                     <button type="button" (click)="setAutoBackup(card, true)" [disabled]="!!busy || !canAutoBackup(card)">Confirm automatic backups</button>
                   }
                 }
-                <small class="muted">Off by default. Saves backups are not available yet; this records the choice for later.</small>
+                <small class="muted">Off by default. Automatic backups are not available yet; this records the choice for later. Manual backups are below.</small>
               }
             </section>
+
+            <card-save-backups [card]="card" [gamers]="gamers?.gamers ?? []" [usable]="hasLibrary && gamersUsable"
+              [problem]="hasLibrary ? gamersProblem() : 'Open a managed library to back up saves.'" [disabled]="!!busy"
+              (activity)="backupActivity($event)" />
 
             @if (card.record; as record) {
               <section class="card-section card-section-wide" aria-labelledby="card-config-title">

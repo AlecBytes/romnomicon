@@ -26,6 +26,7 @@ The tests cover:
 - the removal review, both cancel and confirm;
 - BIOS scan and Art scraping;
 - Settings > Gamers, card gamer assignment (including a disconnected card) and registration without a restored assignment (`e2e/gamers.spec.ts`);
+- manual save backups from the card page: review, companions, report, history, an unchanged second run, a shared card's one-time choice in a narrow window, a disconnected card and reset (`e2e/save-backups.spec.ts`);
 - honest native limits;
 - theme changes, Reset demo and reload;
 - independent browser contexts with no browser storage.
@@ -201,6 +202,20 @@ No UI exists yet, so there is no manual checklist. Run `cargo test --workspace -
 - the desktop command's registered-card resolution and request shape.
 
 `npm.cmd test` covers the demo's typed results, statuses, refusals and cancellation (`src/demo/demo-saves.spec.ts`). Real layouts still need the owner checks under [Pending owner verification](references/save-layouts.md#pending-owner-verification).
+
+## Save backups
+
+`cargo test --workspace --locked` covers, with synthetic cards and libraries only:
+
+- the first backup's complete inventory (selected, not selected, companions), the card left unchanged, and the committed manifest matching the returned session;
+- unchanged runs adding no blobs, changed saves, and A, B, A reusing the earlier blob; two gamers on one card kept apart; one gamer with two divergent cards kept on separate lines;
+- unmatched saves kept; files deleted from the card reported as missing with their blobs kept;
+- a file removed or changed after the review (partial session); hard links refused;
+- card removal mid-backup (interrupted, captured files kept) and cancellation before the first file (nothing recorded); a full library drive; a crash before the manifest commit (no session, blobs reused, leftover staging cleared); a damaged stored blob detected and replaced;
+- invalid selections, unknown and invalid gamers, and archived gamers refused without creating anything; history for archived gamers and forgotten cards; unreadable, newer and stray manifests skipped and preserved; a foreign or missing catalog blocking history and writes (`core::saves::backup`);
+- default and one-time gamer resolution, shared and unassigned cards needing a choice, and plan binding to the reviewed plan and gamer (`src-tauri` `saves::tests`).
+
+`npm.cmd test` covers the demo simulation (`src/demo/demo-save-backups.spec.ts`) and `npm.cmd run test:e2e` the card-page workflow (`e2e/save-backups.spec.ts`). Physical cards need the owner checklist [save-backups-manual-tests.html](../testing/UI/save-backups-manual-tests.html), which covers the library `Saves` layout, versions, gamer choice, cancellation, card removal, and the index rebuild and delete preview keeping `Saves`.
 
 ## Firmware detection
 

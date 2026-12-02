@@ -585,6 +585,18 @@ pub(crate) fn open_replaceable(path: &Path) -> Outcome<File> {
     Ok(file)
 }
 
+/// The number of hard links to an open file. Anything above one means the same
+/// bytes are reachable through another name.
+#[cfg(windows)]
+pub(crate) fn link_count(file: &File) -> Outcome<u32> {
+    use windows_sys::Win32::Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION};
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+        return Err(describe(std::io::Error::last_os_error()));
+    }
+    Ok(info.nNumberOfLinks)
+}
+
 #[cfg(windows)]
 pub(crate) fn delete_open_file(file: &File) -> Outcome<()> {
     let delete = 1u8;

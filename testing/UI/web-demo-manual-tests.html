@@ -117,7 +117,7 @@ const GROUPS = [
 { id: 's1', title: '1. Start, banner and assets', desc: 'Run the command from the ROMnomicon folder, then open the address in Chrome, Edge or Firefox with DevTools open (Console and Network tabs).', tests: [
   { id: '1.1', title: 'Demo opens on Library at /romnomicon/', cmds: [EXE, URL_],
     steps: ['Start the dev server and open the address.'],
-    expect: ['The app opens on <b>Library</b> with the sample collection at ' + c('E:\\ROMnomicon Library') + ' (368 ROMs, 12 systems).', 'A banner at the top says <b>Live demo</b> and offers <b>Reset demo</b>.'] },
+    expect: ['The app opens on <b>Library</b> with the sample collection at ' + c('E:\\ROMnomicon Library') + ' (368 ROMs, 12 systems).', 'A banner at the top says <b>Live demo</b>, clearly identifies the application and demo as independent and simulated, and offers <b>Reset demo</b>.'] },
   { id: '1.2', title: 'Logos, fonts, themes and box art load',
     steps: ['Scroll the ROM list of a few systems.', 'Switch themes in <b>Settings</b>.'],
     expect: ['System logos, the pixel font and theme borders appear.', 'Box art thumbnails load as rows scroll into view.', 'Network shows no 404s. The only external requests go to ' + c('raw.githubusercontent.com/libretro-thumbnails') + '.'] },

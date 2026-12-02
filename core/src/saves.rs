@@ -443,7 +443,7 @@ pub struct RuleSummary {
     pub sources: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum LocationSource {
     Rule,
@@ -478,7 +478,7 @@ pub struct LocationReport {
     pub message: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum MatchStatus {
     Matched,
@@ -499,7 +499,7 @@ pub enum MatchMethod {
     ComponentStem,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum MatchConfidence {
     /// One ROM by system and full filename, with a verified identity.
@@ -520,8 +520,8 @@ pub struct RomCandidate {
 }
 
 /// A ROM identity confirmed by hashing its bytes against the reference data.
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RomIdentity {
     pub system: String,
     pub reference_name: String,
@@ -1668,6 +1668,8 @@ fn discover_with(
         issues,
     })
 }
+
+pub mod backup;
 
 #[cfg(test)]
 mod tests;

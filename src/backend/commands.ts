@@ -17,6 +17,7 @@ import type {
   LibraryArtworkRow, LibraryLocation, ListArt, ListItem, MaintenanceAction, MenuPosition, RemovalPreview, RemovalReport,
   ReferenceStatus, Settings, Systems, Theme, TransferArtwork, TransferRequest,
 } from './contracts';
+import type { SaveBackupHistory, SaveBackupPreview, SaveBackupProgress, SaveBackupSession } from './save-backup';
 import type { CardSaveDiscovery, SaveDiscoveryRequest } from './save-discovery';
 
 /** Receives progress updates while a command runs. Backends stop delivering once the command settles. */
@@ -85,6 +86,13 @@ export interface BackendCommands {
   // Save discovery (read-only, registered cards)
   discover_card_saves: Command<{ cardId: string; request: SaveDiscoveryRequest; jobId: number }, CardSaveDiscovery>;
   cancel_save_discovery: Command<{ jobId: number }, boolean>;
+  // Manual save backups (reviewed plan, then run; the card is never written)
+  preview_save_backup: Command<{ cardId: string; gamerId: string | null; request: SaveDiscoveryRequest; jobId: number }, SaveBackupPreview>;
+  run_save_backup: Command<{
+    planId: string; gamerId: string; selected: string[]; jobId: number; progress: ProgressSink<SaveBackupProgress>;
+  }, SaveBackupSession>;
+  cancel_save_backup: Command<{ jobId: number }, boolean>;
+  card_save_backups: Command<{ cardId: string }, SaveBackupHistory>;
 
   // Compare, copy and removal
   scan_directory_layout: Command<{ path: string }, FolderClassification[]>;

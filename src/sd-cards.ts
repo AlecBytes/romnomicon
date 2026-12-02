@@ -5,6 +5,7 @@ import {
   type CardFile, type CardRecord, type CardSaveResult, type CardsOverview, type CardStatus, type CardView,
   type CompareHandoff, type DeviceProfile, type Drive, type FirmwareDetection,
 } from './cards-shared';
+import { CardSaveBackups } from './card-save-backups';
 import { gamerBadge, type Gamer, type GamersOverview } from './gamers-shared';
 
 interface ListOption { id: string; name: string; items?: { system: string }[]; }
@@ -37,7 +38,7 @@ const statusLabels: Record<CardStatus, string> = {
  * workspace with details, identity conflicts, storage, default ROM list, Explorer,
  * eject and the Compare handoff. Selection is presentation state only.
  */
-@Component({ selector: 'sd-cards', templateUrl: './sd-cards.html' })
+@Component({ selector: 'sd-cards', imports: [CardSaveBackups], templateUrl: './sd-cards.html' })
 export class SdCards implements OnInit, OnDestroy {
   @Input() devices: Record<string, DeviceProfile> = {};
   @Input() lists: ListOption[] = [];
@@ -350,6 +351,8 @@ export class SdCards implements OnInit, OnDestroy {
   get assignableGamers(): Gamer[] { return this.gamers?.gamers.filter(gamer => !gamer.archived) ?? []; }
   /** Gamers can be assigned when the active library's Saves catalog is ready or not created yet. */
   get gamersUsable() { return this.gamers?.state === 'ready' || this.gamers?.state === 'missing'; }
+  /** Relays a save backup's activity label to the app without blocking this page's own jobs. */
+  backupActivity(label: string) { this.activity.emit(label); }
   gamersProblem() {
     const gamers = this.gamers;
     if (!gamers) return '';

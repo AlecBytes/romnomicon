@@ -62,6 +62,7 @@ jobs:
           commit=$(git rev-parse HEAD)
           printf '{"commit":"%s","builtAt":"%s"}\n' "$commit" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$site/version.json"
           touch "$site/.nojekyll"
+          grep -R -F -q "ROMnomicon is an independent ROM library" "$site"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "Publishing $(find "$site" -type f | wc -l) files for $commit"
       - name: Publish to the site repository
@@ -95,8 +96,20 @@ jobs:
               for path in "" main.js styles.css assets/system-logos/gb.png; do
                 curl -fsS -o /dev/null "${SITE_URL}${path}"
               done
-              echo "Live: ${SITE_URL} serves $COMMIT"
-              exit 0
+              index=$(curl -fsS "${SITE_URL}")
+              found=false
+              while IFS= read -r script; do
+                [ -n "$script" ] || continue
+                script=${script#/}
+                if curl -fsS "${SITE_URL}${script}" | grep -F -q "ROMnomicon is an independent ROM library"; then
+                  found=true
+                  break
+                fi
+              done < <(printf '%s' "$index" | grep -oE '(src)="[^"]+\.js"' | sed -E 's/^src="//; s/"$//')
+              if [ "$found" = true ]; then
+                echo "Live: ${SITE_URL} serves $COMMIT with the demo disclaimer"
+                exit 0
+              fi
             fi
             sleep 15
           done
