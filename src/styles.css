@@ -1859,3 +1859,55 @@ gamer-settings { display: block; min-width: 0; }
 .card-gamer-current { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .card-gamer-current strong { overflow-wrap: anywhere; }
 .card-gamer-check { display: flex; align-items: center; gap: 6px; }
+
+/* Saves page */
+.saves-views { display: inline-flex; gap: 0; }
+.saves-views button { border-radius: 0; }
+.saves-views button:first-child { border-radius: 8px 0 0 8px; }
+.saves-views button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.saves-views button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+.saves-layout { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); }
+.saves-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.saves-filters label { display: grid; gap: 3px; min-width: 0; font-size: 12px; color: var(--muted); }
+.saves-filters select, .saves-filters input { width: 100%; min-width: 0; }
+.saves-filter-wide { grid-column: 1 / -1; }
+.saves-filter-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 0; }
+.saves-gamer { display: grid; gap: 6px; min-width: 0; }
+.saves-gamer-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 1rem; overflow-wrap: anywhere; }
+.saves-gamer-title .gamer-badge { width: 24px; height: 24px; font-size: 13px; }
+.saves-gamer-title .badge { padding: 1px 6px; font-size: 11px; }
+.saves-games { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.saves-game { display: grid; gap: 4px; min-width: 0; }
+.saves-game-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.saves-game-title strong { min-width: 0; overflow-wrap: anywhere; }
+.saves-game-title small { flex: 0 0 auto; }
+.saves-game > .card-nav-list { padding-left: 54px; }
+.save-line-row { flex-wrap: wrap; }
+.save-line-row .badge { flex: 0 0 auto; padding: 1px 6px; font-size: 11px; }
+.saves-detail-heading { display: flex; align-items: flex-start; gap: 10px; }
+.saves-detail-heading > div { min-width: 0; }
+.save-detail code, .saves-written code, .save-backup-dialog code { overflow-wrap: anywhere; word-break: break-word; }
+.save-versions { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.save-version { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.save-version.pinned { border-color: var(--accent); }
+.save-version-check { padding-top: 2px; }
+.save-version-main { display: grid; gap: 4px; min-width: 0; }
+.save-version-main small { overflow-wrap: anywhere; }
+.save-version-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; }
+.save-version-head .badge { padding: 1px 6px; font-size: 11px; }
+.save-version-label { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.save-version-note { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.save-version-actions { display: flex; flex-wrap: wrap; gap: 2px 4px; margin-left: -8px; }
+.saves-sessions { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.saves-session-row { width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; text-align: left; font-weight: 400; background: transparent; }
+.saves-session-row:hover { background: var(--subtle); }
+.saves-session-row .badge { flex: 0 0 auto; padding: 1px 6px; font-size: 11px; }
+.saves-session-main { display: grid; gap: 2px; min-width: 0; }
+.saves-session-main small { overflow-wrap: anywhere; }
+.saves-written { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; }
+.save-backup-dialog textarea { width: 100%; resize: vertical; font: inherit; }
+.save-backup-dialog select[size] { width: 100%; }
+@container (max-width: 760px) {
+  .saves-layout { grid-template-columns: minmax(0, 1fr); }
+  .saves-game > .card-nav-list { padding-left: 0; }
+}

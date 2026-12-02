@@ -6,6 +6,7 @@ import type { Profile, ReferenceStatus, Settings } from '../backend/contracts';
 import { assertValidSeed } from './seed-validate';
 import type { DemoCardGamer, DemoGamerCatalog } from './demo-gamers';
 import type { DemoGamerSaves } from './demo-save-backups';
+import { seedSaveHistories } from './demo-saves-seed';
 import type { LibrarySeed, LibrarySeedEntry, ScenarioSeed, SeedBios, SeedFile, SeedImportSource, SeedVolume } from './seed-types';
 
 export interface SystemDefinition {
@@ -107,6 +108,8 @@ export class DemoState {
   gamerCatalogs = new Map<string, DemoGamerCatalog>();
   /** Library root → gamer ID → simulated save history, like the desktop `Saves/<gamer>` folders. */
   saveBackups = new Map<string, Map<string, DemoGamerSaves>>();
+  /** Lower-case export folder → lower-case file names the demo has "written" there, so a repeat export is refused. */
+  saveExports = new Map<string, Set<string>>();
   private revisionCounter = 0;
 
   constructor(private readonly seed: DemoSeed = defaultSeed) {
@@ -154,7 +157,8 @@ export class DemoState {
         },
       } : {},
     }));
-    this.saveBackups = new Map();
+    this.saveBackups = new Map([[scenario.library.root.toLowerCase(), seedSaveHistories(scenario.library.id, this.entriesByPath)]]);
+    this.saveExports.clear();
     this.gamerCatalogs = new Map(scenario.gamers.length
       ? [[scenario.library.root.toLowerCase(), { libraryId: scenario.library.id, previousLibraryIds: [], gamers: scenario.gamers }]]
       : []);

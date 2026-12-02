@@ -14,6 +14,7 @@ import { systemArtwork } from './system-artwork';
 import { ManagedLibrary } from './library';
 import { SdCards } from './sd-cards';
 import { GamerSettings } from './gamer-settings';
+import { SavesPage } from './saves-page';
 import {
   driveLetter, ejectCard, firmwareOptions, formatCardCapacity,
   type CompareHandoff, type Drive, type Firmware,
@@ -46,7 +47,7 @@ interface ScrapeSetupPrompt {
   linkError?: string;
 }
 
-@Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings, ManagedLibrary, LibraryBrowser, SdCards, GamerSettings], templateUrl: './app.html' })
+@Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings, ManagedLibrary, LibraryBrowser, SdCards, GamerSettings, SavesPage], templateUrl: './app.html' })
 class RomCurator implements OnInit {
   private readonly change = inject(ChangeDetectorRef);
   private readonly injector = inject(Injector);
@@ -96,11 +97,13 @@ class RomCurator implements OnInit {
   private nextCompareId = 0;
   /** SD Cards row to focus when the page opens from Compare. */
   cardsFocus: string | null = null;
+  /** Card ID preset in the Saves page card filter, e.g. from SD Cards' "View in Saves". */
+  savesFocus: string | null = null;
   folderChoices = new Map<string, string>();
   systems: Systems = [];
   importSource:string|null=null;
   importEntry:string|null=null;
-  page: 'setup' | 'library' | 'cards' | 'compare' | 'lists' | 'art' | 'bios' | 'settings' = 'setup';
+  page: 'setup' | 'library' | 'cards' | 'saves' | 'compare' | 'lists' | 'art' | 'bios' | 'settings' = 'setup';
   librarySystem: string | null = null;
   listArtwork: ListArt = 'boxArt';
   private savedListArtwork: ListArt = 'boxArt';
@@ -685,6 +688,18 @@ class RomCurator implements OnInit {
     });
   }
 
+  /** Opens the Saves page, optionally filtered to one card. Needs a managed library. */
+  showSaves(cardId: string | null = null) {
+    if ((this.page === 'saves' && !cardId) || this.busy || !this.settings.left) return;
+    this.confirmDiscard(() => {
+      this.savesFocus = cardId;
+      this.page = 'saves';
+      this.error = '';
+      this.notice = '';
+      this.focusAfterRender('saves-heading');
+    });
+  }
+
   /** SD Cards key for a card selected on Compare. */
   cardKey(side: CompareEndpoint) {
     const drive = side.drive;
@@ -1162,7 +1177,7 @@ class RomCurator implements OnInit {
     this.invalidateTransfer();
     this.clearScrapeResults();
     this.artSelection.clear();
-    if (this.page === 'library' && !this.settings.left) this.page = 'setup';
+    if ((this.page === 'library' || this.page === 'saves') && !this.settings.left) this.page = 'setup';
     this.change.markForCheck();
   }
 

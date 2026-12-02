@@ -14,6 +14,7 @@ import { artReference, artworkPacket, fetchArt, referenceEntry } from './demo-ar
 import { compareInventories, compareList, Inventory, type CompareOutcome, type SideItem } from './demo-compare';
 import { DemoGamers } from './demo-gamers';
 import { DemoSaveBackups } from './demo-save-backups';
+import { DemoSavesLibrary } from './demo-saves-library';
 import { checkDemoSaveRequest, demoSaveDiscovery } from './demo-saves';
 import {
   DemoState, nameKey, nowIso, systemById, systemCatalogue, systemIds,
@@ -110,6 +111,7 @@ export class DemoBackend extends Backend {
   private readonly biosPlans = new Map<string, { session: string; card: DemoCard; rows: BiosPreviewRow[] }>();
   private readonly gamers: DemoGamers;
   private readonly saveBackups: DemoSaveBackups;
+  private readonly savesLibrary: DemoSavesLibrary;
 
   constructor(
     readonly state = new DemoState(),
@@ -119,6 +121,7 @@ export class DemoBackend extends Backend {
     super();
     this.gamers = new DemoGamers(state);
     this.saveBackups = new DemoSaveBackups(state, this.gamers);
+    this.savesLibrary = new DemoSavesLibrary(state, this.gamers);
   }
 
   /** Restores the seed and cancels running jobs. */
@@ -131,6 +134,7 @@ export class DemoBackend extends Backend {
     this.biosPlans.clear();
     this.gamers.reset();
     this.saveBackups.reset();
+    this.savesLibrary.reset();
     this.state.reset();
   }
 
@@ -559,6 +563,17 @@ export class DemoBackend extends Backend {
     },
     cancel_save_backup: ({ jobId }) => this.cancelJob('backup', jobId),
     card_save_backups: ({ cardId }) => this.saveBackups.history(cardId),
+
+    // ----- Saves page (derived from the simulated manifests and append-only edits; no restore) -----
+    list_saves: () => this.savesLibrary.overview(),
+    save_line: ({ lineId }) => this.savesLibrary.detail(lineId),
+    save_session: ({ gamerId, sessionId }) => this.savesLibrary.session(gamerId, sessionId),
+    annotate_save_version: ({ lineId, sessionId, edit }) => this.savesLibrary.annotate(lineId, sessionId, edit),
+    associate_save: ({ lineId, rom }) => this.savesLibrary.associate(lineId, rom),
+    export_save: ({ lineId, sessionId, includeCompanions, destination }) =>
+      this.savesLibrary.exportVersion(lineId, sessionId, includeCompanions, destination),
+    preview_save_removal: ({ lineId, sessionIds }) => this.savesLibrary.previewRemoval(lineId, sessionIds),
+    remove_save_versions: ({ token }) => this.savesLibrary.remove(token),
 
     // ----- Compare, copy and removal -----
     scan_directory_layout: ({ path }) => this.layout(this.state.directoryAt(path)),

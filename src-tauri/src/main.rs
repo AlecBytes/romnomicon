@@ -12,6 +12,7 @@ mod gamers;
 mod library_display;
 mod managed;
 mod saves;
+mod saves_page;
 #[cfg(windows)]
 mod scrape;
 use artwork::{ArtworkRegistry, CompareResults, ListRow};
@@ -2026,6 +2027,14 @@ fn main() {
             saves::run_save_backup,
             saves::cancel_save_backup,
             saves::card_save_backups,
+            saves_page::list_saves,
+            saves_page::save_line,
+            saves_page::save_session,
+            saves_page::annotate_save_version,
+            saves_page::associate_save,
+            saves_page::export_save,
+            saves_page::preview_save_removal,
+            saves_page::remove_save_versions,
             preview_copy_folders,
             copy_roms,
             preview_bios,

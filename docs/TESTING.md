@@ -27,6 +27,7 @@ The tests cover:
 - BIOS scan and Art scraping;
 - Settings > Gamers, card gamer assignment (including a disconnected card) and registration without a restored assignment (`e2e/gamers.spec.ts`);
 - manual save backups from the card page: review, companions, report, history, an unchanged second run, a shared card's one-time choice in a narrow window, a disconnected card and reset (`e2e/save-backups.spec.ts`);
+- the Saves page: independent gamer histories, divergent sources for one game, a partial session summary, pins and notes surviving navigation and cleared by reset, association, export refusing a repeat, removal keeping the latest, **View in Saves** from a card and a narrow window (`e2e/saves-page.spec.ts`);
 - honest native limits;
 - theme changes, Reset demo and reload;
 - independent browser contexts with no browser storage.
@@ -216,6 +217,18 @@ No UI exists yet, so there is no manual checklist. Run `cargo test --workspace -
 - default and one-time gamer resolution, shared and unassigned cards needing a choice, and plan binding to the reviewed plan and gamer (`src-tauri` `saves::tests`).
 
 `npm.cmd test` covers the demo simulation (`src/demo/demo-save-backups.spec.ts`) and `npm.cmd run test:e2e` the card-page workflow (`e2e/save-backups.spec.ts`). Physical cards need the owner checklist [save-backups-manual-tests.html](../testing/UI/save-backups-manual-tests.html), which covers the library `Saves` layout, versions, gamer choice, cancellation, card removal, and the index rebuild and delete preview keeping `Saves`.
+
+## Saves page
+
+`cargo test --workspace --locked` covers, with synthetic libraries only (`core::saves::history`):
+
+- versions from captures (A, B, A flagged as returning), unchanged captures extending a version, companions and orphan companions, missing files, two gamers kept apart and one gamer's divergent cards kept on separate lines;
+- notes and pins (last wins, limits, trimming), associations (only without a verified identity, only library ROMs, clearing), stray, invalid and newer edit files reported and preserved;
+- removal previews keeping the latest and pinned versions, revalidation at confirmation, and stored contents kept;
+- export of verified copies with optional companions, taken names refused with nothing written, destinations in the library, damaged blobs and junctions refused;
+- read-only calls creating nothing, no catalog, a foreign catalog, and the desktop removal token binding (`src-tauri` `saves_page::tests`).
+
+`npm.cmd test` covers the demo (`src/demo/demo-saves-library.spec.ts`) and `npm.cmd run test:e2e` the page (`e2e/saves-page.spec.ts`). The owner checklist [saves-page-manual-tests.html](../testing/UI/saves-page-manual-tests.html) covers real backups, edits in the library folder, export and removal.
 
 ## Firmware detection
 
