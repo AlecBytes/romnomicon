@@ -25,6 +25,7 @@ The tests cover:
 - List → Compare → upload → Compare, with the card's last upload time;
 - the removal review, both cancel and confirm;
 - BIOS scan and Art scraping;
+- Settings > Gamers, card gamer assignment (including a disconnected card) and registration without a restored assignment (`e2e/gamers.spec.ts`);
 - honest native limits;
 - theme changes, Reset demo and reload;
 - independent browser contexts with no browser storage.
@@ -164,6 +165,15 @@ Interactive checklist for the master/detail page: [sd-cards-master-detail-manual
 - Choose **Compare** on a connected card and check that the card, ROM folder, firmware and default list are prefilled and that nothing is compared or copied. On Compare, check that **Manage in SD Cards** selects and focuses the card and that conflicts link back to SD Cards.
 - Mount a cloned card, or the same marker on two volumes, and check **Duplicate card ID**. Reformat a card that keeps its marker and check **Identity changed**. Resolve each one through **This is the same card** or a new ID. Check that an invalid or newer-version marker is reported and preserved.
 - Check **Open folder** and **Eject**, including the multi-slot reader confirmation and a card held open by another app. Check that **Forget card…** removes only the local entry and that the card can be registered again.
+
+## Gamers
+
+- Run `cargo test --workspace --locked` to cover, with synthetic fixtures and fictional names:
+  - the Saves catalog: first-gamer creation, stable UUIDs across renames, archive and restore without deletion, name, color and avatar validation, uniqueness including archived gamers, preserved invalid, newer and unrecognized stores, version 1 migration, and token-bound reattachment of another library's catalog (`core::gamers`);
+  - the catalog surviving an index rebuild and library deletion, and a new library seeing a copied catalog only as foreign until reattached (`managed::tests`);
+  - card assignments: old settings round-tripping unchanged, malformed entries dropped, no substitution, archived and unknown gamers refused, shared cards manual only, separate automatic-backup confirmation, reset on reassignment, reconfirmation after an identity change, blocked conflicts, several cards per gamer, archive turning automatic backups off, library scoping, and forget clearing the assignment (`src-tauri` `gamers::tests`, `cards::tests`).
+- With a disposable library on the desktop: add gamers, rename one, archive and restore one, and confirm `Saves/catalog.json` keeps the same IDs. Rebuild the index and delete the library, and check that `Saves` is kept. Copy that `Saves` folder into a new library and check that its gamers stay hidden until **Reattach Saves catalog** is confirmed.
+- With a disposable registered card: assign a gamer while connected and while disconnected, mark the card shared, allow automatic backups, then reassign and check that they turn off. Accept a new volume identity and check **Confirm automatic backups**. Forget and re-register the card and check that it starts unassigned. Open another library and check that the first library's assignments are not shown.
 
 ## Compare endpoints
 

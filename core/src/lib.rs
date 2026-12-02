@@ -6,6 +6,8 @@ pub mod firmware;
 pub mod fingerprint;
 #[cfg(windows)]
 pub mod managed;
+#[cfg(windows)]
+pub mod gamers;
 mod artwork;
 pub mod bios;
 pub mod cards;

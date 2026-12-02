@@ -181,6 +181,56 @@
               }
             </section>
 
+            <section class="card-section" aria-labelledby="card-gamer-title">
+              <h4 id="card-gamer-title">Gamer</h4>
+              @if (!card.registered) {
+                <p class="muted">Register the card to assign a gamer.</p>
+              } @else if (!hasLibrary) {
+                <p class="muted">Open a managed library to assign a gamer.</p>
+              } @else if (!gamersUsable) {
+                <p class="muted">{{gamersProblem()}}</p>
+              } @else {
+                <p class="card-gamer-current">
+                  @if (card.gamer?.state === 'ok' && card.gamer; as gamer) {
+                    <span class="gamer-badge" aria-hidden="true" [style.background-color]="gamer.color">{{gamerBadge(gamer)}}</span>
+                    <strong>{{gamer.name}}</strong>
+                  } @else if (card.gamer?.state === 'archived') {
+                    <strong>{{card.gamer?.name}}</strong> <span class="badge warn">Archived</span>
+                  } @else if (card.gamer?.state === 'missing') {
+                    <strong>Missing gamer</strong>
+                  } @else if (card.gamer?.state === 'unavailable') {
+                    <strong>Gamer unavailable</strong>
+                  } @else {
+                    <span class="muted">Unassigned</span>
+                  }
+                  @if (card.gamer?.shared) { <span class="badge">Shared</span> }
+                </p>
+                <select [attr.aria-label]="'Gamer for ' + title(card)" (change)="setGamer(card, $any($event.target).value)" [disabled]="!!busy">
+                  @if (card.gamer?.gamerId && card.gamer?.state !== 'ok') {
+                    <option value="__current__" disabled selected>{{card.gamer?.name ?? 'Missing gamer'}} ({{card.gamer?.state === 'archived' ? 'archived' : card.gamer?.state === 'missing' ? 'missing' : 'unavailable'}})</option>
+                  }
+                  <option value="" [selected]="!gamerValue(card) && !(card.gamer?.gamerId && card.gamer?.state !== 'ok')">{{assignableGamers.length ? 'Unassigned' : 'No gamers yet'}}</option>
+                  @for (gamer of assignableGamers; track gamer.id) {
+                    <option [value]="gamer.id" [selected]="gamer.id === gamerValue(card)">{{gamer.name}}</option>
+                  }
+                </select>
+                @if (gamerWarning(card); as warning) { <small class="setup-note error">{{warning}}</small> }
+                @if (!assignableGamers.length) { <small class="muted">Add gamers in Settings.</small> }
+                <label class="card-gamer-check"><input type="checkbox" [checked]="!!card.gamer?.shared" [disabled]="!!busy"
+                  (change)="setShared(card, $any($event.target).checked)"> Shared card (manual backups only)</label>
+                <label class="card-gamer-check"><input type="checkbox" [checked]="(card.gamer?.autoBackup ?? 'off') !== 'off'"
+                  [disabled]="!!busy || (!canAutoBackup(card) && (card.gamer?.autoBackup ?? 'off') === 'off')"
+                  (change)="setAutoBackup(card, $any($event.target).checked)"> Allow automatic backups</label>
+                @if (autoBackupNote(card); as note) {
+                  <small class="setup-note error">{{note}}</small>
+                  @if (card.gamer?.autoBackup === 'needsConfirmation') {
+                    <button type="button" (click)="setAutoBackup(card, true)" [disabled]="!!busy || !canAutoBackup(card)">Confirm automatic backups</button>
+                  }
+                }
+                <small class="muted">Off by default. Saves backups are not available yet; this records the choice for later.</small>
+              }
+            </section>
+
             @if (card.record; as record) {
               <section class="card-section card-section-wide" aria-labelledby="card-config-title">
                 <h4 id="card-config-title">Configuration</h4>
@@ -234,7 +284,7 @@
 <dialog #forgetDialog aria-labelledby="cards-forget-title" (close)="onForgetClose(forgetDialog)">
   <form method="dialog">
     <h2 id="cards-forget-title">Forget {{target ? title(target) : 'this card'}}?</h2>
-    <p>This removes the card from this PC's SD card list, including its default ROM list and last-known details. ROMs and the card's own <code>.romnomicon/card.json</code> are not changed, and you can register the card again when it is connected.</p>
+    <p>This removes the card from this PC's SD card list, including its default ROM list, gamer assignment and last-known details. ROMs, gamers and their saves, and the card's own <code>.romnomicon/card.json</code> are not changed. You can register the card again when it is connected; choose its gamer again then.</p>
     <div class="dialog-actions">
       <button type="submit" value="cancel" autofocus>Cancel</button>
       <button type="submit" value="forget" class="primary">Forget card</button>
@@ -347,6 +397,14 @@
             }
           </div>
         </div>
+        @if (hasLibrary && gamersUsable) {
+          <label>Gamer <select [value]="cardGamerChoice" (change)="cardGamerChoice = $any($event.target).value" [disabled]="!!busy">
+            <option value="" [selected]="!cardGamerChoice">Unassigned</option>
+            @for (gamer of assignableGamers; track gamer.id) {
+              <option [value]="gamer.id" [selected]="gamer.id === cardGamerChoice">{{gamer.name}}</option>
+            }
+          </select></label>
+        }
         <label class="card-notes">Notes <textarea maxlength="1000" rows="4" [value]="card.notes" (input)="card.notes = $any($event.target).value" [disabled]="!!busy"></textarea></label>
       </div>
       @if (card.cardId) {

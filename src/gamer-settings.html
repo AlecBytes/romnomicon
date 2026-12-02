@@ -1,0 +1,128 @@
+<section class="panel settings-section gamer-settings" aria-labelledby="settings-gamers-title">
+  <header class="settings-section-header">
+    <h2 id="settings-gamers-title">Gamers</h2>
+    <p class="muted">Gamers keep each person's game progress apart. They are stored with the managed library in its <code>Saves</code> folder. There are no accounts or passwords.</p>
+  </header>
+  @if (busy) { <p class="message" role="status">{{busy}}</p> }
+  @if (error) { <p class="message error" role="alert">{{error}}</p> }
+  @if (notice && !busy) { <p class="message" role="status">{{notice}}</p> }
+
+  @if (overview; as view) {
+    @switch (view.state) {
+      @case ('noLibrary') {
+        <p class="muted">Create or open a managed library to add gamers.</p>
+      }
+      @case ('unavailable') {
+        <p class="setup-note error">The managed library is unavailable, so gamers cannot be shown: {{view.error}}</p>
+      }
+      @case ('foreignLibrary') {
+        <div class="card-warning" role="note">
+          <p>This library's <code>Saves</code> folder belongs to another library. Its gamers are hidden and nothing is attached until you review it.</p>
+          <div class="card-warning-actions">
+            <button type="button" (click)="reviewReattach(reattachDialog)" [disabled]="!!busy">Review Saves catalog…</button>
+          </div>
+        </div>
+      }
+      @case ('ready') {}
+      @case ('missing') {}
+      @default {
+        <p class="setup-note error" role="alert">{{view.error}}</p>
+      }
+    }
+
+    @if (editable) {
+      @if (!active.length) {
+        <p class="muted">No gamers yet. Add one for each person who plays. Cards are never assigned automatically.</p>
+      }
+      <ul class="gamer-list" aria-label="Gamers">
+        @for (gamer of active; track gamer.id) {
+          <li class="gamer-row">
+            @if (editing?.id === gamer.id && editing; as edit) {
+              <form class="gamer-form" (submit)="saveEdit($event)" [attr.aria-label]="'Edit ' + gamer.name">
+                <label class="field">Name <input type="text" [attr.maxlength]="nameMax" required [value]="edit.draft.name"
+                  (input)="edit.draft.name = $any($event.target).value" [disabled]="!!busy"></label>
+                <label class="field">Color <select [value]="edit.draft.color ?? ''" (change)="edit.draft.color = $any($event.target).value || null" [disabled]="!!busy">
+                  <option value="" [selected]="!edit.draft.color">No color</option>
+                  @for (color of colors; track color.value) { <option [value]="color.value" [selected]="color.value === edit.draft.color">{{color.label}}</option> }
+                </select></label>
+                <label class="field">Avatar <input type="text" [attr.maxlength]="avatarMax" placeholder="Emoji or initials" [value]="edit.draft.avatar ?? ''"
+                  (input)="edit.draft.avatar = $any($event.target).value || null" [disabled]="!!busy"></label>
+                <div class="actions">
+                  <button type="submit" class="primary" [disabled]="!!busy || !edit.draft.name.trim()">Save gamer</button>
+                  <button type="button" (click)="editing = null" [disabled]="!!busy">Cancel</button>
+                </div>
+              </form>
+            } @else {
+              <span class="gamer-badge" aria-hidden="true" [style.background-color]="gamer.color">{{badge(gamer)}}</span>
+              <span class="gamer-name">{{gamer.name}}</span>
+              <span class="muted gamer-color">{{colorLabel(gamer.color)}}</span>
+              <span class="gamer-actions">
+                <button type="button" (click)="edit(gamer)" [disabled]="!!busy" [attr.aria-label]="'Edit ' + gamer.name">Edit</button>
+                <button type="button" (click)="confirmArchive(gamer, archiveDialog)" [disabled]="!!busy" [attr.aria-label]="'Archive ' + gamer.name">Archive…</button>
+              </span>
+            }
+          </li>
+        }
+      </ul>
+
+      <form class="gamer-form gamer-add" (submit)="create($event)" aria-label="Add a gamer">
+        <h3>Add a gamer</h3>
+        <label class="field">Name <input type="text" [attr.maxlength]="nameMax" required placeholder="For example, Riley" [value]="draft.name"
+          (input)="draft.name = $any($event.target).value" [disabled]="!!busy"></label>
+        <label class="field">Color <select [value]="draft.color ?? ''" (change)="draft.color = $any($event.target).value || null" [disabled]="!!busy">
+          <option value="" [selected]="!draft.color">No color</option>
+          @for (color of colors; track color.value) { <option [value]="color.value" [selected]="color.value === draft.color">{{color.label}}</option> }
+        </select></label>
+        <label class="field">Avatar <input type="text" [attr.maxlength]="avatarMax" placeholder="Emoji or initials (optional)" [value]="draft.avatar ?? ''"
+          (input)="draft.avatar = $any($event.target).value || null" [disabled]="!!busy"></label>
+        <div class="actions">
+          <button type="submit" class="primary" [disabled]="!!busy || !draft.name.trim()">Add gamer</button>
+        </div>
+      </form>
+
+      @if (archived.length) {
+        <details class="gamer-archived">
+          <summary>Archived gamers ({{archived.length}})</summary>
+          <p class="muted">Archived gamers keep their profile and saves but cannot be assigned to cards.</p>
+          <ul class="gamer-list" aria-label="Archived gamers">
+            @for (gamer of archived; track gamer.id) {
+              <li class="gamer-row archived">
+                <span class="gamer-badge" aria-hidden="true" [style.background-color]="gamer.color">{{badge(gamer)}}</span>
+                <span class="gamer-name">{{gamer.name}}</span>
+                <span class="badge">Archived</span>
+                <span class="gamer-actions">
+                  <button type="button" (click)="restore(gamer)" [disabled]="!!busy" [attr.aria-label]="'Restore ' + gamer.name">Restore</button>
+                </span>
+              </li>
+            }
+          </ul>
+        </details>
+      }
+    }
+  }
+</section>
+
+<dialog #archiveDialog aria-labelledby="gamer-archive-title" (close)="onArchiveClose(archiveDialog)">
+  <form method="dialog">
+    <h2 id="gamer-archive-title">Archive {{archiving?.name ?? 'this gamer'}}?</h2>
+    <p>The profile and every save stay in the library. Cards assigned to this gamer keep the assignment and show the gamer as archived, and their automatic backups are turned off. You can restore the gamer later.</p>
+    <div class="dialog-actions">
+      <button type="submit" value="cancel" autofocus>Cancel</button>
+      <button type="submit" value="archive" class="primary">Archive gamer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog #reattachDialog aria-labelledby="saves-reattach-title" (close)="onReattachClose(reattachDialog)">
+  <form method="dialog">
+    <h2 id="saves-reattach-title">Use this Saves catalog with this library?</h2>
+    @if (reattach; as preview) {
+      <p>The <code>Saves</code> folder in this library was created by another library (<code>{{preview.owner}}</code>). It has {{preview.gamers}} {{preview.gamers === 1 ? 'gamer' : 'gamers'}} and {{preview.archived}} archived.</p>
+      <p>Reattach it only if it is your own catalog, for example after moving or recreating the library. Gamer IDs stay the same, and the previous owner is recorded.</p>
+    }
+    <div class="dialog-actions">
+      <button type="submit" value="cancel" autofocus>Cancel</button>
+      <button type="submit" value="reattach" class="primary">Reattach Saves catalog</button>
+    </div>
+  </form>
+</dialog>

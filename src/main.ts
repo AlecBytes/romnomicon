@@ -13,6 +13,7 @@ import { CompareEndpoint, endpointKinds, isManaged, type EndpointKind } from './
 import { systemArtwork } from './system-artwork';
 import { ManagedLibrary } from './library';
 import { SdCards } from './sd-cards';
+import { GamerSettings } from './gamer-settings';
 import {
   driveLetter, ejectCard, firmwareOptions, formatCardCapacity,
   type CompareHandoff, type Drive, type Firmware,
@@ -45,7 +46,7 @@ interface ScrapeSetupPrompt {
   linkError?: string;
 }
 
-@Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings, ManagedLibrary, LibraryBrowser, SdCards], templateUrl: './app.html' })
+@Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings, ManagedLibrary, LibraryBrowser, SdCards, GamerSettings], templateUrl: './app.html' })
 class RomCurator implements OnInit {
   private readonly change = inject(ChangeDetectorRef);
   private readonly injector = inject(Injector);

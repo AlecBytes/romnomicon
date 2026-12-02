@@ -1,5 +1,6 @@
 //! SD Cards page: the local card registry, connected/offline card views,
-//! storage observations, default ROM list assignment, and Explorer access.
+//! storage observations, default ROM list and gamer assignments (see
+//! `gamers`), and Explorer access.
 //!
 //! Portable details stay in `.romnomicon/card.json` (see `core::cards`). This
 //! module only keeps local, machine-specific state in `Settings.cards`, keyed
@@ -105,6 +106,8 @@ pub(crate) struct CardView {
     storage: Option<Storage>,
     rom_root_state: RomRootState,
     default_list: Option<DefaultList>,
+    /// The active library's gamer assignment, if any.
+    gamer: Option<gamers::CardGamerView>,
 }
 
 #[derive(Serialize)]
@@ -142,6 +145,7 @@ pub(crate) fn merge_cards(
     drives: Vec<LiveDrive>,
     registry: &BTreeMap<String, CardBinding>,
     library: Option<&LibraryLists>,
+    gamers: Option<&gamers::LibraryGamers>,
 ) -> Vec<CardView> {
     let mut mounted_ids = BTreeSet::new();
     let mut views = Vec::new();
@@ -177,6 +181,7 @@ pub(crate) fn merge_cards(
                 }),
             rom_root_state: drive.rom_root_state,
             default_list: binding.and_then(|b| default_list(b, library)),
+            gamer: binding.and_then(|b| gamers::card_gamer(b, status, gamers)),
             card_id,
             status,
             record,
@@ -203,6 +208,7 @@ pub(crate) fn merge_cards(
             }),
             rom_root_state: RomRootState::Unknown,
             default_list: default_list(binding, library),
+            gamer: gamers::card_gamer(binding, CardStatus::Disconnected, gamers),
         })
         .collect::<Vec<_>>();
     offline.sort_by_cached_key(|view| {
@@ -295,7 +301,8 @@ pub(crate) async fn list_cards(app: AppHandle) -> Outcome<CardsOverview> {
             .collect::<Vec<_>>();
         let settings = state.snapshot()?;
         let library = library_lists(&settings);
-        let cards = merge_cards(drives, &settings.cards, library.as_ref());
+        let library_gamers = gamers::library_gamers(&settings);
+        let cards = merge_cards(drives, &settings.cards, library.as_ref(), library_gamers.as_ref());
         if cards.iter().any(|card| card.status == CardStatus::Connected) {
             let now = core::cards::now_utc();
             // An observation failure must not hide the cards; the next refresh retries.
@@ -614,7 +621,7 @@ mod tests {
             ("changed".to_owned(), binding("vol-old")),
             ("offline".to_owned(), offline),
         ]);
-        let views = merge_cards(drives, &registry, None);
+        let views = merge_cards(drives, &registry, None, None);
         let statuses = views.iter().map(|v| v.status).collect::<Vec<_>>();
         assert_eq!(
             statuses,
@@ -696,7 +703,7 @@ mod tests {
         let mut moved = drive("H", "vol-new", file(core::CardStatus::Valid, Some(record("changed", "Moved"))));
         moved.view.identity_changed = true;
         let main = drive("F", "vol-a", file(core::CardStatus::Valid, Some(record(ID_A, "Main"))));
-        let views = merge_cards(vec![main, moved], &settings.cards.clone(), None);
+        let views = merge_cards(vec![main, moved], &settings.cards.clone(), None, None);
         assert!(observe(&mut settings, &views, "2026-11-30T12:00:00Z"));
         let card = &settings.cards[ID_A];
         assert_eq!(card.last_root, PathBuf::from("F:\\"));
@@ -729,6 +736,13 @@ mod tests {
         let mut existing = binding("vol-old");
         existing.registered_at = Some("2026-11-01T00:00:00Z".into());
         existing.default_lists.insert(LIBRARY.into(), "keep".into());
+        let assignment = gamers::CardAssignment {
+            gamer_id: Some(ID_B.into()),
+            auto_backup: true,
+            confirmed_identity: Some("vol-old".into()),
+            ..gamers::CardAssignment::default()
+        };
+        existing.gamers.insert(LIBRARY.into(), assignment.clone());
         state.update(|s| { s.cards.insert(ID_A.into(), existing); Ok(()) }).unwrap();
         let mounted = native::MountedDrive {
             root: "F:\\".into(),
@@ -742,6 +756,9 @@ mod tests {
         assert_eq!((card.volume_identity.as_str(), card.last_label.as_str()), ("vol-new", "NEW"));
         assert_eq!(card.registered_at.as_deref(), Some("2026-11-01T00:00:00Z"));
         assert_eq!(card.default_lists[LIBRARY], "keep");
+        // The gamer assignment is kept, but automatic backups need reconfirming for the new identity.
+        assert_eq!(card.gamers[LIBRARY], assignment);
+        assert!(!card.gamers[LIBRARY].auto_backup_confirmed(&card.volume_identity));
         assert_eq!(card.snapshot.as_ref().unwrap().name, "Main");
         assert!(card.last_seen_at.is_some());
         state.bind_card(&record(ID_B, "Fresh"), &mounted).unwrap();

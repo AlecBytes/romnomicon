@@ -268,7 +268,7 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-fn validate_timestamp(label: &str, value: &str) -> Outcome<()> {
+pub(crate) fn validate_timestamp(label: &str, value: &str) -> Outcome<()> {
     let error = || format!("Invalid {label} timestamp. Use UTC YYYY-MM-DDTHH:MM:SSZ.");
     let bytes = value.as_bytes();
     let separators = [
