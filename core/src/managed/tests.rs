@@ -643,3 +643,49 @@ fn list_states_distinguish_archived_lists_from_missing_ones() {
     assert!(!states.contains_key("missing"));
     assert_eq!(lib.lists().unwrap().len(), 1);
 }
+
+#[test]
+fn the_saves_catalog_survives_index_rebuild_and_library_deletion() {
+    use crate::gamers::{self, GamerDraft, StoreState};
+    let t = tempdir().unwrap();
+    let root = t.path().join("managed");
+    mkdir(&root);
+    let lib = Library::create(&root).unwrap();
+    let binding = lib.binding.clone();
+    let draft = GamerDraft { name: "Riley".into(), color: None, avatar: None };
+    let (_, riley) = {
+        let _writer = lib.writer().unwrap();
+        gamers::create_gamer(&root, &binding.id, &draft).unwrap()
+    };
+    drop(lib);
+    let catalog = fs::read(root.join("Saves/catalog.json")).unwrap();
+
+    let rebuilt = Library::rebuild(&binding, None, &|| Ok(()), &|_| {}).unwrap();
+    assert_eq!(rebuilt.binding.id, binding.id);
+    drop(rebuilt);
+    assert_eq!(fs::read(root.join("Saves/catalog.json")).unwrap(), catalog);
+    let status = gamers::status(&root, &binding.id).unwrap();
+    assert_eq!(status.state, StoreState::Ready);
+    assert_eq!(status.gamers[0].id, riley);
+
+    // Deleting the library removes only Roms and .romnomicon; Saves is kept and listed.
+    let preview = Library::delete_preview(&binding).unwrap();
+    assert_eq!(preview.kept, vec!["Saves"]);
+    Library::delete(&binding, &preview.token, &|| Ok(())).unwrap();
+    assert_eq!(fs::read(root.join("Saves/catalog.json")).unwrap(), catalog);
+
+    // A new library never silently adopts the old store; it must be reattached.
+    let next = t.path().join("next");
+    mkdir(&next);
+    let lib = Library::create(&next).unwrap();
+    fs::create_dir(next.join("Saves")).unwrap();
+    fs::copy(root.join("Saves/catalog.json"), next.join("Saves/catalog.json")).unwrap();
+    let foreign = gamers::status(&next, &lib.binding.id).unwrap();
+    assert_eq!(foreign.state, StoreState::ForeignLibrary);
+    assert!(foreign.gamers.is_empty());
+    let _writer = lib.writer().unwrap();
+    let preview = gamers::reattach_preview(&next, &lib.binding.id).unwrap();
+    let reattached = gamers::reattach(&next, &lib.binding.id, &preview.token).unwrap();
+    assert_eq!(reattached.gamers[0].id, riley);
+    assert_eq!(reattached.previous_library_ids, vec![binding.id.clone()]);
+}
