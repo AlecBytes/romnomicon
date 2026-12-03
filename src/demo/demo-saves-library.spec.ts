@@ -171,7 +171,7 @@ describe('DemoBackend Saves page', () => {
     await expect(demo.call('save_line', { lineId: after.lines[0].id })).rejects.toMatch(/library first/);
     const empty = new DemoBackend(new DemoState(), instant);
     empty.state.gamerCatalogs.clear();
-    expect(await empty.call('list_saves')).toEqual({ state: 'noCatalog', gamers: [], cards: [], lines: [], sessions: [], issues: [] });
+    expect(await empty.call('list_saves')).toEqual({ state: 'noCatalog', gamers: [], cards: [], lines: [], sessions: [], restores: [], issues: [] });
   });
 
   it('reset restores the seeded history and drops edits and exports', async () => {

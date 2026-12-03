@@ -6,6 +6,7 @@ import type { Profile, ReferenceStatus, Settings } from '../backend/contracts';
 import { assertValidSeed } from './seed-validate';
 import type { DemoCardGamer, DemoGamerCatalog } from './demo-gamers';
 import type { DemoGamerSaves } from './demo-save-backups';
+import type { DemoCardSave } from './demo-saves';
 import { seedSaveHistories } from './demo-saves-seed';
 import type { LibrarySeed, LibrarySeedEntry, ScenarioSeed, SeedBios, SeedFile, SeedImportSource, SeedVolume } from './seed-types';
 
@@ -56,6 +57,8 @@ export interface DemoCard {
   bios: string[];
   /** Library ID → gamer assignment, like the desktop registry. */
   gamers: Record<string, DemoCardGamer>;
+  /** Lower-case card-relative path → save file a simulated restore wrote (see `demo-save-restore.ts`). */
+  saveWrites?: Map<string, DemoCardSave>;
 }
 
 export interface DemoDirectory { path: string; folders: Record<string, string>; files: DemoFile[]; }
@@ -106,7 +109,7 @@ export class DemoState {
   bios!: SeedBios;
   /** Saves catalogs by lower-case library root; they outlive library deletion, like `Saves/` on disk. */
   gamerCatalogs = new Map<string, DemoGamerCatalog>();
-  /** Library root → gamer ID → simulated save history, like the desktop `Saves/<gamer>` folders. */
+  /** Library root → gamer ID → simulated save history and restore records, like the desktop `Saves/<gamer>` folders. */
   saveBackups = new Map<string, Map<string, DemoGamerSaves>>();
   /** Lower-case export folder → lower-case file names the demo has "written" there, so a repeat export is refused. */
   saveExports = new Map<string, Set<string>>();

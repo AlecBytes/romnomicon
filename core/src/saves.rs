@@ -73,7 +73,7 @@ struct PatternSet {
 /// Whether a firmware names a file after the ROM's whole filename or its stem.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-enum Naming {
+pub(crate) enum Naming {
     Stem,
     FileName,
 }
@@ -1514,6 +1514,18 @@ pub fn discover(
     reference: Option<&Reference>,
     check: &dyn Fn() -> Outcome<()>,
 ) -> Outcome<Discovery> {
+    discover_with(catalog(), root, card, request, reference, check).map(|(discovery, _)| discovery)
+}
+
+/// Discovery plus the resolved locations it read, for writers that must derive
+/// destination paths from the same validated rule or custom mapping.
+pub(crate) fn discover_detailed(
+    root: &Path,
+    card: &CardLayout,
+    request: &DiscoveryRequest,
+    reference: Option<&Reference>,
+    check: &dyn Fn() -> Outcome<()>,
+) -> Outcome<(Discovery, Vec<LocationInfo>)> {
     discover_with(catalog(), root, card, request, reference, check)
 }
 
@@ -1524,7 +1536,7 @@ fn discover_with(
     request: &DiscoveryRequest,
     reference: Option<&Reference>,
     check: &dyn Fn() -> Outcome<()>,
-) -> Outcome<Discovery> {
+) -> Outcome<(Discovery, Vec<LocationInfo>)> {
     check_root(root)?;
     check()?;
     if let Some(config) = &request.retroarch {
@@ -1635,7 +1647,22 @@ fn discover_with(
     };
     check()?;
     files.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(Discovery {
+    let infos = locations
+        .iter()
+        .map(|location| LocationInfo {
+            id: location.id.clone(),
+            root: location.root.clone(),
+            layout: location.layout,
+            patterns: location.set.id.clone(),
+            naming: location.set.name,
+            family: location.set.family,
+            profile: location.profile.clone(),
+            subprofile: location.subprofile.clone(),
+            core: location.core.clone(),
+            system: location.system.clone(),
+        })
+        .collect();
+    let discovery = Discovery {
         status,
         catalog_version: catalog.catalog_version.clone(),
         rule: selected.map(|(rule, release_verified)| RuleSummary {
@@ -1666,11 +1693,129 @@ fn discover_with(
         rom_inventory,
         warnings,
         issues,
+    };
+    Ok((discovery, infos))
+}
+
+// ----- Helpers for restore (paths come from the same validated rules) -----
+
+/// A location as discovery resolved it, with its pattern set.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LocationInfo {
+    pub id: String,
+    pub root: String,
+    pub layout: Layout,
+    pub patterns: String,
+    pub naming: Naming,
+    pub family: SaveFamily,
+    pub profile: Option<String>,
+    pub subprofile: Option<String>,
+    /// A custom mapping's fixed core.
+    pub core: Option<String>,
+    /// A custom mapping's fixed system.
+    pub system: Option<String>,
+}
+
+impl LocationInfo {
+    /// Folder levels between the location root and its files.
+    pub(crate) fn depth(&self) -> usize {
+        match self.layout {
+            Layout::Flat => 0,
+            Layout::PerContentDirCore => 2,
+            _ => 1,
+        }
+    }
+}
+
+/// What a file name means in a pattern set: kind, game name, slot and auto slot.
+pub(crate) fn match_pattern(set_id: &str, file: &str) -> Option<(SaveKind, String, Option<String>, bool)> {
+    let set = pattern_set(catalog(), set_id).ok()?;
+    set.files.iter().find_map(|pattern| {
+        let (name, slot) = Matcher::compile(pattern).ok()?.matches(file)?;
+        Some((pattern.kind, name, slot.or_else(|| pattern.slot.clone()), pattern.auto))
     })
+}
+
+/// The catalog pattern set and naming of a rule or RetroArch location ID as a
+/// backup recorded it. Custom mappings are not recorded, so they return `None`.
+pub(crate) fn recorded_patterns(location_id: &str) -> Option<(String, Naming)> {
+    let catalog = catalog();
+    let set_id = match location_id.split(':').collect::<Vec<_>>().as_slice() {
+        ["custom", ..] => return None,
+        ["retroarch", "saves"] => "retroarch-savefile".to_owned(),
+        ["retroarch", "states"] => "retroarch-savestate".to_owned(),
+        [rule, location] | [rule, location, _] => {
+            let rule = catalog.rules.iter().find(|found| found.id == *rule)?;
+            rule.locations.iter().find(|found| found.id == *location)?.patterns.clone()
+        }
+        _ => return None,
+    };
+    let set = pattern_set(catalog, &set_id).ok()?;
+    Some((set.id.clone(), set.name))
+}
+
+/// The label of a catalog rule, when it exists.
+pub(crate) fn rule_label(rule_id: &str) -> Option<String> {
+    catalog().rules.iter().find(|rule| rule.id == rule_id).map(|rule| rule.label.clone())
+}
+
+/// A ROM on a card of one system, with its verified identity or the reason it has none.
+#[derive(Clone, Debug)]
+pub(crate) struct VerifiedRom {
+    /// Card-relative launch file path.
+    pub path: String,
+    pub top: String,
+    pub parent: String,
+    pub system: Option<String>,
+    pub identity: Result<RomIdentity, String>,
+}
+
+/// Hashes every cartridge ROM of `system` in the card's ROM folder against the
+/// reference data. Read-only. The inner `Err` explains why the ROM folder
+/// could not be read; the outer one ends the job (cancelled or card removed).
+pub(crate) fn verified_roms(
+    root: &Path,
+    card: &CardLayout,
+    system: &str,
+    reference: &Reference,
+    check: &dyn Fn() -> Outcome<()>,
+) -> Outcome<Result<Vec<VerifiedRom>, String>> {
+    let Some(rom_root) = card
+        .rom_root
+        .clone()
+        .filter(|root| !root.is_empty())
+        .or_else(|| select_rule(catalog(), card, &mut Vec::new()).and_then(|(rule, _)| rule.rom_root.clone()))
+    else {
+        return Ok(Err("The destination card has no ROM folder configured, so its ROMs cannot be checked.".into()));
+    };
+    if crate::relative(&rom_root).is_err() {
+        return Ok(Err("The destination card's ROM folder is not a safe folder.".into()));
+    }
+    let (report, roms) = scan_roms(root, Some(&rom_root), check)?;
+    if report.state != InventoryState::Scanned {
+        return Ok(Err(report
+            .issues
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "The destination card's ROM folder could not be read.".into())));
+    }
+    let mut found = Vec::new();
+    for rom in roms.iter().filter(|rom| rom.system.as_deref() == Some(system)) {
+        check()?;
+        found.push(VerifiedRom {
+            path: rom.path.clone(),
+            top: rom.top.clone(),
+            parent: rom.parent.clone(),
+            system: rom.system.clone(),
+            identity: verify(root, &rom_root, rom, reference, check)?,
+        });
+    }
+    Ok(Ok(found))
 }
 
 pub mod backup;
 pub mod history;
+pub mod restore;
 
 #[cfg(test)]
 mod tests;

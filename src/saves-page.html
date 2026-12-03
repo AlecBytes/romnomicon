@@ -1,13 +1,16 @@
-<header class="intro"><p class="muted" id="saves-heading" tabindex="-1">Browse every gamer's backed-up saves by game, card and session. Nothing here changes a card.</p></header>
+<header class="intro"><p class="muted" id="saves-heading" tabindex="-1">Browse every gamer's backed-up saves by game, card and session. A version is written to a card only after you review and confirm a restore.</p></header>
 @if (error) { <p class="message error" role="alert">{{error}}</p> }
 @if (notice) { <p class="message" role="status">{{notice}}</p> }
+@if (restoreDestinationName; as destination) {
+  <p class="setup-note restore-destination" role="status">Restoring to <strong>{{destination}}</strong>: choose a save, then select <strong>Restore…</strong> on a version. The card is preselected in the restore dialog.</p>
+}
 
 <section class="panel cards-panel saves-panel" aria-labelledby="saves-title">
   <header class="cards-header">
     <div>
       <h2 id="saves-title">Saves</h2>
       @if (overview?.state === 'ready') {
-        <p class="muted">{{overview!.lines.length}} {{overview!.lines.length === 1 ? 'save' : 'saves'}} · {{overview!.sessions.length}} backup {{overview!.sessions.length === 1 ? 'session' : 'sessions'}}</p>
+        <p class="muted">{{overview!.lines.length}} {{overview!.lines.length === 1 ? 'save' : 'saves'}} · {{overview!.sessions.length}} backup {{overview!.sessions.length === 1 ? 'session' : 'sessions'}}@if (overview!.restores.length) { · {{overview!.restores.length}} {{overview!.restores.length === 1 ? 'restore' : 'restores'}} }</p>
       }
     </div>
     <div class="actions">
@@ -49,7 +52,7 @@
             <button type="button" class="saves-session-row" (click)="openSession(session.gamerId, session.id, sessionDialog)">
               <span class="badge" [class.match]="session.status === 'complete'" [class.warn]="session.status !== 'complete'">{{statusLabel(session.status)}}</span>
               <span class="saves-session-main">
-                <strong>{{formatCardTime(session.finishedAt)}}</strong>
+                <strong>{{formatCardTime(session.finishedAt)}}@if (session.purpose === 'preRestore') { <span class="badge">Pre-restore backup</span> }</strong>
                 <small>{{gamerName(session.gamerId)}}@if (gamer(session.gamerId)?.archived) { (archived) } · {{session.card.name}}@if (!card(session.card.cardId)?.registered) { (forgotten card) }</small>
                 <small>{{countsLine(session)}}@if (session.warnings) { · {{session.warnings}} {{session.warnings === 1 ? 'warning' : 'warnings'}} }</small>
               </span>
@@ -57,6 +60,30 @@
           </li>
         }
       </ul>
+      <section class="saves-restores" aria-labelledby="saves-restores-title">
+        <h3 id="saves-restores-title" class="card-group-title">Restores ({{overview.restores.length}})</h3>
+        @if (overview.restores.length) {
+          <ul class="saves-sessions" aria-label="Restores">
+            @for (restore of overview.restores; track restore.id) {
+              <li class="saves-session-row restore-row">
+                <span [class]="'badge ' + restoreStatusClass(restore.status)">{{restoreStatusLabel(restore.status)}}</span>
+                <span class="saves-session-main">
+                  <strong>{{formatCardTime(restore.startedAt)}} · {{restore.title}}</strong>
+                  <small>{{gamerName(restore.sourceGamerId)}}'s save @if (restore.sourceGamerId !== restore.gamerId) { for {{gamerName(restore.gamerId)}} } to {{restore.card.name}} ({{restoreModeShort(restore.mode)}}) · {{restore.files}} {{restore.files === 1 ? 'file' : 'files'}}</small>
+                  @if (restore.status === 'incomplete') {
+                    <small class="error">Started writing but never recorded a result. Check the card; anything it replaced is in the pre-restore backup, if one was made.</small>
+                  }
+                  @if (restore.preRestoreSession; as sessionId) {
+                    <button type="button" class="quiet" (click)="viewPreRestore(restore.gamerId, sessionId, sessionDialog)">View pre-restore backup</button>
+                  }
+                </span>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="muted">No restores yet. Restore a version from a save's history.</p>
+        }
+      </section>
     } @else {
       <div class="cards-layout saves-layout">
         <div class="card-navigator saves-navigator" role="region" aria-label="Save navigator">
@@ -247,7 +274,7 @@
               </section>
             </div>
 
-            <p class="setup-note">Restoring a version to a card arrives in a later update. For now, export a version to a folder.</p>
+            <p class="setup-note">Restore… writes a version back to a connected card after a review. Anything it replaces is backed up first; save states stay on the card that made them.</p>
 
             <section class="card-section" aria-labelledby="save-versions-title">
               <h4 id="save-versions-title">Versions ({{detail!.versions.length}})</h4>
@@ -267,6 +294,7 @@
                         @if (version.reusedContents) { <span class="badge">Returned to earlier contents</span> }
                         @else { <span class="badge">{{version.outcome === 'new' ? 'First backup' : 'Changed'}}</span> }
                         @if (version.sessionStatus !== 'complete') { <span class="badge warn">{{statusLabel(version.sessionStatus)}} session</span> }
+                        @if (isPreRestore(version.sessionId)) { <span class="badge">Pre-restore backup</span> }
                       </p>
                       @if (version.label) { <p class="save-version-label">{{version.label}}</p> }
                       @if (version.note) { <p class="save-version-note">{{version.note}}</p> }
@@ -279,6 +307,7 @@
                       <div class="save-version-actions" role="group" [attr.aria-label]="'Actions for the version captured ' + formatCardTime(version.capturedAt)">
                         <button type="button" class="quiet" (click)="togglePin(version)" [disabled]="detailBusy">{{version.pinned ? 'Unpin' : 'Pin'}}</button>
                         <button type="button" class="quiet" (click)="openNote(version, noteDialog)">{{version.label || version.note ? 'Edit label and note…' : 'Add label or note…'}}</button>
+                        <button type="button" class="quiet" (click)="openRestore(version, restoreDialog)">Restore…</button>
                         <button type="button" class="quiet" (click)="openExport(version, exportDialog)">Export…</button>
                         <button type="button" class="quiet" (click)="openSession(line.gamerId, version.sessionId, sessionDialog)">View session</button>
                       </div>
@@ -357,6 +386,9 @@
     <h2 id="save-session-title">Backup session</h2>
     @if (sessionView; as session) {
       <p class="muted">{{formatCardTime(session.finishedAt)}} · for {{gamerName(session.gamerId)}}{{session.gamerSource === 'override' ? ' (one-time choice)' : ''}} · from {{session.card.name}}@if (session.rule) { · {{session.rule.label}} }</p>
+      @if (session.purpose === 'preRestore') {
+        <p class="setup-note">Pre-restore backup: the card files a restore replaced, captured just before it wrote. Restore a version from this history to put them back.</p>
+      }
       <p class="message" [class.error]="session.status !== 'complete'" role="status">{{sessionHeadline(session)}}</p>
       @if (session.interruption) { <p class="setup-note error">{{session.interruption}}</p> }
       <dl class="card-config backup-counts">
@@ -470,5 +502,207 @@
         <button type="button" class="primary" (click)="confirmRemoval(removalDialog)" [disabled]="working">Remove {{removal!.removable.length}} {{removal!.removable.length === 1 ? 'version' : 'versions'}}</button>
       }
     </div>
+  </form>
+</dialog>
+
+<dialog #restoreDialog class="save-backup-dialog restore-dialog" aria-labelledby="save-restore-title" (cancel)="onRestoreCancel($event)" (close)="onRestoreClose()">
+  <form method="dialog" (submit)="$event.preventDefault()">
+    <h2 id="save-restore-title">Restore save</h2>
+    @if (restoreLine && restoreTarget) {
+      <p class="muted">{{restoreLine.title}} · {{gamerName(restoreLine.gamerId)}}'s version captured {{formatCardTime(restoreTarget.capturedAt)}} from {{restoreTarget.card.name}}</p>
+    }
+
+    @switch (restoreStep) {
+      @case ('choose') {
+        <p>ROMnomicon checks the card first and shows exactly what it would write. Nothing changes until you confirm, and anything it replaces is backed up first.</p>
+        <div class="backup-form">
+          <label for="restore-card">Destination card</label>
+          <select id="restore-card" [value]="restoreCardId" (change)="chooseRestoreCard($any($event.target).value)" [disabled]="!restoreCards" aria-describedby="restore-card-hint">
+            <option value="" [selected]="!restoreCardId" disabled>{{restoreCards ? 'Choose a card' : 'Reading cards…'}}</option>
+            @for (option of restoreCards ?? []; track option.card.key) {
+              <option [value]="option.cardId" [disabled]="!!option.reason" [selected]="!option.reason && option.cardId === restoreCardId">{{option.name}}{{option.reason ? ' (' + option.reason + ')' : ''}}</option>
+            }
+          </select>
+          <small id="restore-card-hint" class="muted">Only registered cards that are connected now can receive a restore.</small>
+          @if (restoreCardsError) { <small class="setup-note error">The card list is unavailable: {{restoreCardsError}}</small> }
+          @if (restoreCards && !restoreCards.length) { <small class="setup-note">No cards are registered on this PC. Register a card on SD Cards first.</small> }
+          <label for="restore-gamer">Whose save will this be on the card?</label>
+          <select id="restore-gamer" [value]="restoreGamerId" (change)="restoreGamerId = $any($event.target).value" [disabled]="!restoreCardId">
+            <option value="" [selected]="!restoreGamerId" disabled>Choose a gamer</option>
+            @for (gamer of restoreGamers; track gamer.id) {
+              <option [value]="gamer.id" [selected]="gamer.id === restoreGamerId">{{gamer.name}}{{gamer.id === restoreDefaultGamer(restoreOption) ? ' (card\'s gamer)' : ''}}</option>
+            }
+          </select>
+          @if (restoreOption; as option) {
+            @if (option.card.gamer?.shared) {
+              <small class="setup-note">This card is shared, so choose whose save this becomes. A pre-restore backup belongs to that gamer.</small>
+            } @else if (!restoreDefaultGamer(option)) {
+              <small class="setup-note">This card has no active gamer, so choose whose save this becomes.</small>
+            } @else if (restoreGamerId && restoreGamerId !== restoreDefaultGamer(option)) {
+              <small class="setup-note">One-time choice. The card stays assigned to {{gamerName(restoreDefaultGamer(option)!)}}.</small>
+            }
+          }
+        </div>
+        @if (restoreError) { <p class="message error" role="alert">{{restoreError}}</p> }
+        <div class="dialog-actions">
+          <button type="button" (click)="restoreDialog.close()">Cancel</button>
+          <button type="button" class="primary" (click)="reviewRestore(restoreDialog)" [disabled]="!restoreCardId || !restoreGamerId">Review restore</button>
+        </div>
+      }
+
+      @case ('reviewing') {
+        <div class="scan-progress" role="status">
+          <progress aria-label="Reviewing the restore"></progress>
+          <span>Reading the card's save folders and checking compatibility…</span>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" (click)="cancelRestore()" [disabled]="restoreCancelPending">{{restoreCancelPending ? 'Cancelling…' : 'Cancel'}}</button>
+        </div>
+      }
+
+      @case ('review') {
+        @if (restorePreview; as preview) {
+          <h3 id="restore-review-title" class="card-group-title" tabindex="-1">Review: {{preview.source.title}} to {{preview.destination.cardName}}</h3>
+          @if (preview.blocked) {
+            <p class="message error" role="alert">This version cannot be restored to {{preview.destination.cardName}}. {{preview.blocked}}</p>
+          }
+          <div class="restore-compare">
+            <section aria-labelledby="restore-source-title">
+              <h4 id="restore-source-title">From</h4>
+              <dl class="card-details-list">
+                <div><dt>Gamer</dt><dd>{{preview.source.gamer.name}}</dd></div>
+                <div><dt>Card</dt><dd>{{preview.source.card.name}}</dd></div>
+                <div><dt>Firmware</dt><dd>{{firmwareLabel(preview.source.card)}}</dd></div>
+                <div><dt>File</dt><dd><code>{{preview.source.path}}</code></dd></div>
+                <div><dt>Type</dt><dd>{{typeLine(preview.source)}}</dd></div>
+                <div><dt>Captured</dt><dd>{{formatCardTime(preview.source.capturedAt)}}</dd></div>
+                <div><dt>ROM</dt><dd>{{preview.source.romIdentity ? preview.source.romIdentity.referenceName + ' (verified)' : 'Not verified'}}</dd></div>
+              </dl>
+            </section>
+            <section aria-labelledby="restore-destination-title">
+              <h4 id="restore-destination-title">To</h4>
+              <dl class="card-details-list">
+                <div><dt>Gamer</dt><dd>{{preview.destination.gamer.name}}{{preview.destination.gamerSource === 'override' ? ' (one-time choice)' : ' (card\'s gamer)'}}</dd></div>
+                <div><dt>Card</dt><dd>{{preview.destination.cardName}}</dd></div>
+                <div><dt>Firmware</dt><dd>{{firmwareLabel(preview.destination)}}{{preview.destination.ruleLabel ? ' · ' + preview.destination.ruleLabel + ' save folders' : ''}}</dd></div>
+                <div><dt>ROM</dt><dd>@if (preview.destination.romPath) { <code>{{preview.destination.romPath}}</code> } @else { Not identified }</dd></div>
+                <div><dt>Restore</dt><dd>{{restoreModeLabel(preview.mode)}}</dd></div>
+              </dl>
+            </section>
+          </div>
+
+          @if (preview.evidence.length) {
+            <h4 class="card-group-title">Checks</h4>
+            <ul class="restore-evidence" aria-label="Compatibility checks">
+              @for (item of preview.evidence; track $index) {
+                <li><span class="badge" [class.match]="item.ok" [class.warn]="!item.ok">{{item.ok ? 'OK' : 'Not met'}}</span> <span>{{item.label}}</span></li>
+              }
+            </ul>
+          }
+
+          @if (preview.blocked) {
+            <p class="muted">You can still export this version to a folder and copy it yourself.</p>
+            <div class="dialog-actions">
+              <button type="button" (click)="restoreBack(restoreDialog)">Back</button>
+              <button type="button" (click)="restoreDialog.close()">Close</button>
+              <button type="button" class="primary" (click)="exportInstead(restoreDialog, exportDialog)">Export…</button>
+            </div>
+          } @else {
+            <h4 class="card-group-title">Files ({{preview.files.length}})</h4>
+            <ul class="restore-files" aria-label="Files to restore">
+              @for (file of preview.files; track file.target) {
+                <li>
+                  <span class="badge" [class.warn]="file.action === 'replace'" [class.present]="file.action === 'add'">{{restoreActionLabel(file.action)}}</span>
+                  <span class="restore-file-main">
+                    <code>{{file.target}}</code>
+                    <small class="muted">{{kindLabel(file.kind)}}{{file.role === 'companion' ? ' (companion)' : ''}} · {{formatSize(file.size)}}
+                      @if (file.action === 'replace') { · replaces {{formatSize(file.existingSize ?? 0)}} modified {{modified(file.existingModifiedMs)}} }
+                      @if (file.action === 'unchanged') { · the card already has these contents }</small>
+                  </span>
+                </li>
+              }
+            </ul>
+            @if (preview.preRestoreBackup.length) {
+              <details class="backup-notes" open>
+                <summary>Backed up first for {{preview.destination.gamer.name}} ({{preview.preRestoreBackup.length}})</summary>
+                <ul aria-label="Backed up before restoring">@for (path of preview.preRestoreBackup; track path) { <li><code>{{path}}</code></li> }</ul>
+              </details>
+            }
+            @if (preview.related.length) {
+              <details class="backup-notes">
+                <summary>Left unchanged on the card ({{preview.related.length}})</summary>
+                <ul aria-label="Related files left unchanged">
+                  @for (file of preview.related; track file.path) { <li><code>{{file.path}}</code> · {{typeLine(file)}}</li> }
+                </ul>
+              </details>
+            }
+            @if (preview.risks.length) {
+              <ul class="setup-note restore-risks" aria-label="Risks">@for (risk of preview.risks; track $index) { <li>{{risk}}</li> }</ul>
+            }
+            @if (preview.availableBytes !== null) { <small class="muted">{{formatSize(preview.availableBytes)}} free on the card.</small> }
+            <div class="backup-form">
+              @if (preview.destination.crossGamer) {
+                <label class="card-gamer-check"><input type="checkbox" [checked]="restoreCrossConfirmed" (change)="restoreCrossConfirmed = $any($event.target).checked">
+                  Restore {{preview.source.gamer.name}}'s save for {{preview.destination.gamer.name}}</label>
+              }
+              <label class="card-gamer-check"><input type="checkbox" [checked]="restoreConfirmed" (change)="restoreConfirmed = $any($event.target).checked">
+                I reviewed this restore. Write these files to {{preview.destination.cardName}}.</label>
+            </div>
+            <div class="dialog-actions">
+              <button type="button" (click)="restoreBack(restoreDialog)">Back</button>
+              <button type="button" (click)="restoreDialog.close()">Cancel</button>
+              <button type="button" class="primary" (click)="runRestore(restoreDialog)" [disabled]="!canRunRestore">Restore {{preview.files.length}} {{preview.files.length === 1 ? 'file' : 'files'}}</button>
+            </div>
+          }
+        }
+      }
+
+      @case ('running') {
+        <div class="scan-progress" role="status">
+          <progress aria-label="Restore progress" [value]="restoreProgress?.done ?? 0" [max]="restoreProgress?.total || 1"></progress>
+          <span>{{restoreProgress ? restorePhaseLabel(restoreProgress.phase) + ': ' + restoreProgress.done + ' of ' + restoreProgress.total : 'Checking the card again…'}}</span>
+          @if (restoreProgress?.path) { <small class="muted backup-path">{{restoreProgress?.path}}</small> }
+        </div>
+        @if (restoreError) { <p class="message error" role="alert">{{restoreError}}</p> }
+        <div class="dialog-actions">
+          <button type="button" (click)="cancelRestore()" [disabled]="restoreCancelPending">{{restoreCancelPending ? 'Cancelling…' : 'Cancel restore'}}</button>
+        </div>
+      }
+
+      @case ('report') {
+        @if (restoreReport; as report) {
+          @if (restorePreview; as preview) {
+            <p id="restore-report-status" class="message" [class.error]="report.status === 'rolledBack' || report.status === 'failed'" role="status" tabindex="-1">{{restoreHeadline(report, preview)}}</p>
+            @if (report.message) { <p class="setup-note" [class.error]="report.status === 'failed'">{{report.message}}</p> }
+            <ul class="restore-files" aria-label="Restore results">
+              @for (file of report.files; track file.target) {
+                <li [class.error]="file.outcome === 'failed'">
+                  <span class="badge" [class.match]="file.outcome === 'written'" [class.warn]="file.outcome === 'failed' || file.outcome === 'rolledBack'">{{restoreOutcomeLabel(file.outcome)}}</span>
+                  <span class="restore-file-main"><code>{{file.target}}</code>@if (file.message) { <small>{{file.message}}</small> }</span>
+                </li>
+              }
+            </ul>
+            @if (report.preRestoreSession; as sessionId) {
+              <p class="backup-actions">
+                <small class="muted">The replaced files are kept in {{preview.destination.gamer.name}}'s history.</small>
+                <button type="button" class="quiet" (click)="viewPreRestore(preview.destination.gamer.id, sessionId, sessionDialog, restoreDialog)">View pre-restore backup</button>
+              </p>
+            }
+          }
+        }
+        <div class="dialog-actions">
+          <button type="button" class="primary" (click)="restoreDialog.close()">Close</button>
+        </div>
+      }
+
+      @case ('failed') {
+        <p id="restore-failed-status" class="message error" role="alert" tabindex="-1">{{restoreError}}</p>
+        <p>Nothing on the card was changed.</p>
+        <div class="dialog-actions">
+          <button type="button" (click)="restoreBack(restoreDialog)">Review again</button>
+          <button type="button" class="primary" (click)="restoreDialog.close()">Close</button>
+        </div>
+      }
+    }
   </form>
 </dialog>

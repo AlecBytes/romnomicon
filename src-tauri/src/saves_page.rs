@@ -41,7 +41,7 @@ fn take_removal(token: &str, library_id: &str) -> Outcome<RemovalPlan> {
 }
 
 /// The active library's available ROMs, as `catalogue` lists them, with their SHA-1.
-fn library_roms(lib: &Library) -> Outcome<Vec<AvailableRom>> {
+pub(crate) fn library_roms(lib: &Library) -> Outcome<Vec<AvailableRom>> {
     Ok(lib
         .records()?
         .into_iter()

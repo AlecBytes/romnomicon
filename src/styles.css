@@ -1907,6 +1907,22 @@ gamer-settings { display: block; min-width: 0; }
 .saves-written { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; }
 .save-backup-dialog textarea { width: 100%; resize: vertical; font: inherit; }
 .save-backup-dialog select[size] { width: 100%; }
+.saves-restores { display: grid; gap: 6px; margin-top: 16px; }
+.saves-restores .card-group-title { margin: 0; }
+.restore-row .saves-session-main button { justify-self: start; margin-left: -8px; }
+.restore-row small.error { color: var(--danger); }
+.restore-destination { margin: 0 0 12px; }
+.restore-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px 16px; }
+.restore-compare section { display: grid; gap: 4px; min-width: 0; }
+.restore-compare h4 { margin: 0; }
+.restore-compare dd { overflow-wrap: anywhere; min-width: 0; }
+.restore-evidence, .restore-files { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.restore-evidence li, .restore-files li { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.restore-evidence .badge, .restore-files .badge { flex: 0 0 auto; padding: 1px 6px; font-size: 11px; }
+.restore-files li.error { color: var(--danger); }
+.restore-file-main { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.restore-risks { margin: 0; padding-left: 28px; display: grid; gap: 4px; }
+.restore-dialog h3 { margin: 0; }
 @container (max-width: 760px) {
   .saves-layout { grid-template-columns: minmax(0, 1fr); }
   .saves-game > .card-nav-list { padding-left: 0; }

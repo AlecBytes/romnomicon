@@ -11,6 +11,7 @@ import type {
   BackupGamer, EntryOutcome, GamerSource, SaveBackupHistory, SaveBackupPreview, SaveBackupProgress, SaveBackupSession,
   SaveBackupSummary, SessionCounts, SessionEntry, SourceCard,
 } from '../backend/save-backup';
+import type { SaveRestoreSummary } from '../backend/save-restore';
 import type { Gamer } from '../gamers-shared';
 import type { DemoGamers } from './demo-gamers';
 import { checkDemoSaveRequest, demoSaveDiscovery } from './demo-saves';
@@ -25,8 +26,14 @@ export interface DemoSaveEdit {
     | { type: 'remove'; line: string; sessions: string[] };
 }
 
-/** One gamer's simulated `Saves/<gamer>` folder: blobs, session manifests and append-only owner edits. */
-export interface DemoGamerSaves { blobs: Set<string>; sessions: SaveBackupSession[]; edits: DemoSaveEdit[]; }
+/**
+ * One gamer's simulated `Saves/<gamer>` folder: blobs, session manifests, append-only owner edits and restore
+ * records (`restores/<id>.json` plus its result; a record without a result reads as `incomplete`).
+ */
+export interface DemoGamerSaves { blobs: Set<string>; sessions: SaveBackupSession[]; edits: DemoSaveEdit[]; restores: SaveRestoreSummary[]; }
+
+/** Start order of restore records (start times have one-second resolution), so the newest lists first. */
+export const restoreOrder = new WeakMap<SaveRestoreSummary, number>();
 
 /** Free space reported for the virtual library drive. */
 export const DEMO_LIBRARY_FREE_BYTES = 412_000_000_000;
@@ -61,10 +68,19 @@ export const lineage = (cardId: string, profile: string | null, path: string) =>
 
 export function summary(session: SaveBackupSession): SaveBackupSummary {
   const { id, gamerId, gamerSource, card, startedAt, finishedAt, status, interruption, counts, bytesCopied } = session;
-  return { id, gamerId, gamerSource, card, startedAt, finishedAt, status, interruption, counts, bytesCopied, warnings: session.warnings.length };
+  return {
+    id, gamerId, gamerSource, card, startedAt, finishedAt, status, interruption, counts, bytesCopied, warnings: session.warnings.length,
+    purpose: session.purpose ?? 'backup', restore: session.restore ?? null,
+  };
 }
 
-function entry(file: SaveFile, outcome: EntryOutcome): SessionEntry {
+/** The fictional content hash of a file on a virtual card: what a restore wrote there, else derived from its details. */
+export function demoCardSaveSha(card: DemoCard, file: Pick<SaveFile, 'path' | 'size' | 'modifiedMs'>) {
+  return card.saveWrites?.get(file.path.toLowerCase())?.sha256 ?? fakeHash(`${card.record?.cardId}|${file.path}|${file.size}|${file.modifiedMs}`);
+}
+
+/** A session entry for a discovered file (`SessionEntry::from_file`). */
+export function entry(file: SaveFile, outcome: EntryOutcome): SessionEntry {
   return {
     path: file.path, location: file.location, source: file.source, profile: file.profile, subprofile: file.subprofile,
     kind: file.kind, slot: file.slot, autoSlot: file.autoSlot, name: file.name, core: file.core, tag: file.tag, system: file.system,
@@ -89,7 +105,7 @@ export class DemoSaveBackups {
   private lastFinishedMs = 0;
 
   /** Session end times strictly increase, so sessions finished within one millisecond keep their order. */
-  private nextFinishedMs() {
+  nextFinishedMs() {
     this.lastFinishedMs = Math.max(Date.now(), this.lastFinishedMs + 1);
     return this.lastFinishedMs;
   }
@@ -108,12 +124,13 @@ export class DemoSaveBackups {
     return { library, gamers: overview.gamers, ready: overview.state === 'ready' };
   }
 
-  private store(gamerId: string) {
+  /** The gamer's simulated `Saves/<gamer>` folder in the active library, created on first use. */
+  store(gamerId: string) {
     const root = this.state.library!.root.toLowerCase();
     let byGamer = this.state.saveBackups.get(root);
     if (!byGamer) this.state.saveBackups.set(root, byGamer = new Map());
     let saves = byGamer.get(gamerId);
-    if (!saves) byGamer.set(gamerId, saves = { blobs: new Set(), sessions: [], edits: [] });
+    if (!saves) byGamer.set(gamerId, saves = { blobs: new Set(), sessions: [], edits: [], restores: [] });
     return saves;
   }
 
@@ -133,7 +150,8 @@ export class DemoSaveBackups {
     return { gamer, source: fallback === id ? 'assigned' : 'override' };
   }
 
-  private source(card: DemoCard): SourceCard {
+  /** The card's owner-confirmed details, as recorded in sessions. */
+  source(card: DemoCard): SourceCard {
     const record = card.record!;
     return {
       cardId: record.cardId, name: record.name, device: record.device?.name ?? null, firmware: record.firmware,
@@ -193,7 +211,7 @@ export class DemoSaveBackups {
           interruption = 'Save backup cancelled.';
         } else {
           const previous = latest.get(lineage(plan.cardId, file.profile, file.path));
-          const sha = fakeHash(`${plan.cardId}|${file.path}|${file.size}|${file.modifiedMs}`);
+          const sha = demoCardSaveSha(card, file);
           const reused = store.blobs.has(sha);
           store.blobs.add(sha);
           copied++;

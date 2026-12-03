@@ -13,6 +13,7 @@
 import type { CardSlot, Firmware } from '../cards-shared';
 import type { RomIdentity, RomMatch, SaveKind } from './save-discovery';
 import type { SaveBackupSummary, SessionStatus, SourceCard } from './save-backup';
+import type { SaveRestoreSummary } from './save-restore';
 
 /** A managed library ROM, as `catalogue` lists it (`ListItem` system and path). */
 export interface LibraryRom { system: string; path: string; }
@@ -99,8 +100,10 @@ export interface SavesOverview {
   cards: SavesCard[];
   /** Newest lines first. */
   lines: SaveLine[];
-  /** Newest first. */
+  /** Newest first. Pre-restore backups are included (see `SaveBackupSummary.purpose`). */
   sessions: SaveBackupSummary[];
+  /** Restores recorded in the library, newest first. */
+  restores: SaveRestoreSummary[];
   /** Unreadable, newer or stray session and edit files, which were preserved and skipped. */
   issues: string[];
 }

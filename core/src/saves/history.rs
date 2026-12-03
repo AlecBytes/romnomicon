@@ -357,15 +357,25 @@ pub struct SavesOverview {
     pub cards: Vec<SavesCard>,
     /// Newest lines first.
     pub lines: Vec<SaveLine>,
-    /// Newest first.
+    /// Newest first. Pre-restore backups are included (see `SessionSummary::purpose`).
     pub sessions: Vec<SessionSummary>,
-    /// Unreadable, newer or stray session and edit files, which were preserved and skipped.
+    /// Restores recorded in the library, newest first.
+    pub restores: Vec<super::restore::RestoreSummary>,
+    /// Unreadable, newer or stray session, edit and restore files, which were preserved and skipped.
     pub issues: Vec<String>,
 }
 
 impl SavesOverview {
     fn empty(state: OverviewState) -> Self {
-        Self { state, gamers: Vec::new(), cards: Vec::new(), lines: Vec::new(), sessions: Vec::new(), issues: Vec::new() }
+        Self {
+            state,
+            gamers: Vec::new(),
+            cards: Vec::new(),
+            lines: Vec::new(),
+            sessions: Vec::new(),
+            restores: Vec::new(),
+            issues: Vec::new(),
+        }
     }
 }
 
@@ -720,9 +730,15 @@ pub fn overview(scope: &Scope<'_>) -> Outcome<SavesOverview> {
     let mut cards = BTreeMap::<String, (u64, &str, SourceCard)>::new();
     let mut sessions = Vec::new();
     let mut histories = Vec::new();
+    let mut restores = Vec::new();
     for gamer in &catalog {
         histories.push(load_gamer(scope.library_root, &gamer.id, &mut result.issues)?);
+        let (found, issues) = super::restore::load_summaries(scope.library_root, scope.library_id, &gamer.id);
+        restores.extend(found);
+        result.issues.extend(issues);
     }
+    restores.sort_by(|a, b| (b.started_ms, &b.id).cmp(&(a.started_ms, &a.id)));
+    result.restores = restores;
     for (gamer, history) in catalog.iter().zip(&histories) {
         result.gamers.push(SavesGamer {
             id: gamer.id.clone(),
@@ -769,6 +785,46 @@ pub fn overview(scope: &Scope<'_>) -> Outcome<SavesOverview> {
         .cards
         .sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.card_id.cmp(&b.card_id)));
     Ok(result)
+}
+
+/// The files of one visible version: what a restore writes.
+pub(crate) struct VersionSource {
+    pub gamer_id: String,
+    pub title: String,
+    pub session: Session,
+    /// The version's own file (the line's primary file, or an orphan companion).
+    pub primary: SessionEntry,
+    pub companions: Vec<SessionEntry>,
+}
+
+/// One visible version of a line with its session entries. Read-only.
+pub(crate) fn version_source(scope: &Scope<'_>, line_id: &str, session_id: &str) -> Outcome<VersionSource> {
+    let (history, derived) = find_line(scope, line_id)?;
+    let version = derived.version(session_id).ok_or(NOT_A_VERSION)?;
+    let session = history.sessions.iter().find(|session| session.id == session_id).ok_or(NOT_A_VERSION)?;
+    let primary = session
+        .entries
+        .iter()
+        .find(|entry| entry.path == version.path && entry.sha256.as_deref() == Some(version.summary.sha256.as_str()))
+        .ok_or(NOT_A_VERSION)?
+        .clone();
+    let companions = if primary.primary {
+        session
+            .entries
+            .iter()
+            .filter(|other| !other.primary && other.sha256.is_some() && other.group == primary.group)
+            .cloned()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(VersionSource {
+        gamer_id: derived.line.gamer_id.clone(),
+        title: derived.line.title.clone(),
+        session: session.clone(),
+        primary,
+        companions,
+    })
 }
 
 /// One line with its visible versions, newest first. Read-only.

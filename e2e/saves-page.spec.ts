@@ -55,7 +55,8 @@ test('keeps each gamer\'s history apart and shows divergent sources of one game'
   await expect(versions(page)).toHaveCount(4);
   await expect(versions(page).nth(1)).toContainText('Returned to earlier contents');
   await expect(versions(page).first()).toContainText('With companion: Clock');
-  await expect(detail).toContainText('Restoring a version to a card arrives in a later update');
+  await expect(detail).toContainText('Anything it replaces is backed up first');
+  await expect(versions(page).first().getByRole('button', { name: 'Restore…' })).toBeVisible();
 
   await others.getByRole('button', { name: 'Alex · Retroid Pocket - Archive' }).click();
   await expect(detail).toContainText('RetroArch/saves/Gambatte/');
