@@ -29,6 +29,7 @@ The tests cover:
 - Settings > Gamers, card gamer assignment (including a disconnected card) and registration without a restored assignment (`e2e/gamers.spec.ts`);
 - manual save backups from the card page: review, companions, report, history, an unchanged second run, a shared card's one-time choice in a narrow window, a disconnected card and reset (`e2e/save-backups.spec.ts`);
 - the Saves page: independent gamer histories, divergent sources for one game, a partial session summary, pins and notes surviving navigation and cleared by reset, association, export refusing a repeat, removal keeping the latest, **View in Saves** from a card and a narrow window (`e2e/saves-page.spec.ts`);
+- save restore: a cross-card battery save, a same-card rollback with its pre-restore backup, cross-gamer confirmation and backup ownership, a blocked state offering export, a blocked revision, **Restore a save…** from a card, a narrow window and reset (`e2e/save-restore.spec.ts`);
 - honest native limits;
 - theme changes, Reset demo and reload;
 - independent browser contexts with no browser storage.
@@ -230,6 +231,19 @@ No UI exists yet, so there is no manual checklist. Run `cargo test --workspace -
 - read-only calls creating nothing, no catalog, a foreign catalog, and the desktop removal token binding (`src-tauri` `saves_page::tests`).
 
 `npm.cmd test` covers the demo (`src/demo/demo-saves-library.spec.ts`) and `npm.cmd run test:e2e` the page (`e2e/saves-page.spec.ts`). The owner checklist [saves-page-manual-tests.html](../testing/UI/saves-page-manual-tests.html) covers real backups, edits in the library folder, export and removal.
+
+## Save restore
+
+`cargo test --workspace --locked` covers, with synthetic cards and libraries only (`core::saves::restore`, `src-tauri` `saves_restore::tests`):
+
+- a same-card rollback replacing a changed save after a committed pre-restore backup owned by the destination gamer, and a same-line add of a deleted save;
+- a matching cross-card battery save with the derived per-core path; cross-gamer confirmation and backup ownership;
+- refusals: a state to another card, a different ROM revision, a different save format, an unverified identity, a damaged stored copy, links, junctions and path escapes;
+- a destination changed after the review writing nothing; an uncommittable pre-restore backup or record leaving the card untouched;
+- card removal, a full card and cancellation mid-group rolling back with the originals byte-identical; a failed rollback reported as `failed` with the pre-restore session; an all-unchanged run writing nothing;
+- incomplete restore records, version 1 manifests still read and newer versions skipped; desktop plan binding.
+
+`npm.cmd test` covers the demo (`src/demo/demo-save-restore.spec.ts`) and `npm.cmd run test:e2e` the dialog (`e2e/save-restore.spec.ts`). Restore is the first phase that writes saves to cards, so physical cards need the owner checklist [save-restore-manual-tests.html](../testing/UI/save-restore-manual-tests.html) on a disposable card or a card whose saves are copied elsewhere first.
 
 ## Firmware detection
 

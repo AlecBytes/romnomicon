@@ -13,6 +13,7 @@
           <li>
             <span class="badge" [class.match]="session.status === 'complete'" [class.warn]="session.status !== 'complete'">{{statusLabel(session.status)}}</span>
             <span><strong>{{formatCardTime(session.finishedAt)}}</strong> for {{gamerName(session.gamerId)}}@if (session.gamerSource === 'override') { <small class="muted"> (one-time choice)</small> }</span>
+            @if (session.purpose === 'preRestore') { <span class="badge">Pre-restore backup</span> }
             <small class="muted">{{countsLine(session)}}</small>
           </li>
         }
@@ -28,6 +29,7 @@
       <button type="button" (click)="open(backupDialog)" [disabled]="disabled || !canBackUp">Back up saves…</button>
       @if (card.cardId; as cardId) {
         <button type="button" (click)="viewSaves.emit(cardId)" [disabled]="disabled">View in Saves</button>
+        <button type="button" (click)="restoreSave.emit(cardId)" [disabled]="disabled || !canRestore">Restore a save…</button>
       }
       @if (card.status !== 'connected' || !card.drive) {
         <small class="muted">Connect the card to back up its saves.</small>

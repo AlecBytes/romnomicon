@@ -13,6 +13,7 @@ mod library_display;
 mod managed;
 mod saves;
 mod saves_page;
+mod saves_restore;
 #[cfg(windows)]
 mod scrape;
 use artwork::{ArtworkRegistry, CompareResults, ListRow};
@@ -2035,6 +2036,9 @@ fn main() {
             saves_page::export_save,
             saves_page::preview_save_removal,
             saves_page::remove_save_versions,
+            saves_restore::preview_save_restore,
+            saves_restore::run_save_restore,
+            saves_restore::cancel_save_restore,
             preview_copy_folders,
             copy_roms,
             preview_bios,

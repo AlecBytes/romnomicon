@@ -4,16 +4,18 @@
  * the in-memory session manifests plus append-only owner edits kept beside them
  * (like `Saves/<gamer>/edits`). Manifests and blobs are never changed. Exports
  * are simulated: the demo remembers which names it "wrote" to each folder so a
- * repeat export is refused, and nothing touches a real disk.
+ * repeat export is refused, and nothing touches a real disk. Restore records
+ * (`Saves/<gamer>/restores`) are listed here; `demo-save-restore.ts` writes them.
  */
 import type { SaveBackupSession, SessionEntry } from '../backend/save-backup';
+import type { SaveRestoreSummary } from '../backend/save-restore';
 import {
   MAX_SAVE_LABEL, MAX_SAVE_NOTE, type LibraryRom, type SaveCompanion, type SaveExportReport, type SaveLine, type SaveLineDetail,
   type SaveRemovalPreview, type SavesCard, type SavesOverview, type SaveVersion, type SaveVersionEdit,
 } from '../backend/saves-library';
 import type { Gamer } from '../gamers-shared';
 import type { DemoGamers } from './demo-gamers';
-import { lineage, summary, type DemoGamerSaves, type DemoSaveEdit } from './demo-save-backups';
+import { lineage, restoreOrder, summary, type DemoGamerSaves, type DemoSaveEdit } from './demo-save-backups';
 import { nowIso, type DemoState } from './demo-state';
 
 function fail(message: string): never {
@@ -189,15 +191,18 @@ export class DemoSavesLibrary {
 
   overview(): SavesOverview {
     const catalog = this.catalog();
-    if (typeof catalog === 'string') return { state: catalog, gamers: [], cards: [], lines: [], sessions: [], issues: [] };
+    if (typeof catalog === 'string') return { state: catalog, gamers: [], cards: [], lines: [], sessions: [], restores: [], issues: [] };
     const lines: SaveLine[] = [];
     const sessions: SaveBackupSession[] = [];
+    const restores: SaveRestoreSummary[] = [];
     for (const gamer of catalog.gamers) {
       const store = this.store(gamer.id);
       const folded = this.fold(store);
       for (const line of this.derive(gamer.id, store)) lines.push(this.shape(line, folded).line);
       sessions.push(...store?.sessions ?? []);
+      restores.push(...store?.restores ?? []);
     }
+    restores.sort((a, b) => b.startedAt.localeCompare(a.startedAt) || (restoreOrder.get(b) ?? 0) - (restoreOrder.get(a) ?? 0));
     sessions.sort((a, b) => b.finishedMs - a.finishedMs || b.id.localeCompare(a.id));
     const cards = new Map<string, SavesCard>();
     for (const session of sessions) {
@@ -208,7 +213,18 @@ export class DemoSavesLibrary {
     return {
       state: 'ready',
       gamers: catalog.gamers.map(({ id, name, color, avatar, archived }) => ({ id, name, color, avatar, archived })),
-      cards: [...cards.values()], lines, sessions: sessions.map(summary), issues: [],
+      cards: [...cards.values()], lines, sessions: sessions.map(summary), restores: structuredClone(restores), issues: [],
+    };
+  }
+
+  /** The line, version and captured entries a restore of `sessionId` would write (`history::restore_source`). */
+  restoreSource(lineId: string, sessionId: string) {
+    const found = this.find(lineId);
+    const version = this.visible(found, sessionId);
+    const build = found.line.versions.find(item => item.session.id === sessionId)!;
+    const companions = build.session.entries.filter(item => !item.primary && item.sha256 && item.group === build.entry.group && build.entry.primary);
+    return {
+      gamerId: found.gamerId, line: this.shape(found.line, found.folded).line, version, session: build.session, entry: build.entry, companions,
     };
   }
 

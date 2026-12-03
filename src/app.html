@@ -72,9 +72,10 @@
   } @else if (page === 'cards') {
     <sd-cards [devices]="settings.devices" [lists]="settings.profiles" [hasLibrary]="!!settings.left" [focusKey]="cardsFocus"
       (activity)="busy=$event" (settingsChanged)="cardSettingsChanged()" (compare)="openCompareFromCard($event)"
-      (importFrom)="pickLibrary($event)" (ejected)="cardEjected($event)" (viewSaves)="showSaves($event)"></sd-cards>
+      (importFrom)="pickLibrary($event)" (ejected)="cardEjected($event)" (viewSaves)="showSaves($event)"
+      (restoreSaves)="showSaves($event, true)"></sd-cards>
   } @else if (page === 'saves') {
-    <saves-page [libraryFolder]="settings.left" [systems]="systems" [focusCard]="savesFocus"
+    <saves-page [libraryFolder]="settings.left" [systems]="systems" [focusCard]="savesFocus" [restoreCard]="savesRestore"
       (activity)="busy=$event" (openCard)="showCards($event)"></saves-page>
   } @else if (page === 'compare') {
     <header class="intro"><p class="muted" id="compare-heading" tabindex="-1">Compare ROM collections by system and filename, then approve any transfer.</p></header>

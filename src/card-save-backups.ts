@@ -62,6 +62,8 @@ export class CardSaveBackups implements OnChanges {
   @Output() activity = new EventEmitter<string>();
   /** Open this card's history on the Saves page. */
   @Output() viewSaves = new EventEmitter<string>();
+  /** Open the Saves page with this card preselected as the restore destination. */
+  @Output() restoreSave = new EventEmitter<string>();
 
   private readonly backend = inject(Backend);
   private readonly cd = inject(ChangeDetectorRef);
@@ -100,6 +102,8 @@ export class CardSaveBackups implements OnChanges {
   get canBackUp() {
     return this.usable && this.card.registered && this.card.status === 'connected' && !!this.card.drive && this.assignable.length > 0;
   }
+  /** Restores need a connected, registered card; the Saves page reviews and runs them. */
+  get canRestore() { return this.usable && this.card.registered && this.card.status === 'connected' && !!this.card.drive; }
   get running() { return this.job !== null; }
 
   gamerName(id: string) { return this.gamers.find(gamer => gamer.id === id)?.name ?? 'Unknown gamer'; }

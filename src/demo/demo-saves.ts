@@ -10,6 +10,9 @@ import type {
 } from '../backend/save-discovery';
 import type { DemoCard, DemoFile } from './demo-state';
 
+/** A save file a simulated restore wrote to a virtual card, replacing or adding to the fictional base files. */
+export interface DemoCardSave { file: SaveFile; sha256: string; }
+
 export const DEMO_SAVE_CATALOG = '2026-12-01.1';
 /** A fixed time so the simulated results never depend on the clock. */
 const MODIFIED_MS = Date.UTC(2026, 10, 28, 19, 30);
@@ -86,6 +89,14 @@ function onion(card: DemoCard, romRoot: string): SaveDiscovery {
         { ...profile, slot: '1' }));
     }
   });
+  // Link's Awakening DX has only an auto-resume state on this card (it was played with save states).
+  const resume = card.files.find(file => file.system === 'gbc' && file.item.startsWith('Legend of Zelda, The - Link\'s Awakening DX'));
+  if (resume) {
+    const name = stemOf(fileName(resume.item));
+    const rom = matched(romRoot, card.folders['gbc'] ?? 'GBC', resume, 'stem');
+    files.push(save(`Saves/CurrentProfile/states/Gambatte/${name}.state.auto`, 'onion:states:current', 'state', name,
+      `current|State||Gambatte|${name}|auto`, rom, { ...profile, system: 'gbc', slot: 'auto', autoSlot: true }));
+  }
   const homebrew = 'Pocket Garden (Demo Homebrew)';
   files.push(save(`Saves/CurrentProfile/saves/Gambatte/${homebrew}.srm`, 'onion:saves:current', 'save', homebrew,
     `current|Save||Gambatte|${homebrew}|-`, unmatched, profile));
@@ -141,13 +152,27 @@ function minui(card: DemoCard, romRoot: string): SaveDiscovery {
   return result;
 }
 
-/** Fictional discovery for a connected, registered virtual card. */
+/** Applies files a simulated restore wrote: replaced files take the restored size and time; added files appear. */
+function withWrites(card: DemoCard, discovery: SaveDiscovery): SaveDiscovery {
+  const writes = card.saveWrites;
+  if (!writes?.size) return discovery;
+  const files = discovery.files.filter(file => !writes.has(file.path.toLowerCase()));
+  for (const write of writes.values()) files.push(structuredClone(write.file));
+  files.sort((a, b) => a.path.localeCompare(b.path));
+  const locations = discovery.locations.map(item => {
+    const count = files.filter(file => file.location === item.id).length;
+    return { ...item, files: count, state: count ? 'found' as const : item.state };
+  });
+  return { ...discovery, files, locations };
+}
+
+/** Fictional discovery for a connected, registered virtual card, including files restored to it. */
 export function demoSaveDiscovery(card: DemoCard): SaveDiscovery {
   const record = card.record ?? fail('This card\'s ROMnomicon details are missing or unreadable, so its saves cannot be read.');
   const romRoot = record.romRoot || 'Roms';
   switch (record.firmware) {
-    case 'onion': return onion(card, romRoot);
-    case 'minui': return minui(card, romRoot);
+    case 'onion': return withWrites(card, onion(card, romRoot));
+    case 'minui': return withWrites(card, minui(card, romRoot));
     case 'generic':
       return base('needsConfiguration', rule('retroarch', 'RetroArch (generic)', 'generic', 'RetroArch v1.22.2', false), [
         'Generic RetroArch discovery needs the card-relative path of retroarch.cfg. Only the save and state directory settings and their sort options are read.',

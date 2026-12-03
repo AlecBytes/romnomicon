@@ -3,11 +3,14 @@ import { Backend, NativePlatform } from './backend/backend';
 import type { ListItem, Systems } from './backend/contracts';
 import { formatSize, type SaveBackupSession, type SaveBackupSummary, type EntryOutcome, type SessionStatus } from './backend/save-backup';
 import type { RomMatch, SaveKind } from './backend/save-discovery';
+import type {
+  RestoreAction, RestoreFileOutcome, RestoreMode, RestoreStatus, SaveRestorePreview, SaveRestoreProgress, SaveRestoreReport, SaveRestoreSummary,
+} from './backend/save-restore';
 import {
   MAX_SAVE_LABEL, MAX_SAVE_NOTE, type LibraryRom, type SaveExportReport, type SaveLine, type SaveLineDetail, type SaveRemovalPreview,
   type SavesCard, type SavesGamer, type SavesOverview, type SaveVersion,
 } from './backend/saves-library';
-import { cardSlots, firmwareOptions, formatCardTime } from './cards-shared';
+import { cardSlots, firmwareOptions, formatCardTime, type CardView } from './cards-shared';
 import { gamerBadge } from './gamers-shared';
 import { RomThumbnail } from './rom-thumbnail';
 
@@ -32,6 +35,39 @@ const outcomeLabels: Record<EntryOutcome, string> = {
   notSelected: 'Not selected', notCopied: 'Not copied',
 };
 const EXPORT_PICKER = 'Choose where to export the save';
+
+const restoreModeLabels: Record<RestoreMode, string> = {
+  sameLine: 'Back to the same card, profile and save folder',
+  sameFormat: 'The same game on another card, in the same save format',
+};
+const restoreActionLabels: Record<RestoreAction, string> = { add: 'Add', replace: 'Replace', unchanged: 'Unchanged' };
+const restoreOutcomeLabels: Record<RestoreFileOutcome, string> = {
+  written: 'Written', unchanged: 'Unchanged', rolledBack: 'Put back', notWritten: 'Not written', failed: 'Failed',
+};
+const restoreStatusLabels: Record<RestoreStatus | 'incomplete', string> = {
+  restored: 'Restored', unchanged: 'Unchanged', rolledBack: 'Rolled back', failed: 'Failed', incomplete: 'Incomplete',
+};
+const restorePhaseLabels: Record<SaveRestoreProgress['phase'], string> = {
+  backup: 'Backing up the files that will be replaced', restore: 'Writing files to the card', rollback: 'Putting files back as they were',
+};
+
+/** A destination card choice in the restore dialog; unusable cards stay listed with the reason. */
+export interface RestoreCardOption { card: CardView; cardId: string; name: string; reason: string | null; }
+
+/** Destination choices: registered cards and connected unregistered ones, usable only when registered and connected. */
+export function restoreCardOptions(cards: CardView[]): RestoreCardOption[] {
+  return cards
+    .filter(card => card.registered || card.drive)
+    .map(card => {
+      const name = card.record?.name || card.drive?.label || card.drive?.name || 'Unnamed card';
+      let reason: string | null = null;
+      if (!card.registered || !card.cardId) reason = 'not registered';
+      else if (card.status === 'disconnected' || !card.drive) reason = 'not connected';
+      else if (card.status !== 'connected') reason = 'needs attention on SD Cards';
+      return { card, cardId: card.cardId ?? '', name, reason };
+    })
+    .sort((a, b) => Number(!!a.reason) - Number(!!b.reason) || a.name.localeCompare(b.name));
+}
 
 const stemOf = (path: string) => {
   const name = path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
@@ -102,7 +138,8 @@ export function groupLines(overview: SavesOverview, lines: SaveLine[], systemLab
  * The Saves page: the library's save history across gamers, cards and
  * sessions. Everything shown comes from committed backups; owner edits (labels,
  * notes, pins, associations, removals from history) are append-only and never
- * change stored copies. Nothing here writes to a card; restore arrives later.
+ * change stored copies. Only a reviewed, confirmed restore writes to a card; the
+ * backend owns its plan and backs up anything it replaces first.
  */
 @Component({ selector: 'saves-page', imports: [RomThumbnail], templateUrl: './saves-page.html' })
 export class SavesPage implements OnInit {
@@ -111,6 +148,8 @@ export class SavesPage implements OnInit {
   @Input() systems: Systems = [];
   /** Card ID to preset in the card filter, e.g. from SD Cards' "View in Saves". */
   @Input() focusCard: string | null = null;
+  /** Card ID to preselect as the restore destination, from SD Cards' "Restore a save…". */
+  @Input() restoreCard: string | null = null;
   @Output() openCard = new EventEmitter<string>();
   @Output() activity = new EventEmitter<string>();
 
@@ -159,9 +198,28 @@ export class SavesPage implements OnInit {
   associateChoice = '';
   removal: SaveRemovalPreview | null = null;
 
+  // Restore dialog state
+  restoreStep: 'choose' | 'reviewing' | 'review' | 'running' | 'report' | 'failed' = 'choose';
+  restoreLine: SaveLine | null = null;
+  restoreTarget: SaveVersion | null = null;
+  restoreCards: RestoreCardOption[] | null = null;
+  restoreCardsError = '';
+  restoreCardId = '';
+  restoreGamerId = '';
+  restorePreview: SaveRestorePreview | null = null;
+  restoreCrossConfirmed = false;
+  restoreConfirmed = false;
+  restoreProgress: SaveRestoreProgress | null = null;
+  restoreReport: SaveRestoreReport | null = null;
+  restoreError = '';
+  restoreCancelPending = false;
+  private restoreJob: number | null = null;
+  private nextRestoreJob = 0;
+
   ngOnInit() {
     if (this.focusCard) this.filters.card = this.focusCard;
     void this.load();
+    if (this.restoreCard) void this.loadRestoreCards();
   }
 
   // ----- Loading -----
@@ -516,6 +574,202 @@ export class SavesPage implements OnInit {
       this.detailBusy = false;
       this.cd.markForCheck();
     }
+  }
+
+  // ----- Restore -----
+
+  get restoreGamers() { return (this.overview?.gamers ?? []).filter(gamer => !gamer.archived); }
+  get restoreOption(): RestoreCardOption | null { return this.restoreCards?.find(option => option.cardId === this.restoreCardId) ?? null; }
+  /** The card's default gamer for restores: assigned, active and not shared. */
+  restoreDefaultGamer(option: RestoreCardOption | null) {
+    const gamer = option?.card.gamer;
+    return gamer?.state === 'ok' && !gamer.shared && gamer.gamerId && this.restoreGamers.some(item => item.id === gamer.gamerId) ? gamer.gamerId : null;
+  }
+  /** The destination banner after SD Cards' "Restore a save…". */
+  get restoreDestinationName() {
+    return this.restoreCard ? this.restoreCards?.find(option => option.cardId === this.restoreCard)?.name ?? null : null;
+  }
+  get restoreRunning() { return this.restoreJob !== null; }
+  get canRunRestore() {
+    const preview = this.restorePreview;
+    return !!preview?.planId && !preview.blocked && this.restoreConfirmed && (!preview.destination.crossGamer || this.restoreCrossConfirmed);
+  }
+  restoreModeLabel(mode: RestoreMode | null) { return mode ? restoreModeLabels[mode] : 'Not available'; }
+  restoreActionLabel(action: RestoreAction) { return restoreActionLabels[action]; }
+  restoreOutcomeLabel(outcome: RestoreFileOutcome) { return restoreOutcomeLabels[outcome]; }
+  restoreStatusLabel(status: RestoreStatus | 'incomplete') { return restoreStatusLabels[status]; }
+  restorePhaseLabel(phase: SaveRestoreProgress['phase']) { return restorePhaseLabels[phase]; }
+  restoreStatusClass(status: RestoreStatus | 'incomplete') { return status === 'restored' ? 'match' : status === 'unchanged' ? 'present' : 'warn'; }
+  restoreHeadline(report: SaveRestoreReport, preview: SaveRestorePreview) {
+    const card = preview.destination.cardName, gamer = preview.destination.gamer.name;
+    switch (report.status) {
+      case 'restored': return `Restored to ${card} for ${gamer}. Every file was written and verified.`;
+      case 'unchanged': return `Nothing needed writing: ${card} already holds this version.`;
+      case 'rolledBack': return 'The restore was undone. Every file it wrote was put back as it was.';
+      case 'failed': return 'The restore failed, and some files could not be put back.';
+    }
+  }
+  restoreModeShort(mode: RestoreMode) { return mode === 'sameLine' ? 'same card' : 'another card'; }
+  isPreRestore(sessionId: string) { return this.overview?.sessions.some(session => session.id === sessionId && session.purpose === 'preRestore') ?? false; }
+
+  private async loadRestoreCards() {
+    this.restoreCardsError = '';
+    try {
+      this.restoreCards = restoreCardOptions((await this.backend.call('list_cards')).cards);
+    } catch (error) {
+      this.restoreCards = [];
+      this.restoreCardsError = String(error);
+    }
+    this.cd.markForCheck();
+  }
+
+  private focusIn(dialog: HTMLDialogElement, selector: string) {
+    this.cd.detectChanges();
+    setTimeout(() => dialog.querySelector<HTMLElement>(selector)?.focus());
+  }
+
+  async openRestore(version: SaveVersion, dialog: HTMLDialogElement) {
+    const line = this.line;
+    if (!line) return;
+    this.restoreLine = line;
+    this.restoreTarget = version;
+    this.restoreStep = 'choose';
+    this.restorePreview = null;
+    this.restoreReport = null;
+    this.restoreProgress = null;
+    this.restoreError = '';
+    this.restoreCardId = '';
+    this.restoreGamerId = '';
+    this.restoreCards = null;
+    dialog.showModal();
+    await this.loadRestoreCards();
+    const usable = (id: string | null) => this.restoreCards?.find(option => option.cardId === id && !option.reason)?.cardId;
+    this.restoreCardId = usable(this.restoreCard) ?? usable(line.cardId) ?? '';
+    this.restoreGamerId = this.restoreDefaultGamer(this.restoreOption) ?? '';
+    this.cd.markForCheck();
+  }
+
+  chooseRestoreCard(cardId: string) {
+    this.restoreCardId = cardId;
+    this.restoreGamerId = this.restoreDefaultGamer(this.restoreOption) ?? '';
+    this.restoreError = '';
+  }
+
+  onRestoreCancel(event: Event) {
+    if (this.restoreRunning) event.preventDefault();
+  }
+
+  onRestoreClose() {
+    if (this.restoreRunning) void this.cancelRestore();
+  }
+
+  restoreBack(dialog: HTMLDialogElement) {
+    this.restoreStep = 'choose';
+    this.restorePreview = null;
+    this.restoreError = '';
+    this.focusIn(dialog, '#restore-card');
+  }
+
+  private beginRestore(step: 'reviewing' | 'running', label: string) {
+    const job = ++this.nextRestoreJob;
+    this.restoreJob = job;
+    this.restoreStep = step;
+    this.restoreError = '';
+    this.restoreCancelPending = false;
+    this.activity.emit(label);
+    this.cd.markForCheck();
+    return job;
+  }
+
+  private endRestore(job: number) {
+    if (this.restoreJob === job) {
+      this.restoreJob = null;
+      this.restoreCancelPending = false;
+    }
+    this.activity.emit('');
+    this.cd.markForCheck();
+  }
+
+  async reviewRestore(dialog: HTMLDialogElement) {
+    const line = this.restoreLine, version = this.restoreTarget;
+    if (!line || !version || !this.restoreCardId || !this.restoreGamerId || this.restoreRunning) return;
+    const job = this.beginRestore('reviewing', 'Reviewing the restore…');
+    try {
+      const preview = await this.backend.call('preview_save_restore', {
+        lineId: line.id, sessionId: version.sessionId, cardId: this.restoreCardId, gamerId: this.restoreGamerId,
+        request: { custom: [], retroarch: null, verifyRoms: false }, jobId: job,
+      });
+      if (this.restoreJob !== job) return;
+      this.restorePreview = preview;
+      this.restoreCrossConfirmed = false;
+      this.restoreConfirmed = false;
+      this.restoreStep = 'review';
+      this.focusIn(dialog, '#restore-review-title');
+    } catch (error) {
+      if (this.restoreJob === job) {
+        this.restoreError = String(error);
+        this.restoreStep = 'choose';
+      }
+    } finally {
+      this.endRestore(job);
+    }
+  }
+
+  async runRestore(dialog: HTMLDialogElement) {
+    const preview = this.restorePreview;
+    if (!preview?.planId || !this.canRunRestore || this.restoreRunning) return;
+    const job = this.beginRestore('running', 'Restoring the save…');
+    this.restoreProgress = null;
+    try {
+      const report = await this.backend.call('run_save_restore', {
+        planId: preview.planId, confirmGamerId: preview.destination.gamer.id, crossGamerConfirmed: this.restoreCrossConfirmed, jobId: job,
+        progress: update => { this.restoreProgress = update; this.cd.markForCheck(); },
+      });
+      if (this.restoreJob !== job) return;
+      this.restoreReport = report;
+      this.restoreStep = 'report';
+      this.focusIn(dialog, '#restore-report-status');
+    } catch (error) {
+      if (this.restoreJob === job) {
+        this.restoreError = String(error);
+        this.restoreStep = 'failed';
+        this.focusIn(dialog, '#restore-failed-status');
+      }
+    } finally {
+      this.endRestore(job);
+      void this.refreshAfterRestore();
+    }
+  }
+
+  private async refreshAfterRestore() {
+    await this.load();
+    await this.reloadDetail();
+  }
+
+  async cancelRestore() {
+    const job = this.restoreJob;
+    if (job === null || this.restoreCancelPending) return;
+    this.restoreCancelPending = true;
+    try {
+      await this.backend.call('cancel_save_restore', { jobId: job });
+    } catch (error) {
+      this.restoreCancelPending = false;
+      this.restoreError = `Could not cancel. ${String(error)}`;
+    }
+    this.cd.markForCheck();
+  }
+
+  /** A blocked restore offers export of the same version instead. */
+  exportInstead(restoreDialog: HTMLDialogElement, exportDialog: HTMLDialogElement) {
+    const version = this.restoreTarget;
+    restoreDialog.close();
+    if (version && this.line?.id === this.restoreLine?.id) this.openExport(version, exportDialog);
+  }
+
+  /** Opens the session that holds the files a restore replaced. */
+  viewPreRestore(gamerId: string, sessionId: string, sessionDialog: HTMLDialogElement, from?: HTMLDialogElement) {
+    from?.close();
+    void this.openSession(gamerId, sessionId, sessionDialog);
   }
 
   // ----- Removal from history -----

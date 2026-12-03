@@ -40,13 +40,16 @@ use std::{
 use uuid::Uuid;
 
 pub const SESSION_FORMAT: &str = "ROMnomicon-SaveSession";
-/// Current session manifest version. Newer manifests are reported and skipped, never rewritten.
+/// Version of ordinary backup manifests.
 pub const SESSION_VERSION: u32 = 1;
+/// Version of pre-restore manifests (`purpose` and `restore`). Readers accept
+/// versions up to this one; newer manifests are reported and skipped, never rewritten.
+pub const MAX_SESSION_VERSION: u32 = 2;
 /// Save files and states larger than this are not backed up.
 pub const MAX_SAVE_BYTES: u64 = 256 << 20;
 const MAX_SESSION_BYTES: u64 = 32 << 20;
 /// Free space kept on the library drive beyond the copied bytes.
-const SPACE_MARGIN: u64 = 16 << 20;
+pub(crate) const SPACE_MARGIN: u64 = 16 << 20;
 const BUFFER: usize = 1 << 16;
 
 // ----- Manifest types -----
@@ -183,6 +186,17 @@ pub struct SessionCounts {
     pub not_copied: usize,
 }
 
+/// Why a session was recorded.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SessionPurpose {
+    /// A manual backup (version 1 manifests have no `purpose`).
+    #[default]
+    Backup,
+    /// The card files a restore replaced, captured just before it (version 2).
+    PreRestore,
+}
+
 /// One committed backup session: its provenance and the card's complete save inventory.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -212,6 +226,12 @@ pub struct Session {
     #[serde(default)]
     pub warnings: Vec<String>,
     pub entries: Vec<SessionEntry>,
+    /// Absent in version 1 manifests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<SessionPurpose>,
+    /// The restore that made a pre-restore session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restore: Option<String>,
 }
 
 /// A session without its entries, for history lists.
@@ -229,6 +249,8 @@ pub struct SessionSummary {
     pub counts: SessionCounts,
     pub bytes_copied: u64,
     pub warnings: usize,
+    pub purpose: SessionPurpose,
+    pub restore: Option<String>,
 }
 
 impl From<&Session> for SessionSummary {
@@ -245,6 +267,8 @@ impl From<&Session> for SessionSummary {
             counts: session.counts.clone(),
             bytes_copied: session.bytes_copied,
             warnings: session.warnings.len(),
+            purpose: session.purpose.unwrap_or_default(),
+            restore: session.restore.clone(),
         }
     }
 }
@@ -278,8 +302,14 @@ pub(crate) fn valid_sha(value: &str) -> bool {
 }
 
 fn validate_session(session: &Session) -> Outcome<()> {
-    if session.format != SESSION_FORMAT || session.version != SESSION_VERSION {
+    if session.format != SESSION_FORMAT {
         return Err("unsupported session format".into());
+    }
+    match (session.version, session.purpose, session.restore.as_deref()) {
+        (1, None, None) | (2, Some(SessionPurpose::Backup), None) => {}
+        (2, Some(SessionPurpose::PreRestore), Some(restore)) if canonical_uuid(restore) => {}
+        (1 | 2, ..) => return Err("the session purpose does not match its version".into()),
+        _ => return Err("unsupported session format".into()),
     }
     for (value, what) in [
         (&session.id, "session"),
@@ -357,7 +387,7 @@ pub(crate) fn load_sessions(library_root: &Path, gamer_id: &str) -> Outcome<(Vec
         let version = serde_json::from_slice::<serde_json::Value>(&bytes)
             .ok()
             .and_then(|value| value.get("version").and_then(|v| v.as_u64()));
-        if version.is_some_and(|version| version > u64::from(SESSION_VERSION)) {
+        if version.is_some_and(|version| version > u64::from(MAX_SESSION_VERSION)) {
             issues.push(format!("{label} was written by a newer ROMnomicon; it was preserved and skipped."));
             continue;
         }
@@ -471,12 +501,18 @@ pub fn session(library_root: &Path, library_id: &str, gamer_id: &str, session_id
 #[cfg(test)]
 thread_local! {
     /// Test-only fault injection: fail the nth hit of a named write step.
-    static FAULT: std::cell::RefCell<Option<(&'static str, usize)>> = const { std::cell::RefCell::new(None) };
+    /// Several points may be armed at once; each fires once.
+    static FAULT: std::cell::RefCell<Vec<(&'static str, usize)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// Arms a fault: the step named `point` fails after `after` successful hits.
 #[cfg(test)]
 pub(crate) fn inject(point: &'static str, after: usize) {
-    FAULT.with(|fault| *fault.borrow_mut() = Some((point, after)));
+    FAULT.with(|fault| {
+        let mut fault = fault.borrow_mut();
+        fault.retain(|(name, _)| *name != point);
+        fault.push((point, after));
+    });
 }
 
 pub(crate) fn fault(point: &'static str) -> Outcome<()> {
@@ -484,16 +520,15 @@ pub(crate) fn fault(point: &'static str) -> Outcome<()> {
     {
         let fire = FAULT.with(|fault| {
             let mut fault = fault.borrow_mut();
-            match fault.as_mut() {
-                Some((name, 0)) if *name == point => {
-                    *fault = None;
-                    true
-                }
-                Some((name, after)) if *name == point => {
-                    *after -= 1;
-                    false
-                }
-                _ => false,
+            let Some(index) = fault.iter().position(|(name, _)| *name == point) else {
+                return false;
+            };
+            if fault[index].1 == 0 {
+                fault.remove(index);
+                true
+            } else {
+                fault[index].1 -= 1;
+                false
             }
         });
         if fire {
@@ -730,7 +765,7 @@ pub(crate) fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|e| e.as_millis() as u64).unwrap_or_default()
 }
 
-fn entry(file: &SaveFile, outcome: EntryOutcome) -> SessionEntry {
+pub(crate) fn entry(file: &SaveFile, outcome: EntryOutcome) -> SessionEntry {
     SessionEntry {
         path: file.path.clone(),
         location: file.location.clone(),
@@ -973,10 +1008,128 @@ pub fn back_up(
         blobs_reused,
         warnings,
         entries,
+        purpose: None,
+        restore: None,
     };
     commit(&store, &session).map_err(|error| {
         format!("The backup record could not be saved ({error}). No session was recorded; copied contents are kept and reused by the next backup.")
     })?;
+    Ok(session)
+}
+
+// ----- Pre-restore backups -----
+
+/// A card file a restore will replace, with the contents seen at its review.
+pub(crate) struct PreRestoreFile {
+    /// The file's discovery entry; its outcome and hash are filled in here.
+    pub entry: SessionEntry,
+    pub sha256: String,
+    pub size: u64,
+}
+
+/// What a pre-restore backup needs besides the files.
+pub(crate) struct PreRestore<'a> {
+    pub library_root: &'a Path,
+    pub library_id: &'a str,
+    pub gamer_id: &'a str,
+    pub gamer_source: GamerSource,
+    pub card_root: &'a Path,
+    pub card: SourceCard,
+    pub rule: Option<SessionRule>,
+    pub catalog_version: String,
+    pub restore_id: &'a str,
+}
+
+/// The review no longer matches the card.
+pub(crate) const CARD_CHANGED: &str = "The card changed since the review. Review the restore again.";
+
+/// Captures the files a restore will replace into the destination gamer's
+/// history and commits them as one version 2 `preRestore` session. Every file
+/// must be captured with exactly the reviewed contents; otherwise nothing is
+/// committed and the error is returned (captured blobs stay for reuse).
+pub(crate) fn back_up_before_restore(
+    request: &PreRestore<'_>,
+    files: &[PreRestoreFile],
+    check: &dyn Fn() -> Outcome<()>,
+    progress: &mut dyn FnMut(usize, usize, &str),
+) -> Outcome<Session> {
+    let started_at = crate::cards::now_utc();
+    if files.is_empty() {
+        return Err("Nothing needs backing up before this restore.".into());
+    }
+    check_root(request.card_root)?;
+    let store = Store::open(request.library_root, request.gamer_id)?;
+    let (sessions, _) = load_sessions(request.library_root, request.gamer_id)?;
+    let latest = Latest::new(&sessions);
+    let card_id = request.card.card_id.as_str();
+    let mut entries = Vec::new();
+    let mut counts = SessionCounts::default();
+    let (mut bytes_copied, mut blobs_added, mut blobs_reused) = (0u64, 0usize, 0usize);
+    for (index, file) in files.iter().enumerate() {
+        progress(index, files.len(), &file.entry.path);
+        check()?;
+        let mut item = file.entry.clone();
+        let previous = latest.lines.get(&lineage(card_id, item.profile.as_deref(), &item.path));
+        item.previous_session = previous.map(|(_, session)| session.id.clone());
+        let captured = match capture(request.card_root, &item.path, &store, check) {
+            Ok(captured) => captured,
+            Err(Failure::File(message) | Failure::Fatal(message)) => {
+                return Err(format!("{} could not be backed up ({message}).", item.path))
+            }
+        };
+        if captured.sha256 != file.sha256 || captured.size != file.size {
+            return Err(CARD_CHANGED.into());
+        }
+        item.outcome = match previous {
+            None => EntryOutcome::New,
+            Some((before, _)) if before.sha256.as_deref() == Some(captured.sha256.as_str()) => EntryOutcome::Unchanged,
+            Some(_) => EntryOutcome::Changed,
+        };
+        match item.outcome {
+            EntryOutcome::New => counts.new += 1,
+            EntryOutcome::Changed => counts.changed += 1,
+            _ => counts.unchanged += 1,
+        }
+        if captured.reused {
+            blobs_reused += 1;
+        } else {
+            blobs_added += 1;
+            bytes_copied += captured.size;
+        }
+        item.blob_reused = captured.reused;
+        item.size = Some(captured.size);
+        item.modified_ms = captured.modified_ms;
+        item.sha256 = Some(captured.sha256);
+        item.message = captured.message;
+        entries.push(item);
+    }
+    progress(files.len(), files.len(), "");
+    check()?;
+    let session = Session {
+        format: SESSION_FORMAT.into(),
+        version: MAX_SESSION_VERSION,
+        id: Uuid::new_v4().to_string(),
+        library_id: request.library_id.to_owned(),
+        gamer_id: request.gamer_id.to_owned(),
+        gamer_source: request.gamer_source,
+        card: request.card.clone(),
+        rule: request.rule.clone(),
+        catalog_version: request.catalog_version.clone(),
+        started_at,
+        finished_at: crate::cards::now_utc(),
+        finished_ms: now_ms(),
+        status: SessionStatus::Complete,
+        interruption: None,
+        counts,
+        bytes_copied,
+        blobs_added,
+        blobs_reused,
+        warnings: Vec::new(),
+        entries,
+        purpose: Some(SessionPurpose::PreRestore),
+        restore: Some(request.restore_id.to_owned()),
+    };
+    commit(&store, &session).map_err(|error| format!("The pre-restore backup could not be saved ({error})."))?;
     Ok(session)
 }
 

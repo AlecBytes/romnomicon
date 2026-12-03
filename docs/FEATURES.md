@@ -84,7 +84,7 @@ For a match, the scan result lists what it found: the firmware, its version and 
 
 ### Discover saves on a card
 
-Save discovery finds a card's progress files. [Back up a card's saves](#back-up-a-cards-saves) runs it during the review, and it is also available to the backend and the web demo on its own through `discover_card_saves`. The [Saves](#saves) page browses the backups. Restore and automatic backups belong to later phases of [#27](https://github.com/AlecBytes/romnomicon/issues/27).
+Save discovery finds a card's progress files. [Back up a card's saves](#back-up-a-cards-saves) runs it during the review, and it is also available to the backend and the web demo on its own through `discover_card_saves`. The [Saves](#saves) page browses the backups and [restores](#restore-a-save) them. Automatic backups belong to a later phase of [#27](https://github.com/AlecBytes/romnomicon/issues/27).
 
 - It works only on a registered, connected card. The card is found by its card ID and the accepted Windows volume identity, and its `card.json` must still carry that ID. The firmware, version, slot and ROM folder come from the card's saved details. It never runs **Scan Card**.
 - Rules exist for OnionOS, MinUI, TortOS and generic RetroArch (with an explicitly named `retroarch.cfg`). Allium, Adam and other firmware are reported as unsupported. Up to 32 custom card-relative save folders can be added to any request. Every rule is based on upstream sources and is still pending confirmation on a real card; results say so, and warn when the card's firmware version differs from the release a rule was checked against.
@@ -108,10 +108,10 @@ A file that cannot be read safely (gone, changed type, a link or hard link, or l
 
 ## Saves
 
-**Saves** (after **SD Cards** in the navigation, available with an open managed library) browses every gamer's backed-up saves in the active library. It reads the library's `Saves` folder only, so disconnected and forgotten cards, archived gamers and ROMs missing from the library all remain browsable. Nothing is written to a card, and there is no restore yet ([#32](https://github.com/AlecBytes/romnomicon/issues/32)); export a version to a folder instead.
+**Saves** (after **SD Cards** in the navigation, available with an open managed library) browses every gamer's backed-up saves in the active library. It reads the library's `Saves` folder only, so disconnected and forgotten cards, archived gamers and ROMs missing from the library all remain browsable. Browsing never writes to a card; only a reviewed [restore](#restore-a-save) does.
 
 - **Saves view:** histories grouped by gamer, system and game, with library artwork when the save resolves to a library ROM (a manual association, or a verified ROM identity). Filter by search, **Gamer** (archived gamers labelled), **System**, **Card** (forgotten cards labelled), **Type** (saves or save states) and **Match** (verified ROM, unmatched, associated). Badges mark saves **Missing on card**, **Unmatched** and **Associated**. Each source card and firmware profile keeps its own history line; when a game has several, the page says so and lists the other histories, and never merges them or picks one correct save.
-- **Sessions view:** every backup session, newest first. A session opens its summary: status (**Complete**, **Partial**, **Interrupted**), counts of new, changed, unchanged, failed and missing files, warnings and every file with its outcome.
+- **Sessions view:** every backup session, newest first, with pre-restore backups labelled, and **Restores** listing each recorded restore as **Restored**, **Unchanged**, **Rolled back**, **Failed** or **Incomplete** (it started writing but never recorded a result). A session opens its summary: status (**Complete**, **Partial**, **Interrupted**), counts of new, changed, unchanged, failed and missing files, warnings and every file with its outcome.
 - **Version timeline:** a save's versions, newest first, each a distinct capture (unchanged backups extend it instead). Each shows the capture time, the file's modification time on the card, source card, device and firmware, the save rule, type and slot, size, ROM match confidence, session status, companion files and badges such as **Latest**, **Pinned**, **Returned to earlier contents** and **Partial session**. **View session** opens its session; **Open card** opens a registered card on **SD Cards**.
 - **Pin**, **Add label or note…:** labels up to 60 characters and notes up to 1000, saved in the library and kept across restarts and other PCs.
 - **Associate ROM…:** for a save without a verified ROM identity, choose a library ROM, review and confirm. The detected name and match are kept, and **Clear association** undoes it. Saves that already match a verified ROM cannot be reassigned.
@@ -119,6 +119,24 @@ A file that cannot be read safely (gone, changed type, a link or hard link, or l
 - **Remove from history…:** choose historical versions and review the preview. The latest version and pinned versions are always kept (unpin first). Removed versions are hidden from the history; their stored copies stay in the library until retention cleanup ([#33](https://github.com/AlecBytes/romnomicon/issues/33)).
 
 Labels, notes, pins, associations and removals are kept as separate edit records in `Saves/<gamer ID>/edits`; the backup records themselves are never changed. Unreadable or newer backup and edit files are listed as issues and left untouched.
+
+### Restore a save
+
+**Restore…** on a version (or **Restore a save…** in a card's Save backups section, which opens Saves filtered to that card and preselects it as the destination) writes that version, with its companion files as one group, to a connected, registered card.
+
+1. Choose the **Destination card** and **Whose save will this be on the card?** The card's gamer is preselected; shared and unassigned cards need a choice, and archived gamers are not offered. Then **Review restore**.
+2. The review shows the source and destination, the mode, **Compatibility checks**, **Files to restore** (add, replace or unchanged, with sizes and the card file's modification time), the files **Backed up first** for the destination gamer, related files **Left unchanged on the card**, and **Risks**. Restoring one gamer's save for another needs **Restore <source>'s save for <destination>**; every restore needs **I reviewed this restore**.
+3. **Restore N files** writes with progress and **Cancel restore**. The report gives each file's outcome and links the pre-restore backup.
+
+What can be restored:
+
+- **Back to the same card:** a version goes back to the card, save folder and active firmware profile it came from, at its original paths. Saves and save states both qualify; states only load in the emulator core version that made them.
+- **The same game on another card:** only battery saves and their clock files, and only when the save has a verified ROM identity, the destination card holds exactly one ROM with the same SHA-1 (ROMs on the destination are hashed during the review), and both cards use the same save format: the same save rule, or identical file patterns and naming, and the same emulator core for per-core folders. The file is named after the destination ROM. A different revision, a different format, custom save folders, an unknown core or more than one possible save folder block the restore. Renaming an extension is never treated as compatible, and no converter exists.
+- **Save states never move to another card.** Export the version instead.
+
+Blocked reviews explain why and offer **Export…**. A save folder must already exist on the destination (start a game once on the handheld to create it); missing subfolders below it may be created.
+
+Before anything is replaced, the card's current files are backed up into the **destination** gamer's history as a **Pre-restore backup** and verified, and the restore is recorded in the library; if either cannot be saved, nothing is written. Each file is copied beside its target, verified, then added or swapped in, and checked again. If a file fails, the card is removed or you cancel, every file the restore wrote is put back (**Rolled back**); if something cannot be put back, the report says so and names the pre-restore backup that holds the originals (**Failed**). A restore whose files are already identical writes nothing. The review is refused if the card, its details, its gamer or the target files changed since it was made. Other files for the same game, such as save states, are never modified; an auto-resume state that may load instead of the restored save is flagged as a risk. Restores never change `card.json` or the last upload time, there is no bulk or automatic restore, and Compare is unchanged. Replacement on FAT32 and exFAT cards uses the same fallback as transfers and is not atomic.
 
 ## Compare and copy
 

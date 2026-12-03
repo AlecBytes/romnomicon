@@ -99,6 +99,8 @@ class RomCurator implements OnInit {
   cardsFocus: string | null = null;
   /** Card ID preset in the Saves page card filter, e.g. from SD Cards' "View in Saves". */
   savesFocus: string | null = null;
+  /** Card ID preselected as the Saves page's restore destination, from SD Cards' "Restore a save…". */
+  savesRestore: string | null = null;
   folderChoices = new Map<string, string>();
   systems: Systems = [];
   importSource:string|null=null;
@@ -688,11 +690,12 @@ class RomCurator implements OnInit {
     });
   }
 
-  /** Opens the Saves page, optionally filtered to one card. Needs a managed library. */
-  showSaves(cardId: string | null = null) {
+  /** Opens the Saves page, optionally filtered to one card (and preselected as the restore destination). Needs a managed library. */
+  showSaves(cardId: string | null = null, restore = false) {
     if ((this.page === 'saves' && !cardId) || this.busy || !this.settings.left) return;
     this.confirmDiscard(() => {
       this.savesFocus = cardId;
+      this.savesRestore = restore ? cardId : null;
       this.page = 'saves';
       this.error = '';
       this.notice = '';

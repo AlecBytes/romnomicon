@@ -192,7 +192,7 @@ pub(crate) fn resolve_gamer(
     Ok((gamer.clone(), source))
 }
 
-fn source_card(record: &core::CardRecord) -> SourceCard {
+pub(crate) fn source_card(record: &core::CardRecord) -> SourceCard {
     SourceCard {
         card_id: record.card_id.clone(),
         name: record.name.clone(),

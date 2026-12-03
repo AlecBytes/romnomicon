@@ -570,6 +570,6 @@ fn reads_create_nothing_and_need_the_libraries_own_catalog() {
     assert_eq!(fs::read_dir(empty.path()).unwrap().count(), 0, "nothing is created");
     let json = serde_json::to_value(no_library()).unwrap();
     assert_eq!(json, serde_json::json!({
-        "state": "noLibrary", "gamers": [], "cards": [], "lines": [], "sessions": [], "issues": []
+        "state": "noLibrary", "gamers": [], "cards": [], "lines": [], "sessions": [], "restores": [], "issues": []
     }));
 }

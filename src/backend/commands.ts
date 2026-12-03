@@ -19,6 +19,7 @@ import type {
 } from './contracts';
 import type { SaveBackupHistory, SaveBackupPreview, SaveBackupProgress, SaveBackupSession } from './save-backup';
 import type { CardSaveDiscovery, SaveDiscoveryRequest } from './save-discovery';
+import type { SaveRestorePreview, SaveRestoreProgress, SaveRestoreReport } from './save-restore';
 import type { LibraryRom, SaveExportReport, SaveLineDetail, SaveRemovalPreview, SavesOverview, SaveVersionEdit } from './saves-library';
 
 /** Receives progress updates while a command runs. Backends stop delivering once the command settles. */
@@ -103,6 +104,14 @@ export interface BackendCommands {
   export_save: Command<{ lineId: string; sessionId: string; includeCompanions: boolean; destination: string }, SaveExportReport>;
   preview_save_removal: Command<{ lineId: string; sessionIds: string[] }, SaveRemovalPreview>;
   remove_save_versions: Command<{ token: string }, SaveLineDetail>;
+  // Reviewed save restore (backend-owned plan; writes one version's group to a registered card)
+  preview_save_restore: Command<{
+    lineId: string; sessionId: string; cardId: string; gamerId: string | null; request: SaveDiscoveryRequest; jobId: number;
+  }, SaveRestorePreview>;
+  run_save_restore: Command<{
+    planId: string; confirmGamerId: string; crossGamerConfirmed: boolean; jobId: number; progress: ProgressSink<SaveRestoreProgress>;
+  }, SaveRestoreReport>;
+  cancel_save_restore: Command<{ jobId: number }, boolean>;
 
   // Compare, copy and removal
   scan_directory_layout: Command<{ path: string }, FolderClassification[]>;

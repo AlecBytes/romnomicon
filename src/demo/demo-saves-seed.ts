@@ -13,10 +13,16 @@
  *   state with a preview companion and an unmatched (patched) Mario Kart save.
  * - Grandpa Lou (archived): Retroid history, including an interrupted session.
  * - Sam: no history.
+ *
+ * Restore scenarios right after a reset: Alex's Link's Awakening DX save restores to the connected Miyoo Mini Plus
+ * card (same verified ROM, same OnionOS save format); Alex's Donkey Kong save is a different revision from the one on
+ * that card (blocked); his Pokemon Gold auto-resume state cannot move between cards (blocked). One earlier restore
+ * to the Retroid card never recorded a result, so it reads as incomplete.
  */
 import type { CardSlot, Firmware } from '../cards-shared';
 import type { RomIdentity, RomMatch, SaveKind } from '../backend/save-discovery';
 import type { EntryOutcome, SaveBackupSession, SessionCounts, SessionEntry, SessionRule, SourceCard } from '../backend/save-backup';
+import type { SaveRestoreSummary } from '../backend/save-restore';
 import { fakeHash, lineage, type DemoGamerSaves } from './demo-save-backups';
 import { DEMO_SAVE_CATALOG } from './demo-saves';
 import type { DemoEntry } from './demo-state';
@@ -59,6 +65,8 @@ interface SeedFile {
   size: number; modifiedMs: number | null; content: string | null;
   /** Library path (`system/file`) of a verified ROM, or a candidate path for an unverified match. */
   rom?: string; verified?: boolean;
+  /** A synthetic verified identity for a ROM that is not in the demo library. */
+  identity?: { referenceName: string; sha1: string };
   profile?: string | null; subprofile?: string | null; slot?: string | null; autoSlot?: boolean; core?: string | null; tag?: string | null;
   outcome?: Extract<EntryOutcome, 'failed' | 'missing' | 'notCopied'>; message?: string;
 }
@@ -79,6 +87,9 @@ const EMERALD = 'gba/Pokemon - Emerald Version (USA, Europe).gba';
 const KIRBY = 'gba/Kirby & The Amazing Mirror (USA).gba';
 const GOLF = 'gb/Golf (World).gb';
 const HARVEST = 'snes/Harvest Moon (USA).sfc';
+/** Not in the demo library; the Miyoo Mini Plus card has the (Rev 1) release instead. */
+const DONKEY_KONG = 'gb/Donkey Kong (World) (SGB Enhanced).gb';
+const DONKEY_KONG_SHA1 = 'd0c5e1a7f00d0000000000000000000000000d0c';
 
 const stem = (path: string) => {
   const name = path.slice(path.lastIndexOf('/') + 1);
@@ -181,6 +192,9 @@ function sessions(): SeedSession[] {
         { path: `Saves/CurrentProfile/states/Gambatte/${stem(GOLD)}.state.auto`, location: 'onion:states:current', kind: 'state', name: stem(GOLD),
           group: `current|State||Gambatte|${stem(GOLD)}|auto`, primary: true, system: 'gbc', size: 65_536, modifiedMs: at(11, 14, 21, 5),
           content: 'alex-gold-state-1', rom: GOLD, verified: true, profile: 'current', subprofile: 'main', core: 'Gambatte', slot: 'auto', autoSlot: true },
+        onionSave(DONKEY_KONG, 'save', 'alex-donkey-kong-1', at(11, 12, 18), {
+          size: 8_192, verified: false, identity: { referenceName: stem(DONKEY_KONG), sha1: DONKEY_KONG_SHA1 },
+        }),
       ] },
     // ----- Alex on the Retroid card (Lou's card; a one-time choice) -----
     { id: sessionId(8), gamerId: SEED_GAMERS.alex, gamerSource: 'override', card: cards.retroid, rule: rules.retroarch,
@@ -215,7 +229,7 @@ export function seedSaveHistories(libraryId: string, entries: Map<string, DemoEn
   const stores = new Map<string, DemoGamerSaves>();
   for (const seed of sessions()) {
     let store = stores.get(seed.gamerId);
-    if (!store) stores.set(seed.gamerId, store = { blobs: new Set(), sessions: [], edits: [] });
+    if (!store) stores.set(seed.gamerId, store = { blobs: new Set(), sessions: [], edits: [], restores: [] });
     const last = new Map<string, { sha: string; session: string }>();
     for (const session of store.sessions) {
       for (const item of session.entries) {
@@ -225,7 +239,7 @@ export function seedSaveHistories(libraryId: string, entries: Map<string, DemoEn
     let bytesCopied = 0, blobsAdded = 0, blobsReused = 0;
     const result: SessionEntry[] = seed.files.map(file => {
       const romEntry = file.rom ? entries.get(file.rom.toLowerCase()) : undefined;
-      const verified = !!(file.verified && romEntry);
+      const verified = !!(file.verified && romEntry) || !!file.identity;
       const romStatus: RomMatch['status'] = file.rom ? 'matched' : 'unmatched';
       const previous = last.get(lineage(seed.card.cardId, file.profile ?? null, file.path));
       const sha = file.content === null ? null : fakeHash(`demo-seed|${file.content}`);
@@ -241,7 +255,9 @@ export function seedSaveHistories(libraryId: string, entries: Map<string, DemoEn
         system: file.system, group: file.group, primary: file.primary, romStatus,
         romConfidence: verified ? 'high' : file.rom ? 'medium' : 'none',
         romPath: file.rom ? `${seed.card.firmware === 'generic' ? 'ROMs' : 'Roms'}/${file.rom}` : null,
-        romIdentity: verified ? identity(romEntry) : null,
+        romIdentity: file.identity
+          ? { system: file.system, ...file.identity, provider: 'No-Intro', snapshot: 'Simulated demo reference data' }
+          : verified ? identity(romEntry) : null,
         size: file.outcome === 'missing' ? null : file.size, modifiedMs: file.outcome === 'missing' ? null : file.modifiedMs,
         sha256: sha, outcome, blobReused: reused, previousSession: previous?.session ?? null, message: file.message ?? null,
       } satisfies SessionEntry;
@@ -256,5 +272,17 @@ export function seedSaveHistories(libraryId: string, entries: Map<string, DemoEn
       counts, bytesCopied, blobsAdded, blobsReused, warnings: seed.warnings ?? [], entries: result,
     } satisfies SaveBackupSession);
   }
+  stores.get(SEED_GAMERS.alex)!.restores.push(...seedRestores());
   return stores;
+}
+
+/** An earlier restore of Super Metroid to the Retroid card that started writing but never recorded a result. */
+function seedRestores(): SaveRestoreSummary[] {
+  const metroid = retroarchSave(METROID, 'Snes9x', null, null);
+  return [{
+    id: 'e5704e00-0000-4000-8000-000000000001', gamerId: SEED_GAMERS.alex, sourceGamerId: SEED_GAMERS.alex,
+    lineId: `${SEED_GAMERS.alex}|${lineage(RETROID_CARD, null, metroid.path)}`, sessionId: sessionId(8), title: stem(METROID),
+    card: cards.retroid, mode: 'sameLine', startedAt: iso(at(11, 24, 21, 5)), finishedAt: null, status: 'incomplete',
+    preRestoreSession: null, files: 1,
+  }];
 }

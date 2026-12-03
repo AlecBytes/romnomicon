@@ -49,12 +49,20 @@ export interface SaveBackupSession {
   rule: SessionRule | null; catalogVersion: string; startedAt: string; finishedAt: string; finishedMs: number; status: SessionStatus;
   interruption: string | null; counts: SessionCounts; bytesCopied: number; blobsAdded: number; blobsReused: number;
   warnings: string[]; entries: SessionEntry[];
+  /** Absent in version 1 manifests (ordinary backups). */
+  purpose?: SessionPurpose; restore?: string | null;
 }
 
 export interface SaveBackupSummary {
   id: string; gamerId: string; gamerSource: GamerSource; card: SourceCard; startedAt: string; finishedAt: string;
   status: SessionStatus; interruption: string | null; counts: SessionCounts; bytesCopied: number; warnings: number;
+  /** `preRestore`: files a restore replaced, captured just before it (session version 2). */
+  purpose: SessionPurpose;
+  /** The restore that made a pre-restore session. */
+  restore: string | null;
 }
+
+export type SessionPurpose = 'backup' | 'preRestore';
 
 /** Newest first. `issues` lists unreadable or newer session files, which were preserved and skipped. */
 export interface SaveBackupHistory { sessions: SaveBackupSummary[]; issues: string[]; }

@@ -15,6 +15,7 @@ import { compareInventories, compareList, Inventory, type CompareOutcome, type S
 import { DemoGamers } from './demo-gamers';
 import { DemoSaveBackups } from './demo-save-backups';
 import { DemoSavesLibrary } from './demo-saves-library';
+import { DemoSaveRestore } from './demo-save-restore';
 import { checkDemoSaveRequest, demoSaveDiscovery } from './demo-saves';
 import {
   DemoState, nameKey, nowIso, systemById, systemCatalogue, systemIds,
@@ -112,6 +113,7 @@ export class DemoBackend extends Backend {
   private readonly gamers: DemoGamers;
   private readonly saveBackups: DemoSaveBackups;
   private readonly savesLibrary: DemoSavesLibrary;
+  private readonly saveRestore: DemoSaveRestore;
 
   constructor(
     readonly state = new DemoState(),
@@ -122,6 +124,7 @@ export class DemoBackend extends Backend {
     this.gamers = new DemoGamers(state);
     this.saveBackups = new DemoSaveBackups(state, this.gamers);
     this.savesLibrary = new DemoSavesLibrary(state, this.gamers);
+    this.saveRestore = new DemoSaveRestore(state, this.gamers, this.saveBackups, this.savesLibrary);
   }
 
   /** Restores the seed and cancels running jobs. */
@@ -135,6 +138,7 @@ export class DemoBackend extends Backend {
     this.gamers.reset();
     this.saveBackups.reset();
     this.savesLibrary.reset();
+    this.saveRestore.reset();
     this.state.reset();
   }
 
@@ -564,7 +568,7 @@ export class DemoBackend extends Backend {
     cancel_save_backup: ({ jobId }) => this.cancelJob('backup', jobId),
     card_save_backups: ({ cardId }) => this.saveBackups.history(cardId),
 
-    // ----- Saves page (derived from the simulated manifests and append-only edits; no restore) -----
+    // ----- Saves page (derived from the simulated manifests, append-only edits and restore records) -----
     list_saves: () => this.savesLibrary.overview(),
     save_line: ({ lineId }) => this.savesLibrary.detail(lineId),
     save_session: ({ gamerId, sessionId }) => this.savesLibrary.session(gamerId, sessionId),
@@ -574,6 +578,33 @@ export class DemoBackend extends Backend {
       this.savesLibrary.exportVersion(lineId, sessionId, includeCompanions, destination),
     preview_save_removal: ({ lineId, sessionIds }) => this.savesLibrary.previewRemoval(lineId, sessionIds),
     remove_save_versions: ({ token }) => this.savesLibrary.remove(token),
+
+    // ----- Reviewed save restore (writes only the virtual card's simulated save files) -----
+    preview_save_restore: async ({ lineId, sessionId, cardId, gamerId, request, jobId }) => {
+      if (this.running('restore')) fail('A save restore is already running.');
+      const { job, done } = this.startJob('restore', jobId);
+      try {
+        for (let step = 0; step < 3; step++) {
+          await this.pause(this.timing.stepMs);
+          if (job.cancelled) fail('Save restore review cancelled.');
+        }
+        return this.saveRestore.preview(lineId, sessionId, cardId, gamerId, request);
+      } finally {
+        done();
+      }
+    },
+    run_save_restore: async ({ planId, confirmGamerId, crossGamerConfirmed, jobId, progress }) => {
+      if (this.running('restore')) fail('A save restore is already running.');
+      const { job, done } = this.startJob('restore', jobId);
+      try {
+        return await this.saveRestore.run(planId, confirmGamerId, crossGamerConfirmed, {
+          step: () => this.pause(this.timing.stepMs), cancelled: () => job.cancelled, progress,
+        });
+      } finally {
+        done();
+      }
+    },
+    cancel_save_restore: ({ jobId }) => this.cancelJob('restore', jobId),
 
     // ----- Compare, copy and removal -----
     scan_directory_layout: ({ path }) => this.layout(this.state.directoryAt(path)),
