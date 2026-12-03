@@ -23,7 +23,7 @@ export interface DemoSaveEdit {
   change:
     | { type: 'note'; line: string; session: string; label: string | null; note: string | null; pinned: boolean }
     | { type: 'associate'; line: string; rom: { system: string; path: string } | null }
-    | { type: 'remove'; line: string; sessions: string[] };
+    | { type: 'remove'; line: string; sessions: string[]; reason?: 'retention' };
 }
 
 /**
@@ -47,6 +47,8 @@ export interface DemoRunHooks {
   step: () => Promise<void>;
   cancelled: () => boolean;
   progress: (update: SaveBackupProgress) => void;
+  /** Why a cancelled run stopped, when it was not the owner's cancellation. */
+  stopReason?: () => string | null;
 }
 
 function fail(message: string): never {
@@ -189,8 +191,22 @@ export class DemoSaveBackups {
     const gamer = gamers.find(item => item.id === gamerId) ?? fail('That gamer is not in this library. Choose another gamer.');
     if (gamer.archived) fail(`${gamer.name} is archived. Restore them in Settings or choose another gamer.`);
     if (!selected.length) fail('Choose at least one save to back up.');
-    const included = expandSelection(plan.discovery, selected);
+    return this.capture(plan, card, gamerId, expandSelection(plan.discovery, selected), hooks, 'backup');
+  }
 
+  /**
+   * Mirrors the automatic path of `back_up` (gamer source `assigned`, purpose `automatic`): the caller has
+   * checked eligibility and chose the files of the card's active profiles. `hooks.stopReason` says why a run ended early.
+   */
+  async runAutomatic(card: DemoCard, gamerId: string, discovery: SaveDiscovery, included: SaveFile[], hooks: DemoRunHooks): Promise<SaveBackupSession> {
+    const plan: Plan = {
+      id: crypto.randomUUID(), cardId: card.record!.cardId, libraryId: this.state.library!.id, gamerId, gamerSource: 'assigned',
+      card: this.source(card), discovery,
+    };
+    return this.capture(plan, card, gamerId, included, hooks, 'automatic');
+  }
+
+  private async capture(plan: Plan, card: DemoCard, gamerId: string, included: SaveFile[], hooks: DemoRunHooks, purpose: 'backup' | 'automatic'): Promise<SaveBackupSession> {
     const startedAt = nowIso();
     const store = this.store(gamerId);
     const latest = new Map<string, { entry: SessionEntry; session: SaveBackupSession }>();
@@ -208,7 +224,7 @@ export class DemoSaveBackups {
         hooks.progress({ done: index, total: included.length, path: file.path, bytes: bytesCopied });
         await hooks.step();
         if (hooks.cancelled()) {
-          interruption = 'Save backup cancelled.';
+          interruption = hooks.stopReason?.() ?? 'Save backup cancelled.';
         } else {
           const previous = latest.get(lineage(plan.cardId, file.profile, file.path));
           const sha = demoCardSaveSha(card, file);
@@ -245,7 +261,7 @@ export class DemoSaveBackups {
     const counts: SessionCounts = { new: 0, changed: 0, unchanged: 0, failed: 0, missing: 0, notSelected: 0, notCopied: 0 };
     for (const item of entries) counts[item.outcome]++;
     const session: SaveBackupSession = {
-      format: 'ROMnomicon-SaveSession', version: 1, id: crypto.randomUUID(), libraryId: plan.libraryId, gamerId,
+      format: 'ROMnomicon-SaveSession', version: purpose === 'automatic' ? 2 : 1, id: crypto.randomUUID(), libraryId: plan.libraryId, gamerId,
       gamerSource: plan.gamerSource, card: plan.card,
       rule: plan.discovery.rule && {
         id: plan.discovery.rule.id, label: plan.discovery.rule.label, verifiedRelease: plan.discovery.rule.verifiedRelease,
@@ -254,6 +270,7 @@ export class DemoSaveBackups {
       catalogVersion: plan.discovery.catalogVersion, startedAt, finishedAt: nowIso(), finishedMs: this.nextFinishedMs(),
       status: interruption ? 'interrupted' : counts.failed || plan.discovery.truncated ? 'partial' : 'complete',
       interruption, counts, bytesCopied, blobsAdded, blobsReused, warnings: [...plan.discovery.warnings], entries,
+      ...(purpose === 'automatic' ? { purpose, restore: null } : {}),
     };
     store.sessions.push(session);
     return session;

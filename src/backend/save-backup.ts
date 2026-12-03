@@ -62,7 +62,8 @@ export interface SaveBackupSummary {
   restore: string | null;
 }
 
-export type SessionPurpose = 'backup' | 'preRestore';
+/** `automatic`: started by the app-running monitor (session version 2). */
+export type SessionPurpose = 'backup' | 'automatic' | 'preRestore';
 
 /** Newest first. `issues` lists unreadable or newer session files, which were preserved and skipped. */
 export interface SaveBackupHistory { sessions: SaveBackupSummary[]; issues: string[]; }

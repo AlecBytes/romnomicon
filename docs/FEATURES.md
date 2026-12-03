@@ -61,7 +61,7 @@ Registered cards are remembered in local app data. That record holds the accepte
 The **Gamer** section of a registered card shows its [gamer](#gamers) for the active library and lets you choose another one or **Unassigned**. It works while the card is disconnected and needs an open managed library. Several cards can belong to the same gamer. Nothing is ever assigned automatically: a new card starts unassigned, the details dialog offers a **Gamer** choice when registering or editing, and registering a card again after **Forget card…** does not bring back its earlier gamer.
 
 - **Shared card (manual backups only)** marks a card several people use. A shared card can also have no gamer.
-- **Allow automatic backups** is off by default and records the owner's choice for the planned automatic save backups, which are not available yet; [manual backups](#back-up-a-cards-saves) are. It can be turned on only for a non-shared card with an active gamer, as a separate step after the gamer is assigned. Choosing another gamer turns it off. After **This is the same card** accepts a new Windows volume identity, the card asks you to **Confirm automatic backups** again. A duplicate card ID, a changed identity, or an archived, missing or unreadable gamer blocks it.
+- **Allow automatic backups** is off by default. When it is on, ROMnomicon [backs up the card automatically](#automatic-backups) each time it is connected while the app is open. It can be turned on only for a non-shared card with an active gamer, as a separate step after the gamer is assigned. Choosing another gamer turns it off. After **This is the same card** accepts a new Windows volume identity, the card asks you to **Confirm automatic backups** again. A duplicate card ID, a changed identity, or an archived, missing or unreadable gamer blocks it.
 - An archived gamer stays on the card with an **Archived** badge and a warning; a gamer that no longer exists in the library shows as missing. Neither is replaced with another gamer.
 - Assignments belong to one library. Switching libraries shows that library's assignments only, and changing the gamer later never relabels saves already kept for the previous gamer.
 
@@ -84,7 +84,7 @@ For a match, the scan result lists what it found: the firmware, its version and 
 
 ### Discover saves on a card
 
-Save discovery finds a card's progress files. [Back up a card's saves](#back-up-a-cards-saves) runs it during the review, and it is also available to the backend and the web demo on its own through `discover_card_saves`. The [Saves](#saves) page browses the backups and [restores](#restore-a-save) them. Automatic backups belong to a later phase of [#27](https://github.com/AlecBytes/romnomicon/issues/27).
+Save discovery finds a card's progress files. [Back up a card's saves](#back-up-a-cards-saves) runs it during the review, and it is also available to the backend and the web demo on its own through `discover_card_saves`. The [Saves](#saves) page browses the backups and [restores](#restore-a-save) them. [Automatic backups](#automatic-backups) use it too.
 
 - It works only on a registered, connected card. The card is found by its card ID and the accepted Windows volume identity, and its `card.json` must still carry that ID. The firmware, version, slot and ROM folder come from the card's saved details. It never runs **Scan Card**.
 - Rules exist for OnionOS, MinUI, TortOS and generic RetroArch (with an explicitly named `retroarch.cfg`). Allium, Adam and other firmware are reported as unsupported. Up to 32 custom card-relative save folders can be added to any request. Every rule is based on upstream sources and is still pending confirmation on a real card; results say so, and warn when the card's firmware version differs from the release a rule was checked against.
@@ -104,7 +104,7 @@ The **Save backups** section of a registered card lists the latest backup sessio
 
 Backups only read the card; its files, `card.json` and last upload time never change. Each gamer's backups are kept in the library's `Saves/<gamer ID>` folder, apart from everyone else's. Contents are stored once per gamer, named by their SHA-256, so an unchanged save adds no new version, and a save that returns to an earlier state reuses the stored copy. Every session records the card's whole save inventory, including files not selected, and keeps the source card's ID, name, device, firmware and version, the gamer and whether that gamer was a one-time choice, each file's modification time on the card, the backup time, size and hash. Histories are kept per source card and firmware profile, so two cards with different progress for the same game never overwrite each other. A save deleted from the card is reported as missing and its earlier versions stay.
 
-A file that cannot be read safely (gone, changed type, a link or hard link, or larger than 256 MiB) fails on its own and makes the session **Partial**. A cancellation, card removal or a library write failure stops the session: files already copied and verified are kept and the session is **Interrupted**, or nothing is recorded when nothing was copied. The library drive needs room for the selection plus a small margin before anything is copied. Nothing is cleaned up automatically yet, and **Delete library…** and **Rebuild from files** keep the `Saves` folder. **View in Saves** opens the [Saves](#saves) page filtered to the card.
+A file that cannot be read safely (gone, changed type, a link or hard link, or larger than 256 MiB) fails on its own and makes the session **Partial**. A cancellation, card removal or a library write failure stops the session: files already copied and verified are kept and the session is **Interrupted**, or nothing is recorded when nothing was copied. The library drive needs room for the selection plus a small margin before anything is copied. Nothing is cleaned up unless you set a [retention policy](#save-backup-settings), and **Delete library…** and **Rebuild from files** keep the `Saves` folder. **View in Saves** opens the [Saves](#saves) page filtered to the card.
 
 ## Saves
 
@@ -119,6 +119,14 @@ A file that cannot be read safely (gone, changed type, a link or hard link, or l
 - **Remove from history…:** choose historical versions and review the preview. The latest version and pinned versions are always kept (unpin first). Removed versions are hidden from the history; their stored copies stay in the library until retention cleanup ([#33](https://github.com/AlecBytes/romnomicon/issues/33)).
 
 Labels, notes, pins, associations and removals are kept as separate edit records in `Saves/<gamer ID>/edits`; the backup records themselves are never changed. Unreadable or newer backup and edit files are listed as issues and left untouched.
+
+### Automatic backups
+
+While ROMnomicon is open it watches for registered cards being connected, about every five seconds. It needs no service, never scans for firmware and never restores. Cards already connected when the app starts count once. Moving the same mounted card to another drive letter is not a new connection; removing and reinserting it is. Each connection is backed up at most once, and confirming automatic backups on a connected card backs it up once right away.
+
+A connected card is backed up only when automatic backups are confirmed for it, its gamer is active and explicitly assigned (never shared or chosen automatically), the active library is the one it was confirmed for, its identity is unchanged and discovery finds its save rule. Only the active firmware profile is backed up; a card whose active profile is unclear (such as OnionOS with both guest and main profiles present) or in guest mode is skipped, as is a card with no saves. Each skip records its reason. The backup is the same as a manual backup of every save and state in that profile, recorded as an **Automatic** session for the card's gamer. When another card or library job is running, the backup waits for up to ten minutes. Ejecting the card or closing the app interrupts it honestly.
+
+The card's **Gamer** section shows the automatic backup state, the last attempt with its outcome and reason, and the last successful backup. **Back up now** runs one attempt immediately. Manual backups stay available. A quick removal and reinsertion between two checks can go unnoticed.
 
 ### Restore a save
 
@@ -238,6 +246,17 @@ The **Gamers** section manages the people whose game progress ROMnomicon keeps a
 **Archive…** asks for confirmation, then hides the gamer from assignment lists without deleting anything: the profile and its saves stay in the library, cards keep the assignment and show it as archived, and their automatic-backup choices are turned off. **Archived gamers** lists them with **Restore**. Gamers cannot be deleted.
 
 Gamers belong to the active managed library and are stored in `Saves/catalog.json` at the library root, next to `Roms` and `.romnomicon`. Without a library the section asks you to create or open one. The catalog is created with the first gamer, records which library owns it, and is not part of the ROM index, so **Rebuild from files**, **Delete library…** and losing the app's settings leave it in place. If the library folder already has a `Saves` folder that ROMnomicon did not create, or the catalog is unreadable or from a newer version, the section explains the problem, keeps the files and makes no changes. A catalog that belongs to another library, for example after moving the `Saves` folder into a new library, hides its gamers until you choose **Review Saves catalog…** and confirm **Reattach Saves catalog**. Gamer IDs are kept and the previous owner is recorded. A change to the catalog after the review cancels the confirmation.
+
+### Save backup settings
+
+**Save backups** in Settings applies to the active library.
+
+- **Retention:** **Keep N versions per save** (default 20, from 1 to 1000) or **Keep every version**, and optionally **Remove versions older than N days**. Limits apply to each history line separately, never to a card's whole inventory. The latest version, pinned versions and the originals saved before a failed or incomplete restore are always kept, and a version is kept or removed with its companion files; a version whose stored companions are incomplete is kept and flagged. Versions already removed from history are included so their stored copies can be freed.
+- **Save policy** never removes anything. **Preview cleanup…** lists the versions that would go, the stored copies and bytes freed, what is kept because it is pinned or latest, and incomplete versions; **Clean up now** applies it with progress. Removed versions leave the history, and stored copies no kept version uses are deleted permanently.
+- **Apply this policy automatically after each complete backup** needs a preview of the same limits first. It runs only after a complete backup, never after a partial or interrupted one.
+- The storage table shows each gamer's sessions, versions, stored copies and bytes, including copies no session uses (left by interrupted backups; cleanup removes them). **Check stored saves** re-reads every stored copy and reports damaged and missing ones with the saves they affect. It changes nothing.
+
+Cleanup works one gamer at a time inside the library's `Saves` folder, writes the removals before deleting anything, records a journal so an interrupted cleanup finishes next time, skips a gamer whose history has unreadable files, and never touches cards. Older ROMnomicon builds do not understand retention removals; do not use them on a cleaned library.
 
 ## Related specifications
 

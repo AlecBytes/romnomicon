@@ -43,6 +43,11 @@ fn start(job_id: u32) -> Outcome<Arc<AtomicBool>> {
     Ok(cancelled)
 }
 
+/// Whether a restore review or run is in progress.
+pub(crate) fn restore_active() -> bool {
+    RESTORE.lock().map_or(true, |active| active.is_some())
+}
+
 fn finish() -> Outcome<()> {
     *RESTORE.lock().map_err(|_| "Save restore is unavailable.")? = None;
     Ok(())

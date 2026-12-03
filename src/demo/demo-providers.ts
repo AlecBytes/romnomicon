@@ -17,6 +17,7 @@ export function provideBackend(): Provider[] {
       backend.reset();
       window.location.reload();
     },
+    setCardConnected: (cardId, connected) => backend.setCardConnected(cardId, connected),
   };
   return [
     { provide: DemoBackend, useValue: backend },

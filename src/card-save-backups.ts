@@ -59,6 +59,8 @@ export class CardSaveBackups implements OnChanges {
   @Input() problem = '';
   /** Another card job is running. */
   @Input() disabled = false;
+  /** Changes when an automatic backup of this card finishes, so the history reloads. */
+  @Input() refreshKey = '';
   @Output() activity = new EventEmitter<string>();
   /** Open this card's history on the Saves page. */
   @Output() viewSaves = new EventEmitter<string>();
@@ -90,6 +92,7 @@ export class CardSaveBackups implements OnChanges {
   ngOnChanges(changes: SimpleChanges) {
     const key = this.usable && this.card.registered ? this.card.cardId : null;
     if ((changes['card'] || changes['usable']) && key !== this.loadedFor) void this.loadHistory();
+    else if (changes['refreshKey'] && !changes['refreshKey'].firstChange && key) void this.loadHistory();
   }
 
   get assignable() { return this.gamers.filter(gamer => !gamer.archived); }

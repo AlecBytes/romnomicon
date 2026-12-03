@@ -13,6 +13,7 @@ import { libraryDisplayDefaults } from '../library-display';
 import { artReference, artworkPacket, fetchArt, referenceEntry } from './demo-artwork';
 import { compareInventories, compareList, Inventory, type CompareOutcome, type SideItem } from './demo-compare';
 import { DemoGamers } from './demo-gamers';
+import { DemoSaveAutomation } from './demo-save-automation';
 import { DemoSaveBackups } from './demo-save-backups';
 import { DemoSavesLibrary } from './demo-saves-library';
 import { DemoSaveRestore } from './demo-save-restore';
@@ -114,6 +115,7 @@ export class DemoBackend extends Backend {
   private readonly saveBackups: DemoSaveBackups;
   private readonly savesLibrary: DemoSavesLibrary;
   private readonly saveRestore: DemoSaveRestore;
+  private readonly automation: DemoSaveAutomation;
 
   constructor(
     readonly state = new DemoState(),
@@ -125,6 +127,35 @@ export class DemoBackend extends Backend {
     this.saveBackups = new DemoSaveBackups(state, this.gamers);
     this.savesLibrary = new DemoSavesLibrary(state, this.gamers);
     this.saveRestore = new DemoSaveRestore(state, this.gamers, this.saveBackups, this.savesLibrary);
+    this.automation = new DemoSaveAutomation(state, this.gamers, this.saveBackups, this.savesLibrary, {
+      pause: ms => this.pause(ms),
+      stepMs: () => this.timing.stepMs,
+      busy: () => this.running('backup') || this.running('restore') || this.running('maintenance'),
+      startJob: (kind, id) => {
+        const { job, done } = this.startJob(kind, id);
+        return { cancelled: () => job.cancelled, done };
+      },
+    });
+  }
+
+  /** `DemoMode.setCardConnected`: simulates removing or inserting a registered card. */
+  async setCardConnected(cardId: string, connected: boolean) {
+    await this.pause(this.timing.latencyMs);
+    this.automation.setConnected(cardId, connected);
+    if (!connected) this.dropSessionsFor(this.state.cardById(cardId));
+  }
+
+  /** Resolves once every automatic backup attempt started so far has finished. */
+  automationIdle() {
+    return this.automation.idle();
+  }
+
+  /** A removed card ends any comparison that uses it, like an eject. */
+  private dropSessionsFor(card: DemoCard | null) {
+    const root = card?.volume?.root;
+    const destination = this.session?.destination;
+    const source = this.session?.source;
+    if (root && ((destination?.kind === 'card' && destination.root === root) || (source?.kind === 'card' && source.root === root))) this.session = null;
   }
 
   /** Restores the seed and cancels running jobs. */
@@ -139,6 +170,7 @@ export class DemoBackend extends Backend {
     this.saveBackups.reset();
     this.savesLibrary.reset();
     this.saveRestore.reset();
+    this.automation.reset();
     this.state.reset();
   }
 
@@ -501,7 +533,11 @@ export class DemoBackend extends Backend {
     restore_gamer: ({ id }) => this.gamers.setArchived(id, false),
     preview_saves_reattach: () => this.gamers.previewReattach(),
     reattach_saves: ({ token }) => this.gamers.reattach(token),
-    set_card_gamer: ({ cardId, gamerId, shared, autoBackup }) => this.gamers.assign(this.state.cardById(cardId), gamerId, shared, autoBackup),
+    set_card_gamer: ({ cardId, gamerId, shared, autoBackup }) => {
+      this.gamers.assign(this.state.cardById(cardId), gamerId, shared, autoBackup);
+      // Confirming automatic backups on a connected card counts as its connection.
+      if (autoBackup) this.automation.confirmed(cardId);
+    },
     detect_card_firmware: async ({ root, identity, jobId }) => {
       const card = this.state.mountedCard(root, identity);
       if (card.registered) fail('This card is already registered on this PC. Its details can be edited instead.');
@@ -558,9 +594,12 @@ export class DemoBackend extends Backend {
       if (this.running('backup')) fail('A save backup is already running.');
       const { job, done } = this.startJob('backup', jobId);
       try {
-        return await this.saveBackups.run(planId, gamerId, selected, {
+        const session = await this.saveBackups.run(planId, gamerId, selected, {
           step: () => this.pause(this.timing.stepMs), cancelled: () => job.cancelled, progress,
         });
+        // A complete manual backup also applies the approved policy when automatic cleanup is on.
+        if (session.status === 'complete') this.automation.afterBackup(gamerId);
+        return session;
       } finally {
         done();
       }
@@ -605,6 +644,17 @@ export class DemoBackend extends Backend {
       }
     },
     cancel_save_restore: ({ jobId }) => this.cancelJob('restore', jobId),
+
+    // ----- Automatic backups, retention and storage (simulated over the in-memory histories) -----
+    save_automation_status: () => this.automation.status(),
+    retry_auto_backup: ({ cardId }) => this.automation.retry(cardId),
+    retention_policy: () => this.automation.policy(),
+    set_retention_policy: ({ policy, cleanupToken }) => this.automation.setPolicy(policy, cleanupToken),
+    preview_save_cleanup: ({ policy }) => this.automation.previewCleanup(policy),
+    run_save_cleanup: ({ token, jobId, progress }) => this.automation.runCleanup(token, jobId, progress),
+    save_storage_report: () => this.automation.storageReport(),
+    verify_save_storage: ({ jobId, progress }) => this.automation.verify(jobId, progress),
+    cancel_save_maintenance: ({ jobId }) => this.cancelJob('maintenance', jobId),
 
     // ----- Compare, copy and removal -----
     scan_directory_layout: ({ path }) => this.layout(this.state.directoryAt(path)),

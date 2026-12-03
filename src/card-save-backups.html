@@ -14,6 +14,7 @@
             <span class="badge" [class.match]="session.status === 'complete'" [class.warn]="session.status !== 'complete'">{{statusLabel(session.status)}}</span>
             <span><strong>{{formatCardTime(session.finishedAt)}}</strong> for {{gamerName(session.gamerId)}}@if (session.gamerSource === 'override') { <small class="muted"> (one-time choice)</small> }</span>
             @if (session.purpose === 'preRestore') { <span class="badge">Pre-restore backup</span> }
+            @if (session.purpose === 'automatic') { <span class="badge">Automatic</span> }
             <small class="muted">{{countsLine(session)}}</small>
           </li>
         }

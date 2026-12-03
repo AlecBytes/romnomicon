@@ -461,7 +461,7 @@ fn removal_keeps_the_latest_and_pinned_versions_and_revalidates() {
         gamer_id: gamer.clone(),
         at: crate::cards::now_utc(),
         at_ms: u64::MAX / 2,
-        change: Change::Remove { line: id.split_once('|').unwrap().1.into(), sessions: vec![v3.id.clone()] },
+        change: Change::Remove { line: id.split_once('|').unwrap().1.into(), sessions: vec![v3.id.clone()], reason: None },
     };
     fs::write(dir.join(format!("{}.json", edit.id)), serde_json::to_vec(&edit).unwrap()).unwrap();
     assert_eq!(ids(&line(&scope, &id).unwrap()), vec![v3.id.as_str()]);

@@ -1,0 +1,190 @@
+<section class="panel settings-section save-backup-settings" aria-labelledby="settings-save-backups-title">
+  <header class="settings-section-header">
+    <h2 id="settings-save-backups-title">Save backups</h2>
+    <p class="muted">How many older versions of each save the library keeps. The latest and pinned versions are always kept, and nothing is removed until you clean up or turn on automatic cleanup.</p>
+  </header>
+  @if (busy) { <p class="message" role="status">{{busy}}</p> }
+  @if (error) { <p class="message error" role="alert">{{error}}</p> }
+  @if (notice && !busy) { <p class="message" role="status">{{notice}}</p> }
+
+  @if (loadError) {
+    <p class="setup-note">{{loadError}}</p>
+  } @else if (policy) {
+    <p class="muted retention-summary">{{policySummary(policy)}}</p>
+    <form class="retention-form" (submit)="$event.preventDefault(); save()" aria-label="Retention policy">
+      <fieldset class="retention-choice">
+        <legend>Versions per save</legend>
+        <div class="retention-option">
+          <label class="card-gamer-check"><input type="radio" name="retention-keep" [checked]="!draft.keepAll" (change)="setKeepAll(false)" [disabled]="!!busy || running"> Keep</label>
+          <input id="retention-versions" type="number" inputmode="numeric" [attr.min]="minVersions" [attr.max]="maxVersions" step="1"
+            aria-label="Versions to keep per save" [attr.aria-invalid]="versionsError ? 'true' : null"
+            [attr.aria-describedby]="versionsError ? 'retention-versions-error' : null"
+            [value]="draft.versions" (input)="draft.versions = $any($event.target).value; draft.keepAll = false" [disabled]="!!busy || running">
+          <span>versions per save</span>
+        </div>
+        @if (versionsError) { <small id="retention-versions-error" class="setup-note error">{{versionsError}}</small> }
+        <label class="card-gamer-check"><input type="radio" name="retention-keep" [checked]="draft.keepAll" (change)="setKeepAll(true)" [disabled]="!!busy || running"> Keep every version</label>
+      </fieldset>
+      <div class="retention-option">
+        <label class="card-gamer-check"><input type="checkbox" [checked]="draft.ageLimit" (change)="draft.ageLimit = $any($event.target).checked" [disabled]="!!busy || running"> Remove versions older than</label>
+        <input id="retention-days" type="number" inputmode="numeric" min="1" [attr.max]="maxDays" step="1" aria-label="Age limit in days"
+          [attr.aria-invalid]="daysError ? 'true' : null" [attr.aria-describedby]="daysError ? 'retention-days-error' : null"
+          [value]="draft.days" (input)="draft.days = $any($event.target).value" [disabled]="!!busy || running || !draft.ageLimit">
+        <span>days</span>
+      </div>
+      @if (daysError) { <small id="retention-days-error" class="setup-note error">{{daysError}}</small> }
+      <label class="card-gamer-check"><input type="checkbox" [checked]="draft.autoCleanup" (change)="draft.autoCleanup = $any($event.target).checked"
+        [disabled]="!!busy || running || (!draft.autoCleanup && !autoCleanupAllowed)" aria-describedby="retention-auto-hint">
+        Apply this policy automatically after each complete backup</label>
+      <small id="retention-auto-hint" class="muted">
+        @if (draft.autoCleanup && !autoCleanupAllowed) {
+          <span class="error-text">Preview the cleanup for this policy first.</span>
+        } @else if (!autoCleanupAllowed) {
+          Preview the cleanup for this policy first to turn this on.
+        } @else {
+          Runs only after a backup finishes completely, never after a partial or stopped one.
+        }
+      </small>
+      <div class="actions">
+        <button type="button" (click)="openPreview(cleanupDialog)" [disabled]="!!busy || running || !draftPolicy">Preview cleanup…</button>
+        <button type="submit" class="primary" [disabled]="!canSave">Save policy</button>
+      </div>
+    </form>
+  }
+
+  <section class="save-storage" aria-labelledby="save-storage-title">
+    <h3 id="save-storage-title">Storage</h3>
+    @if (storageError) {
+      <p class="setup-note">{{storageError}}</p>
+    } @else if (storage; as report) {
+      @if (report.gamers.length) {
+        <table class="storage-table" aria-labelledby="save-storage-title">
+          <thead><tr><th scope="col">Gamer</th><th scope="col">Versions</th><th scope="col">Stored files</th><th scope="col">Size</th></tr></thead>
+          <tbody>
+            @for (gamer of report.gamers; track gamer.gamerId) {
+              <tr>
+                <th scope="row">{{gamer.name}}@if (gamer.archived) { <span class="badge">Archived</span> }</th>
+                <td>{{gamer.versions}}</td>
+                <td>{{gamer.blobs}}@if (gamer.unreferencedBlobs) { <small class="muted"> ({{gamer.unreferencedBlobs}} unused)</small> }</td>
+                <td>{{formatSize(gamer.bytes)}}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p class="muted">{{formatSize(report.totalBytes)}} in total.@if (report.gamers.some(gamer => gamer.unreferencedBytes > 0)) { Unused files, such as leftovers of stopped backups, are removed by the next cleanup. }</p>
+      } @else {
+        <p class="muted">No gamers yet, so nothing is stored.</p>
+      }
+      @for (issue of report.issues; track issue) { <small class="setup-note error">{{issue}}</small> }
+    } @else {
+      <p class="muted">Checking…</p>
+    }
+
+    <div class="backup-actions">
+      <button type="button" (click)="checkStorage()" [disabled]="!!busy || running || !storage">Check stored saves</button>
+      <small class="muted">Re-reads every stored file and compares it with its recorded fingerprint. Nothing is changed.</small>
+    </div>
+    @if (checkingStorage) {
+      <div class="scan-progress" role="status">
+        <progress aria-label="Stored files checked" [value]="integrityProgress?.done ?? 0" [max]="integrityProgress?.total || 1"></progress>
+        <span>{{integrityProgress?.done ?? 0}} of {{integrityProgress?.total ?? 0}} stored files checked</span>
+        <button type="button" (click)="cancel()" [disabled]="cancelPending">{{cancelPending ? 'Cancelling…' : 'Cancel check'}}</button>
+      </div>
+    }
+    @if (integrityError) { <p class="message error" role="alert">{{integrityError}}</p> }
+    @if (integrity; as check) {
+      <div class="integrity-report" role="status">
+        @if (!check.damaged.length && !check.missing.length) {
+          <p class="message">All {{check.checked}} stored {{check.checked === 1 ? 'file is' : 'files are'}} intact.@if (check.unreferenced) { {{check.unreferenced}} {{check.unreferenced === 1 ? 'is' : 'are'}} no longer used and will be removed by the next cleanup. }</p>
+        } @else {
+          <p class="message error">{{check.checked}} stored files checked: {{check.damaged.length}} damaged, {{check.missing.length}} missing.</p>
+          <ul class="integrity-problems">
+            @for (item of check.damaged; track item.gamerId + item.sha256) {
+              <li>Damaged for {{gamerName(item.gamerId)}}: affects {{item.lineIds.length}} {{item.lineIds.length === 1 ? 'save' : 'saves'}}</li>
+            }
+            @for (item of check.missing; track item.gamerId + item.sha256) {
+              <li>Missing for {{gamerName(item.gamerId)}}: affects {{item.lineIds.length}} {{item.lineIds.length === 1 ? 'save' : 'saves'}}</li>
+            }
+          </ul>
+          <small class="muted">Nothing was changed. Back up the affected cards again to store fresh copies.</small>
+        }
+        @for (issue of check.issues; track issue) { <small class="setup-note error">{{issue}}</small> }
+      </div>
+    }
+  </section>
+</section>
+
+<dialog #cleanupDialog class="save-backup-dialog" aria-labelledby="save-cleanup-title" (cancel)="onDialogCancel($event)">
+  <form method="dialog">
+    <h2 id="save-cleanup-title">Clean up save history</h2>
+    @switch (cleanupStep) {
+      @case ('loading') {
+        <div class="scan-progress" role="status"><progress aria-label="Reviewing the cleanup"></progress><span>Reviewing what this policy would remove…</span></div>
+      }
+      @case ('review') {
+        @if (preview; as plan) {
+          <p class="muted">{{policySummary(plan.policy)}}</p>
+          @if (!plan.token) {
+            <p class="message" role="status">Nothing to remove. Every version is within this policy.</p>
+          } @else {
+            <p class="message" role="status">{{plan.versionCount}} {{plan.versionCount === 1 ? 'version' : 'versions'}} would leave the history, freeing {{formatSize(plan.bytes)}} ({{plan.blobs}} stored {{plan.blobs === 1 ? 'file' : 'files'}}).</p>
+          }
+          <dl class="card-config backup-counts">
+            <div><dt>Versions to remove</dt><dd>{{plan.versionCount}}</dd></div>
+            <div><dt>Space freed</dt><dd>{{formatSize(plan.bytes)}}</dd></div>
+            <div><dt>Kept: pinned</dt><dd>{{plan.keptPinned}}</dd></div>
+            <div><dt>Kept: latest</dt><dd>{{plan.keptLatest}}</dd></div>
+          </dl>
+          @if (plan.keptPinned || plan.keptLatest) {
+            <small class="muted">Pinned versions and the latest version of each save are kept even when they are over a limit.</small>
+          }
+          @if (plan.incomplete.length) {
+            <details class="backup-notes" open>
+              <summary>Incomplete versions kept ({{plan.incomplete.length}})</summary>
+              <ul>@for (item of plan.incomplete; track item.lineId + item.sessionId) { <li class="error">{{item.title}}: {{item.message}}</li> }</ul>
+            </details>
+          }
+          @if (plan.versions.length) {
+            <ul class="backup-groups cleanup-versions" aria-label="Versions that would be removed">
+              @for (item of plan.versions.slice(0, 100); track item.lineId + item.sessionId) {
+                <li class="cleanup-version">
+                  <span class="backup-group-main">
+                    <strong>{{item.title}}</strong>
+                    <small class="muted">{{formatCardTime(item.capturedAt)}} · {{gamerName(item.gamerId)}} · {{item.cardName}} · {{formatSize(item.size)}}</small>
+                  </span>
+                  <span class="badge">{{reasonLabel(item.reason)}}</span>
+                </li>
+              }
+            </ul>
+            @if (plan.versionCount > 100) { <small class="muted">And {{plan.versionCount - 100}} more.</small> }
+          }
+          <div class="dialog-actions">
+            <button type="submit" value="cancel" autofocus>Close</button>
+            <button type="button" class="primary" (click)="cleanUp()" [disabled]="!plan.token">Clean up now</button>
+          </div>
+        }
+      }
+      @case ('running') {
+        <div class="scan-progress" role="status">
+          <progress aria-label="Cleanup progress" [value]="cleanupProgress?.done ?? 0" [max]="cleanupProgress?.total || 1"></progress>
+          <span>{{cleanupProgress?.phase === 'contents' ? 'Deleting unused stored files' : 'Removing versions from the history'}}: {{cleanupProgress?.done ?? 0}} of {{cleanupProgress?.total ?? 0}}</span>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" (click)="cancel()" [disabled]="cancelPending">{{cancelPending ? 'Cancelling…' : 'Cancel cleanup'}}</button>
+        </div>
+      }
+      @case ('report') {
+        @if (cleanupReport; as report) {
+          <p class="message" role="status">Cleanup finished: {{report.versionsRemoved}} {{report.versionsRemoved === 1 ? 'version' : 'versions'}} removed, {{report.blobsDeleted}} stored {{report.blobsDeleted === 1 ? 'file' : 'files'}} deleted, {{formatSize(report.bytesFreed)}} freed.</p>
+          @for (issue of report.issues; track issue) { <p class="setup-note error">{{issue}}</p> }
+          <small class="muted">Saves on SD cards were not touched.</small>
+        }
+        <div class="dialog-actions"><button type="submit" value="close" class="primary" autofocus>Close</button></div>
+      }
+      @case ('failed') {
+        <p class="message error" role="alert">{{cleanupError}}</p>
+        <div class="dialog-actions"><button type="submit" value="close" class="primary" autofocus>Close</button></div>
+      }
+    }
+  </form>
+</dialog>
