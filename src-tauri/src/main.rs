@@ -12,6 +12,7 @@ mod gamers;
 mod library_display;
 mod managed;
 mod saves;
+mod saves_automation;
 mod saves_page;
 mod saves_restore;
 #[cfg(windows)]
@@ -119,6 +120,9 @@ struct Settings {
     cards: BTreeMap<String, CardBinding>,
     #[serde(default)]
     devices: BTreeMap<String, DeviceProfile>,
+    /// Save retention policy per managed library: library ID to policy.
+    #[serde(default, deserialize_with = "saves_automation::lenient_policies", skip_serializing_if = "BTreeMap::is_empty")]
+    retention: BTreeMap<String, core::saves::retention::RetentionPolicy>,
     #[cfg(windows)]
     #[serde(default)]
     scraper: scrape::Preferences,
@@ -151,6 +155,9 @@ struct CardBinding {
     /// Gamer assignment per managed library: library ID to assignment.
     #[serde(default, deserialize_with = "gamers::lenient_assignments", skip_serializing_if = "BTreeMap::is_empty")]
     gamers: BTreeMap<String, gamers::CardAssignment>,
+    /// Automatic-backup attempts per managed library: library ID to the last attempt and success.
+    #[serde(default, deserialize_with = "saves_automation::lenient_records", skip_serializing_if = "BTreeMap::is_empty")]
+    auto_backups: BTreeMap<String, saves_automation::AutoBackupRecord>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -177,6 +184,7 @@ impl Default for Settings {
             profiles: Vec::new(),
             cards: BTreeMap::new(),
             devices: BTreeMap::new(),
+            retention: BTreeMap::new(),
             #[cfg(windows)]
             scraper: scrape::Preferences::default(),
         }
@@ -653,6 +661,8 @@ async fn eject_sd_card(
         let _operation = state.card_write.try_lock().map_err(|_| {
             "Wait for the current SD card operation to finish, then try Eject again."
         })?;
+        // A running automatic backup of this card stops and records an interrupted session.
+        let _ejecting = saves_automation::ejecting(&root);
         let _exclusive = state
             .card_access
             .write()
@@ -1945,6 +1955,7 @@ fn main() {
                 card_access: RwLock::new(()),
                 artwork: Mutex::new(ArtworkRegistry::default()),
             });
+            saves_automation::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -2039,6 +2050,15 @@ fn main() {
             saves_restore::preview_save_restore,
             saves_restore::run_save_restore,
             saves_restore::cancel_save_restore,
+            saves_automation::save_automation_status,
+            saves_automation::retry_auto_backup,
+            saves_automation::retention_policy,
+            saves_automation::set_retention_policy,
+            saves_automation::preview_save_cleanup,
+            saves_automation::run_save_cleanup,
+            saves_automation::save_storage_report,
+            saves_automation::verify_save_storage,
+            saves_automation::cancel_save_maintenance,
             preview_copy_folders,
             copy_roms,
             preview_bios,
@@ -2046,6 +2066,11 @@ fn main() {
             preview_removal,
             remove_unlisted
         ])
-        .run(tauri::generate_context!())
-        .expect("Could not start ROMnomicon");
+        .build(tauri::generate_context!())
+        .expect("Could not start ROMnomicon")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                saves_automation::stop();
+            }
+        });
 }

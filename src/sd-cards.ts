@@ -1,5 +1,6 @@
 import { afterNextRender, ChangeDetectorRef, Component, ElementRef, EventEmitter, HostListener, inject, Injector, Input, OnDestroy, OnInit, Output } from '@angular/core';
-import { Backend, NativePlatform } from './backend/backend';
+import { Backend, DemoMode, NativePlatform } from './backend/backend';
+import type { AutoBackupAttempt, AutoBackupCardStatus, AutoBackupOutcome, SaveAutomationStatus } from './backend/save-automation';
 import {
   cardRoles, cardSlots, driveLetter, ejectCard, firmwareOptions, formatBytes, formatCardCapacity, formatCardTime,
   type CardFile, type CardRecord, type CardSaveResult, type CardsOverview, type CardStatus, type CardView,
@@ -27,6 +28,20 @@ const groupLabels: Record<CardGroupId, string> = { connected: 'Connected', unreg
 
 /** Storage figures for the selected card; values are null when Windows reported nothing. */
 interface StorageFacts { state: 'live' | 'lastKnown' | 'unknown'; used: string | null; free: string | null; total: string | null; percent: number | null; }
+
+/** How often the page refreshes automatic backup status while it is open. */
+export const AUTOMATION_POLL_MS = 3000;
+
+const autoStateLabels: Record<AutoBackupCardStatus['state'], string> = {
+  idle: 'Waiting for the card to be connected',
+  queued: 'Queued until another job finishes',
+  running: 'Backing up now…',
+  waitingForConnection: 'Done for this connection. Runs again the next time the card is connected.',
+};
+
+const autoOutcomeLabels: Record<AutoBackupOutcome, string> = {
+  backedUp: 'Backed up', unchanged: 'No changes', partial: 'Partly backed up', interrupted: 'Interrupted', skipped: 'Skipped', failed: 'Failed',
+};
 
 const statusLabels: Record<CardStatus, string> = {
   connected: 'Connected', disconnected: 'Disconnected', unregistered: 'Not registered',
@@ -60,6 +75,8 @@ export class SdCards implements OnInit, OnDestroy {
   private readonly backend = inject(Backend);
   private readonly platform = inject(NativePlatform);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Present only in the web demo, which can simulate removing and inserting cards. */
+  readonly demo = inject(DemoMode, { optional: true });
 
   readonly firmwareOptions = firmwareOptions;
   readonly cardSlots = cardSlots;
@@ -70,6 +87,11 @@ export class SdCards implements OnInit, OnDestroy {
   readonly gamerBadge = gamerBadge;
 
   overview: CardsOverview | null = null;
+  /** Automatic backup status, refreshed every few seconds while the page is open. */
+  automation: SaveAutomationStatus | null = null;
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private polling = false;
+  private destroyed = false;
   /** The active library's gamers; `null` without a library. */
   gamers: GamersOverview | null = null;
   /** Gamer chosen in the details dialog; applied after the card details save. */
@@ -204,7 +226,10 @@ export class SdCards implements OnInit, OnDestroy {
     if (this.menuOpen && !(event.target as Element | null)?.closest('.card-menu-wrap')) this.closeMenu(false);
   }
 
-  ngOnInit() { void this.refresh(); }
+  ngOnInit() {
+    void this.refresh();
+    this.pollTimer = setInterval(() => void this.pollAutomation(), AUTOMATION_POLL_MS);
+  }
 
   async run(label: string, work: () => Promise<void>) {
     if (this.busy) return;
@@ -239,6 +264,7 @@ export class SdCards implements OnInit, OnDestroy {
       })) : Promise.resolve(null),
     ]);
     this.gamers = gamers;
+    void this.pollAutomation();
     this.revokeIcons();
     for (const card of overview.cards) {
       const url = card.drive?.icon ? iconBlobUrl(card.drive.icon) : null;
@@ -268,7 +294,12 @@ export class SdCards implements OnInit, OnDestroy {
     for (const url of this.icons.values()) URL.revokeObjectURL(url);
     this.icons.clear();
   }
-  ngOnDestroy() { this.revokeIcons(); }
+  ngOnDestroy() {
+    this.destroyed = true;
+    this.revokeIcons();
+    if (this.pollTimer !== null) clearInterval(this.pollTimer);
+    this.pollTimer = null;
+  }
 
   rowId(key: string) { return 'card-' + key.replace(/[^A-Za-z0-9_-]/g, '_'); }
   statusLabel(card: CardView) { return statusLabels[card.status]; }
@@ -414,6 +445,64 @@ export class SdCards implements OnInit, OnDestroy {
     const gamerId = card.gamer?.gamerId ?? null;
     return this.assignGamer(card, gamerId, false, enabled,
       enabled ? `Automatic backups are allowed for ${card.gamer?.name ?? 'this gamer'} on this card.` : 'Automatic backups are off for this card.');
+  }
+
+  // ----- Automatic backups -----
+
+  /** Refreshes automatic backup status quietly; failures leave the last status in place. */
+  async pollAutomation() {
+    if (!this.hasLibrary || this.polling || this.destroyed) return;
+    this.polling = true;
+    try {
+      this.automation = await this.backend.call('save_automation_status');
+    } catch {
+      // The next poll tries again; nothing on the page depends on it.
+    } finally {
+      this.polling = false;
+      this.cd.markForCheck();
+    }
+  }
+
+  autoStatus(card: CardView): AutoBackupCardStatus | null {
+    return this.automation?.cards.find(item => item.cardId === card.cardId) ?? null;
+  }
+  autoStateLabel(status: AutoBackupCardStatus, card: CardView) {
+    if (status.state === 'idle' && card.drive) return 'Ready for the next connection';
+    return autoStateLabels[status.state];
+  }
+  autoOutcomeLabel(attempt: AutoBackupAttempt) { return autoOutcomeLabels[attempt.outcome]; }
+  autoOutcomeClass(attempt: AutoBackupAttempt) {
+    return attempt.outcome === 'backedUp' || attempt.outcome === 'unchanged' ? 'match' : attempt.outcome === 'skipped' ? '' : 'warn';
+  }
+  /** Changes when a new attempt finishes, so the card's backup history reloads. */
+  autoRefreshKey(card: CardView) { return this.autoStatus(card)?.lastAttempt?.at ?? ''; }
+  canBackUpNow(card: CardView) {
+    const state = this.autoStatus(card)?.state;
+    return card.gamer?.autoBackup === 'ready' && card.status === 'connected' && !!card.drive && state !== 'queued' && state !== 'running';
+  }
+
+  backUpNow(card: CardView) {
+    const cardId = card.cardId;
+    if (!cardId) return;
+    return this.run('Starting an automatic backup…', async () => {
+      this.automation = await this.backend.call('retry_auto_backup', { cardId });
+      this.notice = `An automatic backup of ${this.title(card)} started. Its status updates here.`;
+    });
+  }
+
+  /** Demo only: simulates removing or inserting the card, then moves focus to the opposite control. */
+  simulateConnection(card: CardView, connected: boolean) {
+    const cardId = card.cardId;
+    const demo = this.demo;
+    if (!cardId || !demo) return;
+    return this.run(connected ? 'Inserting the card…' : 'Removing the card…', async () => {
+      await demo.setCardConnected(cardId, connected);
+      await this.load();
+      this.notice = connected
+        ? `${this.title(card)} was inserted (simulated).${card.gamer?.autoBackup === 'ready' ? ' An automatic backup starts.' : ''}`
+        : `${this.title(card)} was removed (simulated).`;
+      afterNextRender(() => document.getElementById('demo-connection-toggle')?.focus(), { injector: this.injector });
+    });
   }
 
   // ----- Card details -----

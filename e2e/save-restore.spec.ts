@@ -208,7 +208,8 @@ test('Restore a save… on SD Cards preselects the card as the destination', asy
   // A disconnected card cannot be a destination.
   await restoreDialog(page).getByRole('button', { name: 'Cancel' }).click();
   await nav(page, 'SD Cards');
-  await page.getByRole('button', { name: /^Retroid Pocket - Archive/ }).click();
+  // Scoped to the card navigator: the Saves page's rows may still be leaving the page.
+  await page.getByRole('region', { name: 'Card navigator' }).getByRole('button', { name: /^Retroid Pocket - Archive/ }).click();
   await expect(page.locator('section[aria-labelledby="card-backups-title"]').getByRole('button', { name: 'Restore a save…' })).toBeDisabled();
 });
 

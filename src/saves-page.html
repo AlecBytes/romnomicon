@@ -52,7 +52,7 @@
             <button type="button" class="saves-session-row" (click)="openSession(session.gamerId, session.id, sessionDialog)">
               <span class="badge" [class.match]="session.status === 'complete'" [class.warn]="session.status !== 'complete'">{{statusLabel(session.status)}}</span>
               <span class="saves-session-main">
-                <strong>{{formatCardTime(session.finishedAt)}}@if (session.purpose === 'preRestore') { <span class="badge">Pre-restore backup</span> }</strong>
+                <strong>{{formatCardTime(session.finishedAt)}}@if (session.purpose === 'preRestore') { <span class="badge">Pre-restore backup</span> }@if (session.purpose === 'automatic') { <span class="badge">Automatic</span> }</strong>
                 <small>{{gamerName(session.gamerId)}}@if (gamer(session.gamerId)?.archived) { (archived) } · {{session.card.name}}@if (!card(session.card.cardId)?.registered) { (forgotten card) }</small>
                 <small>{{countsLine(session)}}@if (session.warnings) { · {{session.warnings}} {{session.warnings === 1 ? 'warning' : 'warnings'}} }</small>
               </span>
@@ -295,6 +295,7 @@
                         @else { <span class="badge">{{version.outcome === 'new' ? 'First backup' : 'Changed'}}</span> }
                         @if (version.sessionStatus !== 'complete') { <span class="badge warn">{{statusLabel(version.sessionStatus)}} session</span> }
                         @if (isPreRestore(version.sessionId)) { <span class="badge">Pre-restore backup</span> }
+                        @if (isAutomatic(version.sessionId)) { <span class="badge">Automatic</span> }
                       </p>
                       @if (version.label) { <p class="save-version-label">{{version.label}}</p> }
                       @if (version.note) { <p class="save-version-note">{{version.note}}</p> }
@@ -388,6 +389,8 @@
       <p class="muted">{{formatCardTime(session.finishedAt)}} · for {{gamerName(session.gamerId)}}{{session.gamerSource === 'override' ? ' (one-time choice)' : ''}} · from {{session.card.name}}@if (session.rule) { · {{session.rule.label}} }</p>
       @if (session.purpose === 'preRestore') {
         <p class="setup-note">Pre-restore backup: the card files a restore replaced, captured just before it wrote. Restore a version from this history to put them back.</p>
+      } @else if (session.purpose === 'automatic') {
+        <p class="setup-note">Automatic backup: made when the card was connected while ROMnomicon was open.</p>
       }
       <p class="message" [class.error]="session.status !== 'complete'" role="status">{{sessionHeadline(session)}}</p>
       @if (session.interruption) { <p class="setup-note error">{{session.interruption}}</p> }

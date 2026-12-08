@@ -38,6 +38,12 @@ interface Derived {
   key: string; gamerId: string; cardId: string; newest: SessionEntry; lastSeenAt: string; missing: boolean; versions: Building[];
 }
 
+/** One line's versions for retention: `hidden` versions were removed from the history earlier. */
+export interface RetentionLine {
+  key: string; lineId: string; title: string;
+  versions: { session: SaveBackupSession; entry: SessionEntry; companions: string[]; latest: boolean; pinned: boolean; hidden: boolean }[];
+}
+
 interface Folded {
   notes: Map<string, { label: string | null; note: string | null; pinned: boolean }>;
   associations: Map<string, { rom: LibraryRom; at: string } | null>;
@@ -250,6 +256,35 @@ export class DemoSavesLibrary {
     if (!catalog.gamers.some(gamer => gamer.id === gamerId)) fail('That gamer is not in this library\'s Saves catalog.');
     const session = this.store(gamerId)?.sessions.find(item => item.id === sessionId) ?? fail('That backup session is not in this gamer\'s history.');
     return structuredClone(session);
+  }
+
+  // ----- Retention (see `demo-save-automation.ts`) -----
+
+  /**
+   * Every history line of one gamer with all of its versions, oldest first, including versions hidden by a
+   * removal. Reads the store directly, so it also works for archived gamers.
+   */
+  retentionLines(gamerId: string): RetentionLine[] {
+    const store = this.store(gamerId);
+    const folded = this.fold(store);
+    return this.derive(gamerId, store).map(line => {
+      const removed = folded.removed.get(line.key) ?? new Set<string>();
+      const latestId = line.versions.at(-1)!.session.id;
+      return {
+        key: line.key, lineId: `${gamerId}|${line.key}`, title: this.shape(line, folded).line.title,
+        versions: line.versions.map(build => ({
+          session: build.session, entry: build.entry, companions: build.companions.map(item => item.sha256),
+          latest: build.session.id === latestId, pinned: folded.notes.get(`${line.key}#${build.session.id}`)?.pinned ?? false,
+          hidden: build.session.id !== latestId && removed.has(build.session.id),
+        })),
+      };
+    });
+  }
+
+  /** Appends one retention removal (`"reason": "retention"`); hidden versions read exactly like manual removals. */
+  removeForRetention(gamerId: string, key: string, sessions: string[]) {
+    const store = this.store(gamerId) ?? fail('That gamer has no saves history.');
+    this.append(store, { type: 'remove', line: key, sessions: [...sessions], reason: 'retention' });
   }
 
   // ----- Edits (append-only) -----

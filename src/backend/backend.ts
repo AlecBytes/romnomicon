@@ -32,4 +32,9 @@ export abstract class NativePlatform {
  */
 export abstract class DemoMode {
   abstract reset(): void;
+  /**
+   * Simulates removing or inserting a registered card so the demo can show
+   * automatic backups on connection. The desktop detects real drives instead.
+   */
+  abstract setCardConnected(cardId: string, connected: boolean): Promise<void>;
 }

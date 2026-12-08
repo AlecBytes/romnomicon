@@ -20,6 +20,10 @@ import type {
 import type { SaveBackupHistory, SaveBackupPreview, SaveBackupProgress, SaveBackupSession } from './save-backup';
 import type { CardSaveDiscovery, SaveDiscoveryRequest } from './save-discovery';
 import type { SaveRestorePreview, SaveRestoreProgress, SaveRestoreReport } from './save-restore';
+import type {
+  RetentionPolicy, SaveAutomationStatus, SaveCleanupPreview, SaveCleanupProgress, SaveCleanupReport, SaveIntegrityProgress,
+  SaveIntegrityReport, SaveStorageReport,
+} from './save-automation';
 import type { LibraryRom, SaveExportReport, SaveLineDetail, SaveRemovalPreview, SavesOverview, SaveVersionEdit } from './saves-library';
 
 /** Receives progress updates while a command runs. Backends stop delivering once the command settles. */
@@ -112,6 +116,16 @@ export interface BackendCommands {
     planId: string; confirmGamerId: string; crossGamerConfirmed: boolean; jobId: number; progress: ProgressSink<SaveRestoreProgress>;
   }, SaveRestoreReport>;
   cancel_save_restore: Command<{ jobId: number }, boolean>;
+  // Automatic backups (app-running monitor), retention, cleanup and storage checks
+  save_automation_status: Command<void, SaveAutomationStatus>;
+  retry_auto_backup: Command<{ cardId: string }, SaveAutomationStatus>;
+  retention_policy: Command<void, RetentionPolicy>;
+  set_retention_policy: Command<{ policy: RetentionPolicy; cleanupToken: string | null }, RetentionPolicy>;
+  preview_save_cleanup: Command<{ policy: RetentionPolicy }, SaveCleanupPreview>;
+  run_save_cleanup: Command<{ token: string; jobId: number; progress: ProgressSink<SaveCleanupProgress> }, SaveCleanupReport>;
+  save_storage_report: Command<void, SaveStorageReport>;
+  verify_save_storage: Command<{ jobId: number; progress: ProgressSink<SaveIntegrityProgress> }, SaveIntegrityReport>;
+  cancel_save_maintenance: Command<{ jobId: number }, boolean>;
 
   // Compare, copy and removal
   scan_directory_layout: Command<{ path: string }, FolderClassification[]>;

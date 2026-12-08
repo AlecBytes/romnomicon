@@ -77,8 +77,22 @@ pub enum Change {
     Note { line: String, session: String, label: Option<String>, note: Option<String>, pinned: bool },
     /// The owner's ROM for an unverified save; `null` clears it.
     Associate { line: String, rom: Option<LibraryRom> },
-    /// Hides historical versions from the history. Their contents stay stored.
-    Remove { line: String, sessions: Vec<String> },
+    /// Hides historical versions from the history. Their contents stay stored
+    /// until retention cleanup collects them. `reason` is `retention` for
+    /// versions removed by a retention cleanup; edits without it are manual.
+    Remove {
+        line: String,
+        sessions: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<RemovalReason>,
+    },
+}
+
+/// Why versions were removed; absent for the owner's manual removals.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum RemovalReason {
+    Retention,
 }
 
 impl Change {
@@ -308,6 +322,20 @@ pub struct SaveVersion {
     /// The card-relative primary path as this version captured it.
     #[serde(skip)]
     path: String,
+    /// Every session whose capture of the line belongs to this version, oldest first.
+    #[serde(skip)]
+    sessions: Vec<String>,
+}
+
+impl SaveVersion {
+    /// The card-relative primary path as this version captured it.
+    pub(crate) fn path(&self) -> &str {
+        &self.path
+    }
+    /// Every session whose capture of the line belongs to this version.
+    pub(crate) fn spanned_sessions(&self) -> &[String] {
+        &self.sessions
+    }
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -485,7 +513,7 @@ impl Folded {
                     let association = rom.clone().map(|rom| SaveAssociation { rom, at: edit.at.clone() });
                     folded.associations.insert(line.clone(), association);
                 }
-                Change::Remove { line, sessions } => {
+                Change::Remove { line, sessions, .. } => {
                     folded.removed.entry(line.clone()).or_default().extend(sessions.iter().cloned());
                 }
             }
@@ -495,12 +523,15 @@ impl Folded {
 }
 
 /// One derived line with every version (oldest first) and the hidden ones.
-struct Derived {
-    key: String,
-    line: SaveLine,
+pub(crate) struct Derived {
+    /// The gamer-relative lineage.
+    pub(crate) key: String,
+    pub(crate) line: SaveLine,
     /// Visible versions, oldest first.
-    visible: Vec<SaveVersion>,
-    removed: usize,
+    pub(crate) visible: Vec<SaveVersion>,
+    /// Versions hidden by removals, oldest first.
+    pub(crate) hidden: Vec<SaveVersion>,
+    pub(crate) removed: usize,
 }
 
 impl Derived {
@@ -550,7 +581,7 @@ struct Capture<'s> {
 }
 
 /// Derives one gamer's lines from its sessions (oldest first) and edits.
-fn derive(gamer_id: &str, sessions: &[Session], edits: &[Edit], roms: &[AvailableRom]) -> Vec<Derived> {
+pub(crate) fn derive(gamer_id: &str, sessions: &[Session], edits: &[Edit], roms: &[AvailableRom]) -> Vec<Derived> {
     let folded = Folded::new(edits);
     let mut captures = BTreeMap::<String, Vec<Capture<'_>>>::new();
     let mut mentioned = BTreeMap::<String, EntryOutcome>::new();
@@ -589,6 +620,7 @@ fn derive(gamer_id: &str, sessions: &[Session], edits: &[Edit], roms: &[Availabl
             let sha = entry.sha256.clone().unwrap_or_default();
             if let Some(current) = versions.last_mut().filter(|version| version.summary.sha256 == sha) {
                 current.seen_until = session.finished_at.clone();
+                current.sessions.push(session.id.clone());
                 continue;
             }
             let reused = seen.contains(&sha) || (entry.blob_reused && entry.outcome == EntryOutcome::Changed);
@@ -619,6 +651,7 @@ fn derive(gamer_id: &str, sessions: &[Session], edits: &[Edit], roms: &[Availabl
                 pinned,
                 latest: false,
                 path: entry.path.clone(),
+                sessions: vec![session.id.clone()],
             });
         }
         let Some(newest) = captured.last() else { continue };
@@ -626,11 +659,9 @@ fn derive(gamer_id: &str, sessions: &[Session], edits: &[Edit], roms: &[Availabl
         latest.latest = true;
         let latest = latest.summary.clone();
         let hidden = folded.removed.get(&key);
-        let total = versions.len();
-        let visible = versions
+        let (visible, hidden): (Vec<_>, Vec<_>) = versions
             .into_iter()
-            .filter(|version| version.latest || hidden.is_none_or(|hidden| !hidden.contains(&version.summary.session_id)))
-            .collect::<Vec<_>>();
+            .partition(|version| version.latest || hidden.is_none_or(|hidden| !hidden.contains(&version.summary.session_id)));
         let entry = newest.entry;
         let association = folded.associations.get(&key).cloned().flatten();
         let library_rom = association
@@ -668,7 +699,7 @@ fn derive(gamer_id: &str, sessions: &[Session], edits: &[Edit], roms: &[Availabl
             last_seen_at: newest.session.finished_at.clone(),
             missing: mentioned.get(&key) == Some(&EntryOutcome::Missing),
         };
-        lines.push(Derived { removed: total - visible.len(), key, line, visible });
+        lines.push(Derived { removed: hidden.len(), key, line, visible, hidden });
     }
     lines
 }
@@ -688,12 +719,13 @@ fn ready_gamers(library_root: &Path, library_id: &str) -> Outcome<Option<Vec<Gam
     }
 }
 
-struct GamerHistory {
-    sessions: Vec<Session>,
-    edits: Vec<Edit>,
+pub(crate) struct GamerHistory {
+    pub(crate) sessions: Vec<Session>,
+    pub(crate) edits: Vec<Edit>,
 }
 
-fn load_gamer(library_root: &Path, gamer_id: &str, issues: &mut Vec<String>) -> Outcome<GamerHistory> {
+/// One gamer's committed sessions and edits; unreadable files are added to `issues`.
+pub(crate) fn load_gamer(library_root: &Path, gamer_id: &str, issues: &mut Vec<String>) -> Outcome<GamerHistory> {
     let (sessions, session_issues) = load_sessions(library_root, gamer_id)?;
     let (edits, edit_issues) = load_edits(library_root, gamer_id);
     issues.extend(session_issues);
@@ -840,7 +872,8 @@ pub fn session(scope: &Scope<'_>, gamer_id: &str, session_id: &str) -> Outcome<S
 // ----- Writing edits -----
 
 /// Stages, verifies and publishes one edit without replacing anything.
-fn write_edit(scope: &Scope<'_>, gamer_id: &str, existing: &[Edit], change: Change) -> Outcome<()> {
+/// Returns the published edit.
+pub(crate) fn write_edit(scope: &Scope<'_>, gamer_id: &str, existing: &[Edit], change: Change) -> Outcome<Edit> {
     let at_ms = backup::now_ms().max(existing.iter().map(|edit| edit.at_ms + 1).max().unwrap_or_default());
     let edit = Edit {
         format: EDIT_FORMAT.into(),
@@ -881,7 +914,8 @@ fn write_edit(scope: &Scope<'_>, gamer_id: &str, existing: &[Edit], change: Chan
     if result.is_err() {
         let _ = native::delete_open_file(&staged);
     }
-    result.map_err(|error| format!("The change could not be saved ({error}). Nothing was changed."))
+    result.map_err(|error| format!("The change could not be saved ({error}). Nothing was changed."))?;
+    Ok(edit)
 }
 
 fn tidy(value: Option<&str>, limit: usize, what: &str) -> Outcome<Option<String>> {
@@ -975,7 +1009,7 @@ pub fn remove_versions(scope: &Scope<'_>, line_id: &str, removable: &[String]) -
     let mut sessions = removable.to_vec();
     sessions.sort();
     sessions.dedup();
-    write_edit(scope, gamer_id, &history.edits, Change::Remove { line: key.to_owned(), sessions })?;
+    write_edit(scope, gamer_id, &history.edits, Change::Remove { line: key.to_owned(), sessions, reason: None })?;
     line(scope, line_id)
 }
 

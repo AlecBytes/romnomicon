@@ -1945,3 +1945,31 @@ gamer-settings { display: block; min-width: 0; }
   .saves-layout { grid-template-columns: minmax(0, 1fr); }
   .saves-game > .card-nav-list { padding-left: 0; }
 }
+
+/* Automatic backups on the SD card page and Settings > Save backups */
+.auto-backup-status { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.auto-backup-status .badge { padding: 1px 6px; font-size: 11px; }
+.auto-backup-reason { display: block; overflow-wrap: anywhere; }
+.demo-card-actions { padding-top: 6px; border-top: 1px dashed var(--line); }
+save-backup-settings { display: block; min-width: 0; }
+.save-backup-settings > .message, .save-backup-settings > .setup-note, .save-backup-settings > p { margin-top: 12px; }
+.retention-form { display: grid; gap: 10px; margin-top: 12px; min-width: 0; }
+.retention-choice { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.retention-choice legend { padding: 0; margin-bottom: 4px; font-weight: 700; }
+.retention-option { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.retention-option input[type="number"] { width: 7em; max-width: 100%; }
+.retention-form .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.error-text { color: var(--danger); }
+.save-storage { display: grid; gap: 10px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); min-width: 0; }
+.save-storage h3 { margin: 0; }
+.save-storage p { margin: 0; }
+.storage-table { min-width: 0; table-layout: auto; font-size: 13px; }
+.storage-table :is(th, td) { padding: 6px 8px; }
+.storage-table .badge { margin-left: 6px; padding: 1px 6px; font-size: 11px; }
+.integrity-report { display: grid; gap: 6px; }
+.integrity-problems { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; }
+.cleanup-version { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 8px; }
+@media (max-width: 560px) {
+  .cleanup-version { grid-template-columns: minmax(0, 1fr); }
+  .cleanup-version .badge { justify-self: start; }
+}

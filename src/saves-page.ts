@@ -611,6 +611,7 @@ export class SavesPage implements OnInit {
   }
   restoreModeShort(mode: RestoreMode) { return mode === 'sameLine' ? 'same card' : 'another card'; }
   isPreRestore(sessionId: string) { return this.overview?.sessions.some(session => session.id === sessionId && session.purpose === 'preRestore') ?? false; }
+  isAutomatic(sessionId: string) { return this.overview?.sessions.some(session => session.id === sessionId && session.purpose === 'automatic') ?? false; }
 
   private async loadRestoreCards() {
     this.restoreCardsError = '';

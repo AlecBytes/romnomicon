@@ -42,7 +42,7 @@ use uuid::Uuid;
 pub const SESSION_FORMAT: &str = "ROMnomicon-SaveSession";
 /// Version of ordinary backup manifests.
 pub const SESSION_VERSION: u32 = 1;
-/// Version of pre-restore manifests (`purpose` and `restore`). Readers accept
+/// Version of pre-restore and automatic manifests (`purpose`, and `restore` for pre-restore). Readers accept
 /// versions up to this one; newer manifests are reported and skipped, never rewritten.
 pub const MAX_SESSION_VERSION: u32 = 2;
 /// Save files and states larger than this are not backed up.
@@ -193,6 +193,8 @@ pub enum SessionPurpose {
     /// A manual backup (version 1 manifests have no `purpose`).
     #[default]
     Backup,
+    /// A backup started by the app-running monitor when a card connected (version 2).
+    Automatic,
     /// The card files a restore replaced, captured just before it (version 2).
     PreRestore,
 }
@@ -306,7 +308,7 @@ fn validate_session(session: &Session) -> Outcome<()> {
         return Err("unsupported session format".into());
     }
     match (session.version, session.purpose, session.restore.as_deref()) {
-        (1, None, None) | (2, Some(SessionPurpose::Backup), None) => {}
+        (1, None, None) | (2, Some(SessionPurpose::Backup | SessionPurpose::Automatic), None) => {}
         (2, Some(SessionPurpose::PreRestore), Some(restore)) if canonical_uuid(restore) => {}
         (1 | 2, ..) => return Err("the session purpose does not match its version".into()),
         _ => return Err("unsupported session format".into()),
@@ -813,19 +815,38 @@ pub fn expand_selection<'d>(discovery: &'d Discovery, selected: &BTreeSet<String
     Ok(discovery.files.iter().filter(|file| groups.contains(file.group.as_str())).collect())
 }
 
+/// Backs up the selected files into the gamer's history and commits one manual
+/// (version 1) session. See [`back_up_as`].
+pub fn back_up(
+    request: &BackupRequest<'_>,
+    check: &dyn Fn() -> Outcome<()>,
+    progress: &mut dyn FnMut(&Progress),
+) -> Outcome<Session> {
+    back_up_as(request, SessionPurpose::Backup, check, progress)
+}
+
 /// Backs up the selected files into the gamer's history and commits one session.
+/// `purpose` is [`SessionPurpose::Backup`] (a version 1 manifest) or
+/// [`SessionPurpose::Automatic`] (a version 2 manifest); pre-restore sessions
+/// are written only by restores.
 ///
 /// `check` is called between disk operations so the caller can cancel or detect
 /// a removed card; when it fails, files captured so far are committed as an
 /// interrupted session (or nothing, when none were captured) and the error is
 /// returned in the session. Unreadable card files fail individually. Errors
 /// before any copy (validation, space, store) return `Err` with nothing changed.
-pub fn back_up(
+pub fn back_up_as(
     request: &BackupRequest<'_>,
+    purpose: SessionPurpose,
     check: &dyn Fn() -> Outcome<()>,
     progress: &mut dyn FnMut(&Progress),
 ) -> Outcome<Session> {
     let started_at = crate::cards::now_utc();
+    let (version, purpose) = match purpose {
+        SessionPurpose::Backup => (SESSION_VERSION, None),
+        SessionPurpose::Automatic => (MAX_SESSION_VERSION, Some(SessionPurpose::Automatic)),
+        SessionPurpose::PreRestore => return Err("Pre-restore backups are made by restores only.".into()),
+    };
     if !canonical_uuid(request.library_id) || !canonical_uuid(request.gamer_id) || !canonical_uuid(&request.card.card_id) {
         return Err("Invalid library, gamer or card ID.".into());
     }
@@ -983,7 +1004,7 @@ pub fn back_up(
     };
     let session = Session {
         format: SESSION_FORMAT.into(),
-        version: SESSION_VERSION,
+        version,
         id: Uuid::new_v4().to_string(),
         library_id: request.library_id.to_owned(),
         gamer_id: request.gamer_id.to_owned(),
@@ -1008,7 +1029,7 @@ pub fn back_up(
         blobs_reused,
         warnings,
         entries,
-        purpose: None,
+        purpose,
         restore: None,
     };
     commit(&store, &session).map_err(|error| {

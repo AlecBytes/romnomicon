@@ -165,6 +165,15 @@ pub fn catalog_version() -> &'static str {
     &catalog().catalog_version
 }
 
+/// The end of the discovery warning given when the active profile's role is unclear.
+const AMBIGUOUS_PROFILE: &str = "could not tell which profile is active, because more than one inactive profile exists.";
+
+/// Whether the discovery could not tell which firmware profile is active, so
+/// whose saves the active profile holds is unclear.
+pub fn ambiguous_profile(discovery: &Discovery) -> bool {
+    discovery.warnings.iter().any(|warning| warning.ends_with(AMBIGUOUS_PROFILE))
+}
+
 fn denied(path: &str) -> bool {
     path.split('/')
         .any(|part| DENIED.iter().any(|name| part.eq_ignore_ascii_case(name)))
@@ -791,10 +800,7 @@ fn rule_locations<'a>(
                 [role] => Some(role.clone()),
                 [] => None,
                 _ => {
-                    warnings.push(format!(
-                        "{} could not tell which profile is active, because more than one inactive profile exists.",
-                        rule.label
-                    ));
+                    warnings.push(format!("{} {AMBIGUOUS_PROFILE}", rule.label));
                     None
                 }
             }
@@ -1816,6 +1822,7 @@ pub(crate) fn verified_roms(
 pub mod backup;
 pub mod history;
 pub mod restore;
+pub mod retention;
 
 #[cfg(test)]
 mod tests;

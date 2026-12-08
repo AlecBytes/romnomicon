@@ -81,12 +81,12 @@ pub(crate) enum AutoBackupState {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CardGamerView {
     gamer_id: Option<String>,
-    name: Option<String>,
+    pub(crate) name: Option<String>,
     color: Option<String>,
     avatar: Option<String>,
-    state: GamerState,
-    shared: bool,
-    auto_backup: AutoBackupState,
+    pub(crate) state: GamerState,
+    pub(crate) shared: bool,
+    pub(crate) auto_backup: AutoBackupState,
 }
 
 /// The active library's ID and its gamers, or why they are unavailable.
@@ -410,7 +410,12 @@ pub(crate) async fn set_card_gamer(
         let conflict = if auto_backup { live_conflict(&state, &card_id)? } else { None };
         state.update(|settings| {
             assign_gamer(settings, &card_id, &library_id, gamer_id.as_deref(), shared, auto_backup, &gamers, conflict)
-        })
+        })?;
+        // Confirming automatic backups counts as the connection of a card that is connected now.
+        if auto_backup {
+            saves_automation::confirmed(&card_id);
+        }
+        Ok(())
     })
     .await
     .map_err(describe)?

@@ -227,11 +227,46 @@
                     <button type="button" (click)="setAutoBackup(card, true)" [disabled]="!!busy || !canAutoBackup(card)">Confirm automatic backups</button>
                   }
                 }
-                <small class="muted">Off by default. Automatic backups are not available yet; this records the choice for later. Manual backups are below.</small>
+                <small class="muted">Off by default. While ROMnomicon is open, each time this card is connected its saves are backed up for its gamer. Shared cards stay manual. Manual backups are below.</small>
+                @if (autoStatus(card); as auto) {
+                  <div class="auto-backup-status" role="group" [attr.aria-label]="'Automatic backups for ' + title(card)">
+                    @if (automation?.monitor === 'paused') {
+                      <small class="setup-note error">Automatic backups are paused: {{automation?.pauseReason}}</small>
+                    }
+                    <dl class="card-config">
+                      <div><dt>Automatic backup</dt><dd aria-live="polite">{{auto.enabled ? autoStateLabel(auto, card) : 'Off'}}</dd></div>
+                      <div><dt>Last attempt</dt><dd>
+                        @if (auto.lastAttempt; as attempt) {
+                          <span [class]="'badge ' + autoOutcomeClass(attempt)">{{autoOutcomeLabel(attempt)}}</span> {{formatCardTime(attempt.at)}}
+                          @if (attempt.reason) { <small class="muted auto-backup-reason">{{attempt.reason}}</small> }
+                        } @else { <span class="muted">None yet</span> }
+                      </dd></div>
+                      <div><dt>Last successful backup</dt><dd>
+                        @if (auto.lastSuccess; as success) { {{formatCardTime(success.at)}} } @else { <span class="muted">None yet</span> }
+                      </dd></div>
+                    </dl>
+                  </div>
+                }
+                @if (card.gamer?.autoBackup === 'ready') {
+                  <div class="backup-actions">
+                    <button type="button" (click)="backUpNow(card)" [disabled]="!!busy || !canBackUpNow(card)">Back up now</button>
+                    @if (!card.drive) { <small class="muted">Connect the card to back it up now.</small> }
+                  </div>
+                }
+              }
+              @if (demo && card.registered && card.cardId && (card.drive || card.lastRoot)) {
+                <div class="backup-actions demo-card-actions">
+                  @if (card.drive) {
+                    <button type="button" id="demo-connection-toggle" (click)="simulateConnection(card, false)" [disabled]="!!busy">Simulate removing card</button>
+                  } @else {
+                    <button type="button" id="demo-connection-toggle" (click)="simulateConnection(card, true)" [disabled]="!!busy">Simulate inserting card</button>
+                  }
+                  <small class="muted">Demo only: the desktop app notices real cards being connected.</small>
+                </div>
               }
             </section>
 
-            <card-save-backups [card]="card" [gamers]="gamers?.gamers ?? []" [usable]="hasLibrary && gamersUsable"
+            <card-save-backups [card]="card" [gamers]="gamers?.gamers ?? []" [usable]="hasLibrary && gamersUsable" [refreshKey]="autoRefreshKey(card)"
               [problem]="hasLibrary ? gamersProblem() : 'Open a managed library to back up saves.'" [disabled]="!!busy"
               (activity)="backupActivity($event)" (viewSaves)="viewSaves.emit($event)" (restoreSave)="restoreSaves.emit($event)" />
 

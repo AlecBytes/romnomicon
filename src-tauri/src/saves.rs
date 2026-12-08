@@ -203,7 +203,12 @@ pub(crate) fn source_card(record: &core::CardRecord) -> SourceCard {
     }
 }
 
-fn start_backup(job_id: u32) -> Outcome<Arc<AtomicBool>> {
+/// Whether a manual or automatic backup (or backup review) is in progress.
+pub(crate) fn backup_active() -> bool {
+    BACKUP.lock().map_or(true, |active| active.is_some())
+}
+
+pub(crate) fn start_backup(job_id: u32) -> Outcome<Arc<AtomicBool>> {
     let cancelled = Arc::new(AtomicBool::new(false));
     let mut active = BACKUP.lock().map_err(|_| "Save backup is unavailable.")?;
     if active.is_some() {
@@ -213,7 +218,7 @@ fn start_backup(job_id: u32) -> Outcome<Arc<AtomicBool>> {
     Ok(cancelled)
 }
 
-fn finish_backup() -> Outcome<()> {
+pub(crate) fn finish_backup() -> Outcome<()> {
     *BACKUP.lock().map_err(|_| "Save backup is unavailable.")? = None;
     Ok(())
 }
@@ -352,9 +357,14 @@ pub(crate) async fn run_save_backup(
             discovery: &plan.discovery,
             selected: &selected,
         };
-        backup::back_up(&request, &check, &mut |update| {
+        let session = backup::back_up(&request, &check, &mut |update| {
             let _ = progress.send(update.clone());
-        })
+        })?;
+        // A complete commit applies the library's automatic cleanup policy, if any.
+        if session.status == backup::SessionStatus::Complete {
+            saves_automation::after_complete_backup(&settings, &lib.binding, &plan.gamer_id);
+        }
+        Ok(session)
     })
     .await;
     finish_backup()?;
