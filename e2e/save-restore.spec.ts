@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 import { expect, nav, openDemo, test } from './fixtures';
+import { activity, chooseGamer, gameRow, histories, openActivity, openGame, openLine, openSaves, versions } from './saves-helpers';
 
-const ZELDA = 'Legend of Zelda, The - Link\'s Awakening DX (USA, Europe) (Rev 2) (SGB Enhanced) (GB Compatible)';
+const ZELDA = "Legend of Zelda, The - Link's Awakening DX (USA, Europe) (Rev 2) (SGB Enhanced) (GB Compatible)";
 const GOLD = 'Pokemon - Gold Version (USA, Europe) (SGB Enhanced) (GB Compatible)';
 const KONG = 'Donkey Kong (World) (SGB Enhanced)';
 const OLD_MIYOO = 'Miyoo Mini - Hand-me-down';
@@ -9,22 +10,12 @@ const MAIN = 'Miyoo Mini Plus - Main';
 const MAIN_ID = '6f1d2c3a-1b4e-4c55-9a77-0d1e2f3a4b01';
 const RILEY_ID = '3f6c2a10-7b4d-4e8a-9c1f-2d5e6a7b8c02';
 
-async function openSaves(page: Page) {
-  await openDemo(page);
-  await nav(page, 'Saves');
-  await expect(page.getByRole('heading', { name: 'Saves', exact: true })).toBeVisible();
-}
-
-const navigator = (page: Page) => page.getByRole('region', { name: 'Save navigator' });
-const gamerSection = (page: Page, name: string) =>
-  navigator(page).locator('.saves-gamer').filter({ has: page.getByRole('heading', { name: new RegExp(`^${name}`) }) });
-const game = (page: Page, gamer: string, title: string) => gamerSection(page, gamer).locator('.saves-game').filter({ hasText: title });
-const versions = (page: Page) => page.getByRole('list', { name: 'Versions', exact: true }).getByRole('listitem');
 const restoreDialog = (page: Page) => page.getByRole('dialog', { name: 'Restore save' });
 
-async function openLine(page: Page, gamer: string, title: string, card: string, kind = 'Save ·') {
-  await game(page, gamer, title).locator('.save-line-row', { hasText: card }).filter({ hasText: kind }).click();
-  await expect(page.locator('#save-detail-title')).toHaveText(title);
+async function activityOfType(page: Page, type: string) {
+  await openActivity(page);
+  await page.getByRole('group', { name: 'Filter activity' }).getByLabel('Type').selectOption({ label: type });
+  return activity(page);
 }
 
 /** Opens Restore… on a version, picks the destination and gamer, and waits for the review. */
@@ -89,14 +80,17 @@ test('restores a battery save to another card with the same verified ROM', async
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toBeHidden();
 
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Sessions' }).click();
-  const restores = page.getByRole('list', { name: 'Restores' });
-  await expect(restores.getByRole('listitem')).toHaveCount(2);
-  await expect(restores.getByRole('listitem').first()).toContainText('Restored');
-  await expect(restores.getByRole('listitem').first()).toContainText(`Alex's save to ${MAIN} (another card)`);
+  const restores = await activityOfType(page, 'Restores');
+  await expect(restores).toHaveCount(2);
+  await expect(restores.first()).toContainText('Restored');
+  await expect(restores.first()).toContainText(`Alex's save to ${MAIN} (another card)`);
   // An earlier restore that never recorded a result is shown as incomplete.
-  await expect(restores.getByRole('listitem').last()).toContainText('Incomplete');
-  await expect(restores.getByRole('listitem').last()).toContainText('never recorded a result');
+  await expect(restores.last()).toContainText('Incomplete');
+  await expect(restores.last()).toContainText('never recorded a result');
+  // The restored history can be shown from the feed.
+  await restores.first().getByRole('button', { name: 'Show restored save' }).click();
+  await expect(page.locator('#save-detail-title')).toHaveText(ZELDA);
+  await expect(histories(page, 'Alex').locator('.save-line-row[aria-current="true"]')).toContainText(OLD_MIYOO);
 });
 
 test('a cross-gamer restore needs confirmation and backs up what it replaces for the destination gamer', async ({ page }) => {
@@ -128,10 +122,19 @@ test('a cross-gamer restore needs confirmation and backs up what it replaces for
   await expect(session).toContainText(`from ${MAIN}`);
   await session.getByRole('button', { name: 'Close' }).click();
 
-  await page.getByRole('group', { name: 'Filter saves' }).getByLabel('Gamer').selectOption({ label: 'Riley' });
-  await expect(game(page, 'Riley', ZELDA).locator('.save-line-row', { hasText: MAIN })).toHaveCount(1);
-  await page.getByRole('group', { name: 'Filter saves' }).getByLabel('Gamer').selectOption({ label: 'Alex' });
-  await expect(game(page, 'Alex', ZELDA).locator('.save-line-row', { hasText: MAIN })).toHaveCount(0);
+  // The pre-restore backup belongs to Riley alone, even though it came from Alex's save. Its ROM was not verified on
+  // the card, so it is kept apart from Alex's verified history instead of being merged by its title.
+  await expect(gameRow(page, ZELDA)).toHaveCount(2);
+  await expect(gameRow(page, ZELDA).filter({ hasText: 'Unmatched' })).toHaveCount(1);
+  await chooseGamer(page, 'Riley');
+  await expect(gameRow(page, ZELDA)).toHaveCount(1);
+  await openGame(page, ZELDA);
+  await expect(page.locator('.save-line-row', { hasText: MAIN })).toHaveCount(1);
+  await chooseGamer(page, 'Alex');
+  await expect(gameRow(page, ZELDA)).not.toContainText('Unmatched');
+  await openGame(page, ZELDA);
+  await expect(page.locator('.save-line-row', { hasText: MAIN })).toHaveCount(0);
+  await expect(page.locator('.save-line-row', { hasText: OLD_MIYOO })).toHaveCount(1);
 });
 
 test('rolls a card back to an earlier version and keeps the replaced one', async ({ page }) => {
@@ -142,6 +145,7 @@ test('rolls a card back to an earlier version and keeps the replaced one', async
   dialog = await restore(page, { version: 1, cross: true });
   await dialog.getByRole('button', { name: 'Close' }).click();
 
+  await chooseGamer(page, 'Riley');
   await openLine(page, 'Riley', ZELDA, MAIN);
   await expect(versions(page)).toHaveCount(1);
   await expect(versions(page).first()).toContainText('Pre-restore backup');
@@ -162,11 +166,11 @@ test('rolls a card back to an earlier version and keeps the replaced one', async
   // The rolled-back contents were captured first, as a new version for the card's gamer.
   await expect(versions(page)).toHaveCount(2);
   await expect(versions(page).first()).toContainText('Pre-restore backup');
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Sessions' }).click();
-  const sessions = page.getByRole('list', { name: 'Backup sessions' });
-  await expect(sessions.getByRole('listitem').filter({ hasText: 'Pre-restore backup' })).toHaveCount(2);
-  await expect(sessions.getByRole('listitem').first()).toContainText(`Riley · ${MAIN}`);
-  await expect(page.getByRole('list', { name: 'Restores' }).getByRole('listitem').first()).toContainText('(same card)');
+  const preRestore = await activityOfType(page, 'Pre-restore backups');
+  await expect(preRestore).toHaveCount(2);
+  await expect(preRestore.first()).toContainText(`Riley · from ${MAIN}`);
+  const restores = await activityOfType(page, 'Restores');
+  await expect(restores.first()).toContainText('(same card)');
 });
 
 test('a save state cannot move between cards and offers export instead', async ({ page }) => {
@@ -222,8 +226,8 @@ test('the restore review fits a narrow window without horizontal scrolling', asy
   expect(await dialog.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Sessions' }).click();
-  await expect(page.getByRole('list', { name: 'Restores' })).toBeVisible();
+  await openActivity(page);
+  await expect(activity(page).first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
 
@@ -235,12 +239,13 @@ test('Reset demo restores the seeded cards and restore history', async ({ page }
 
   await page.getByRole('button', { name: 'Reset demo' }).click();
   await openSaves(page);
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Sessions' }).click();
-  await expect(page.getByRole('list', { name: 'Restores' }).getByRole('listitem')).toHaveCount(1);
-  await expect(page.getByRole('list', { name: 'Restores' })).toContainText('Incomplete');
-  await expect(page.getByRole('list', { name: 'Backup sessions' }).getByRole('listitem')).toHaveCount(10);
+  await openActivity(page);
+  await expect(activity(page)).toHaveCount(11);
+  const restores = await activityOfType(page, 'Restores');
+  await expect(restores).toHaveCount(1);
+  await expect(restores).toContainText('Incomplete');
   // The card's restored file is gone again: the same restore would add it.
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Saves' }).click();
+  await page.getByRole('tab', { name: 'Browse saves' }).click();
   await openLine(page, 'Alex', ZELDA, OLD_MIYOO);
   const again = await review(page);
   await expect(again.getByRole('list', { name: 'Files to restore' })).toContainText('Add');

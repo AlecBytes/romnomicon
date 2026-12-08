@@ -28,7 +28,7 @@ The tests cover:
 - BIOS scan and Art scraping;
 - Settings > Gamers, card gamer assignment (including a disconnected card) and registration without a restored assignment (`e2e/gamers.spec.ts`);
 - manual save backups from the card page: review, companions, report, history, an unchanged second run, a shared card's one-time choice in a narrow window, a disconnected card and reset (`e2e/save-backups.spec.ts`);
-- the Saves page: independent gamer histories, divergent sources for one game, a partial session summary, pins and notes surviving navigation and cleared by reset, association, export refusing a repeat, removal keeping the latest, **View in Saves** from a card and a narrow window (`e2e/saves-page.spec.ts`);
+- the Saves page: the game-first list with the gamer switcher, divergent histories of one game kept apart per gamer, card and save type, selection dropped when a gamer or filter hides it, search, collapsible filters and sorting, the Activity feed with filters, session details and navigation back to Browse saves, pins and notes surviving navigation and cleared by reset, association, export refusing a repeat, removal keeping the latest, **View in Saves** from a card, archived gamers and forgotten cards, keyboard tabs and lists, and a narrow window (`e2e/saves-page.spec.ts`);
 - save restore: a cross-card battery save, a same-card rollback with its pre-restore backup, cross-gamer confirmation and backup ownership, a blocked state offering export, a blocked revision, **Restore a save…** from a card, a narrow window and reset (`e2e/save-restore.spec.ts`);
 - automatic backups and retention: opting in, a simulated removal and insertion creating an automatic session, shared and archived refusals, **Back up now**, a cleanup preview keeping pinned and latest versions, cleanup removing versions from the timeline, the automatic-cleanup preview requirement, storage and integrity reports, a narrow window and reset (`e2e/save-automation.spec.ts`);
 - honest native limits;
@@ -231,7 +231,7 @@ No UI exists yet, so there is no manual checklist. Run `cargo test --workspace -
 - export of verified copies with optional companions, taken names refused with nothing written, destinations in the library, damaged blobs and junctions refused;
 - read-only calls creating nothing, no catalog, a foreign catalog, and the desktop removal token binding (`src-tauri` `saves_page::tests`).
 
-`npm.cmd test` covers the demo (`src/demo/demo-saves-library.spec.ts`) and `npm.cmd run test:e2e` the page (`e2e/saves-page.spec.ts`). The owner checklist [saves-page-manual-tests.html](../testing/UI/saves-page-manual-tests.html) covers real backups, edits in the library folder, export and removal.
+`npm.cmd test` covers the demo (`src/demo/demo-saves-library.spec.ts`) and the page's grouping, filtering and Activity logic, including unmatched and ambiguous saves never merged by title (`src/saves-browser.spec.ts`), and `npm.cmd run test:e2e` the page (`e2e/saves-page.spec.ts`). The owner checklist [saves-page-manual-tests.html](../testing/UI/saves-page-manual-tests.html) covers real backups, edits in the library folder, export and removal. [saves-redesign-manual-tests.html](../testing/UI/saves-redesign-manual-tests.html) covers the game-first browser, gamer switching, Activity, SD Cards links, keyboard use and narrow windows (issue #43).
 
 ## Save restore
 

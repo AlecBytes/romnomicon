@@ -13,22 +13,18 @@ import {
 import { cardSlots, firmwareOptions, formatCardTime, type CardView } from './cards-shared';
 import { gamerBadge } from './gamers-shared';
 import { RomThumbnail } from './rom-thumbnail';
-
-export type SaveTypeFilter = '' | 'saves' | 'states';
-export type SaveMatchFilter = '' | 'matched' | 'unmatched' | 'associated';
-
-export interface SavesFilters {
-  query: string; gamer: string; system: string; card: string; type: SaveTypeFilter; match: SaveMatchFilter;
-}
-
-export interface SaveGame { key: string; title: string; art: string | null; lines: SaveLine[]; }
-export interface SaveSystemGroup { id: string; label: string; games: SaveGame[]; }
-export interface SaveGamerGroup { gamer: SavesGamer; systems: SaveSystemGroup[]; count: number; }
+import {
+  activeFilterCount, buildActivity, buildGames, emptyActivityFilters, emptySavesFilters, filterActivity, filterLines, gameKey, groupHistories,
+  lineSystem, type ActivityFilters, type ActivityItem, type ActivityKind, type HistoryGroup, type SaveGame, type SavesFilters, type SavesSort,
+} from './saves-browser';
 
 const kindLabels: Record<SaveKind, string> = {
   save: 'Save', rtc: 'Clock', state: 'State', statePreview: 'State preview', stateDisc: 'Disc note',
 };
 const statusLabels: Record<SessionStatus, string> = { complete: 'Complete', partial: 'Partial', interrupted: 'Interrupted' };
+const activityKindLabels: Record<ActivityKind, string> = {
+  backup: 'Manual backup', automatic: 'Automatic backup', preRestore: 'Pre-restore backup', restore: 'Restore',
+};
 const confidenceLabels: Record<RomMatch['confidence'], string> = { high: 'High', medium: 'Medium', low: 'Low', none: 'None' };
 const outcomeLabels: Record<EntryOutcome, string> = {
   new: 'New', changed: 'Changed', unchanged: 'Unchanged', failed: 'Failed', missing: 'Missing from the card',
@@ -74,69 +70,9 @@ const stemOf = (path: string) => {
   return name.lastIndexOf('.') > 0 ? name.slice(0, name.lastIndexOf('.')) : name;
 };
 
-/** The system a line belongs to: its library ROM, verified identity or the firmware's folder. */
-export function lineSystem(line: SaveLine) {
-  return line.libraryRom?.system ?? line.romIdentity?.system ?? line.system ?? '';
-}
-
-/** Lines of one game share this key: the library ROM, else the verified ROM, else the system and title. */
-export function gameKey(line: SaveLine) {
-  if (line.libraryRom) return `rom:${line.libraryRom.system}/${line.libraryRom.path}`.toLowerCase();
-  if (line.romIdentity) return `id:${line.romIdentity.system}|${line.romIdentity.sha1}`.toLowerCase();
-  return `name:${lineSystem(line)}|${line.title}`.toLowerCase();
-}
-
-export function isStateKind(kind: SaveKind) {
-  return kind === 'state' || kind === 'statePreview' || kind === 'stateDisc';
-}
-
-/** Applies the Saves page filters; text search covers title, detected name, path, card and gamer. */
-export function filterLines(overview: SavesOverview, filters: SavesFilters): SaveLine[] {
-  const query = filters.query.trim().toLowerCase();
-  const cards = new Map(overview.cards.map(card => [card.cardId, card.name]));
-  const gamers = new Map(overview.gamers.map(gamer => [gamer.id, gamer.name]));
-  return overview.lines.filter(line => {
-    if (filters.gamer && line.gamerId !== filters.gamer) return false;
-    if (filters.system && lineSystem(line) !== filters.system) return false;
-    if (filters.card && line.cardId !== filters.card) return false;
-    if (filters.type === 'saves' && isStateKind(line.kind)) return false;
-    if (filters.type === 'states' && !isStateKind(line.kind)) return false;
-    if (filters.match === 'matched' && !line.romIdentity) return false;
-    if (filters.match === 'unmatched' && (line.romIdentity || line.association)) return false;
-    if (filters.match === 'associated' && !line.association) return false;
-    if (!query) return true;
-    return [line.title, line.name, line.path, cards.get(line.cardId) ?? '', gamers.get(line.gamerId) ?? '']
-      .some(text => text.toLowerCase().includes(query));
-  });
-}
-
-/** Groups lines by gamer (catalog order), then system and game; each card or profile stays its own line. */
-export function groupLines(overview: SavesOverview, lines: SaveLine[], systemLabel: (id: string) => string,
-  art: (rom: LibraryRom | null) => string | null): SaveGamerGroup[] {
-  return overview.gamers.flatMap(gamer => {
-    const own = lines.filter(line => line.gamerId === gamer.id);
-    if (!own.length) return [];
-    const systems = new Map<string, Map<string, SaveGame>>();
-    for (const line of own) {
-      const system = lineSystem(line);
-      const games = systems.get(system) ?? new Map<string, SaveGame>();
-      systems.set(system, games);
-      const key = gameKey(line);
-      const game = games.get(key) ?? { key, title: line.title, art: art(line.libraryRom), lines: [] };
-      game.lines.push(line);
-      games.set(key, game);
-    }
-    const groups = [...systems.entries()].map(([id, games]) => ({
-      id, label: id ? systemLabel(id) : 'Unknown system',
-      games: [...games.values()].sort((a, b) => a.title.localeCompare(b.title)),
-    })).sort((a, b) => a.label.localeCompare(b.label));
-    return [{ gamer, systems: groups, count: own.length }];
-  });
-}
-
 /**
- * The Saves page: the library's save history across gamers, cards and
- * sessions. Everything shown comes from committed backups; owner edits (labels,
+ * The Saves page: a game-first browser of the library's save history, with a
+ * gamer switcher, and an Activity feed of backup sessions and restores. Everything shown comes from committed backups; owner edits (labels,
  * notes, pins, associations, removals from history) are append-only and never
  * change stored copies. Only a reviewed, confirmed restore writes to a card; the
  * backend owns its plan and backs up anything it replaces first.
@@ -170,11 +106,22 @@ export class SavesPage implements OnInit {
   catalogue: ListItem[] = [];
   private artByPath = new Map<string, string>();
 
-  view: 'saves' | 'sessions' = 'saves';
-  filters: SavesFilters = { query: '', gamer: '', system: '', card: '', type: '', match: '' };
-  groups: SaveGamerGroup[] = [];
+  view: 'browse' | 'activity' = 'browse';
+  /** The gamer switcher: '' shows every gamer's histories. */
+  gamerFilter = '';
+  filters: SavesFilters = emptySavesFilters();
+  filtersOpen = false;
+  sort: SavesSort = 'title';
+  games: SaveGame[] = [];
   visibleCount = 0;
 
+  activityFilters: ActivityFilters = emptyActivityFilters();
+  activityItems: ActivityItem[] = [];
+  visibleActivity: ActivityItem[] = [];
+
+  /** The selected game; its histories are listed, but none is chosen until the owner selects one. */
+  selectedGameKey: string | null = null;
+  /** The selected history line. */
   selectedId: string | null = null;
   detail: SaveLineDetail | null = null;
   detailError = '';
@@ -217,7 +164,7 @@ export class SavesPage implements OnInit {
   private nextRestoreJob = 0;
 
   ngOnInit() {
-    if (this.focusCard) this.filters.card = this.focusCard;
+    if (this.focusCard) { this.filters.card = this.focusCard; this.filtersOpen = true; }
     void this.load();
     if (this.restoreCard) void this.loadRestoreCards();
   }
@@ -241,8 +188,8 @@ export class SavesPage implements OnInit {
         this.notice = 'No backups from this card yet. Showing every card.';
         this.filters.card = '';
       }
+      this.activityItems = buildActivity(overview);
       this.recompute();
-      if (this.selectedId && !overview.lines.some(line => line.id === this.selectedId)) this.clearSelection();
     } catch (error) {
       this.error = String(error);
     } finally {
@@ -252,11 +199,43 @@ export class SavesPage implements OnInit {
     }
   }
 
+  /** Refresh: reload the overview and the selected history. */
+  async refresh() {
+    await this.load();
+    if (this.selectedId) await this.reloadDetail();
+  }
+
+  /**
+   * Rebuilds the game list and keeps the selection coherent: a history that no longer matches the gamer and
+   * filters is deselected (so its restore actions disappear), and the selected game follows its history when an
+   * association changes the game it belongs to.
+   */
   recompute() {
-    if (!this.overview) { this.groups = []; this.visibleCount = 0; return; }
-    const lines = filterLines(this.overview, this.filters);
+    if (!this.overview) { this.games = []; this.visibleCount = 0; this.visibleActivity = []; return; }
+    if (this.gamerFilter && !this.overview.gamers.some(gamer => gamer.id === this.gamerFilter)) this.gamerFilter = '';
+    const lines = filterLines(this.overview, this.gamerFilter, this.filters);
     this.visibleCount = lines.length;
-    this.groups = groupLines(this.overview, lines, id => this.systemLabel(id), rom => this.art(rom));
+    this.games = buildGames(lines, rom => this.art(rom), this.sort);
+    this.visibleActivity = filterActivity(this.activityItems, this.activityFilters);
+
+    const selected = this.selectedId ? lines.find(line => line.id === this.selectedId) : undefined;
+    if (selected) this.selectedGameKey = gameKey(selected);
+    else if (this.selectedId) this.clearSelection();
+    if (this.selectedGameKey && !this.game) this.selectedGameKey = null;
+    this.autoSelectSingle();
+  }
+
+  /** A game with exactly one visible history has nothing to choose between, so that history opens. */
+  private autoSelectSingle() {
+    const game = this.game;
+    if (game && !this.selectedId && game.lines.length === 1) void this.select(game.lines[0]);
+  }
+
+  setGamer(gamerId: string) {
+    if (this.gamerFilter === gamerId) return;
+    this.gamerFilter = gamerId;
+    this.notice = '';
+    this.recompute();
   }
 
   setFilter<K extends keyof SavesFilters>(key: K, value: SavesFilters[K]) {
@@ -265,15 +244,63 @@ export class SavesPage implements OnInit {
     this.recompute();
   }
 
+  setSort(sort: SavesSort) {
+    this.sort = sort;
+    this.recompute();
+  }
+
+  /** Clears the search and filters; the gamer switcher is kept. */
   clearFilters() {
-    this.filters = { query: '', gamer: '', system: '', card: '', type: '', match: '' };
+    this.filters = emptySavesFilters();
     this.notice = '';
     this.recompute();
   }
 
-  get filtered() {
-    const f = this.filters;
-    return !!(f.query.trim() || f.gamer || f.system || f.card || f.type || f.match);
+  get activeFilters() { return activeFilterCount(this.filters); }
+  get filtered() { return !!(this.filters.query.trim() || this.activeFilters); }
+
+  setActivityFilter<K extends keyof ActivityFilters>(key: K, value: ActivityFilters[K]) {
+    this.activityFilters = { ...this.activityFilters, [key]: value };
+    this.recompute();
+  }
+
+  clearActivityFilters() {
+    this.activityFilters = emptyActivityFilters();
+    this.recompute();
+  }
+
+  get activityFiltered() {
+    const f = this.activityFilters;
+    return !!(f.kind || f.gamer || f.card || f.status);
+  }
+
+  get activityAttention() { return this.activityItems.filter(item => item.attention).length; }
+
+  /** Cards in the activity feed, including restore destinations without backups of their own. */
+  get activityCards() {
+    const cards = new Map<string, string>();
+    for (const item of this.activityItems) {
+      const card = item.type === 'session' ? item.session.card : item.restore.card;
+      if (!cards.has(card.cardId)) cards.set(card.cardId, card.name);
+    }
+    return [...cards].map(([cardId, name]) => ({ cardId, name, registered: this.isRegistered(cardId) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** Tabs: arrow keys, Home and End move between Browse saves and Activity. */
+  onTabKeydown(event: KeyboardEvent) {
+    const order = ['browse', 'activity'] as const;
+    const index = order.indexOf(this.view);
+    let next = index;
+    if (event.key === 'ArrowRight') next = (index + 1) % order.length;
+    else if (event.key === 'ArrowLeft') next = (index + order.length - 1) % order.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = order.length - 1;
+    else return;
+    event.preventDefault();
+    this.view = order[next];
+    this.cd.detectChanges();
+    document.getElementById(`saves-tab-${this.view}`)?.focus();
   }
 
   // ----- Labels -----
@@ -286,6 +313,9 @@ export class SavesPage implements OnInit {
     const ids = new Set((this.overview?.lines ?? []).map(lineSystem).filter(Boolean));
     return [...ids].map(id => ({ id, label: this.systemLabel(id) })).sort((a, b) => a.label.localeCompare(b.label));
   }
+  activityKindLabel(kind: ActivityKind) { return activityKindLabels[kind]; }
+  /** A card that was registered at some point and is no longer: it appears in history but not the registry. */
+  isRegistered(cardId: string) { return this.card(cardId)?.registered ?? true; }
   art(rom: LibraryRom | null) { return rom ? this.artByPath.get(`${rom.system}/${rom.path}`.toLowerCase()) ?? null : null; }
   gamer(id: string): SavesGamer | null { return this.overview?.gamers.find(gamer => gamer.id === id) ?? null; }
   gamerName(id: string) { return this.gamer(id)?.name ?? 'Unknown gamer'; }
@@ -314,6 +344,14 @@ export class SavesPage implements OnInit {
     return line.romStatus === 'ambiguous' ? 'More than one ROM fits' : 'Unmatched';
   }
   matchClass(line: SaveLine) { return line.romIdentity ? 'match' : line.association ? 'present' : 'warn'; }
+  gamesLabel(count: number) { return `${count} ${count === 1 ? 'game' : 'games'}`; }
+  historiesLabel(count: number) { return `${count} ${count === 1 ? 'history' : 'histories'}`; }
+  gamersLabel(count: number) { return `${count} ${count === 1 ? 'gamer' : 'gamers'}`; }
+  /** One history's source, as its selector row names it. */
+  historyLabel(line: SaveLine) {
+    const profile = line.subprofile || line.profile;
+    return `${this.cardName(line.cardId)} · ${this.typeLine(line)}${profile ? ` · ${profile} profile` : ''}`;
+  }
   modified(ms: number | null) { return ms === null ? 'Unknown' : new Date(ms).toLocaleString(); }
   versionsLabel(count: number) { return `${count} ${count === 1 ? 'version' : 'versions'}`; }
   romFileName(rom: LibraryRom) { return rom.path.slice(rom.path.lastIndexOf('/') + 1); }
@@ -340,12 +378,19 @@ export class SavesPage implements OnInit {
 
   get line(): SaveLine | null { return this.detail?.line ?? null; }
 
-  /** Other history lines of the same game (any gamer, card or profile). None of them is "the" correct save. */
-  get related(): SaveLine[] {
-    const line = this.line;
-    if (!line || !this.overview) return [];
-    const key = gameKey(line);
-    return this.overview.lines.filter(other => other.id !== line.id && gameKey(other) === key);
+  get game(): SaveGame | null { return this.games.find(game => game.key === this.selectedGameKey) ?? null; }
+
+  /** The selected game's histories, grouped by gamer. None of them is "the" correct save. */
+  get historyGroups(): HistoryGroup[] {
+    const game = this.game;
+    return game && this.overview ? groupHistories(this.overview.gamers, game) : [];
+  }
+
+  selectGame(game: SaveGame) {
+    if (this.selectedGameKey === game.key) return;
+    this.selectedGameKey = game.key;
+    this.clearSelection();
+    this.autoSelectSingle();
   }
 
   async select(line: SaveLine) {
@@ -357,10 +402,31 @@ export class SavesPage implements OnInit {
     await this.reloadDetail();
   }
 
-  selectById(id: string) {
-    const line = this.overview?.lines.find(item => item.id === id);
-    if (line) void this.select(line);
+  /**
+   * Shows a history in Browse saves from Activity. Filters that would hide it are cleared, and the gamer switcher
+   * moves to its owner, so it is never shown under another gamer.
+   */
+  showLine(lineId: string) {
+    const line = this.overview?.lines.find(item => item.id === lineId);
+    if (!line) return;
+    this.view = 'browse';
+    this.filters = emptySavesFilters();
+    this.gamerFilter = line.gamerId;
+    this.selectedGameKey = gameKey(line);
+    this.recompute();
+    void this.select(line);
   }
+
+  /** Shows one gamer's histories from one card in Browse saves, e.g. what a backup session covered. */
+  showCardSaves(gamerId: string, cardId: string) {
+    this.view = 'browse';
+    this.filters = { ...emptySavesFilters(), card: this.overview?.cards.some(card => card.cardId === cardId) ? cardId : '' };
+    this.filtersOpen = !!this.filters.card;
+    this.gamerFilter = this.overview?.gamers.some(gamer => gamer.id === gamerId) ? gamerId : '';
+    this.recompute();
+  }
+
+  hasLine(lineId: string) { return this.overview?.lines.some(line => line.id === lineId) ?? false; }
 
   clearSelection() {
     this.selectedId = null;
@@ -402,11 +468,11 @@ export class SavesPage implements OnInit {
     this.selectedVersions = next;
   }
 
-  /** Arrow, Home and End keys move between save rows in visible order. */
-  onRowKeydown(event: KeyboardEvent) {
+  /** Arrow, Home and End keys move between rows of the same list (games, or one game's histories) in visible order. */
+  onRowKeydown(event: KeyboardEvent, scope: string, row: string) {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
     const target = event.target as HTMLElement;
-    const rows = Array.from(target.closest('.saves-navigator')?.querySelectorAll<HTMLButtonElement>('.save-line-row') ?? []);
+    const rows = Array.from(target.closest(scope)?.querySelectorAll<HTMLButtonElement>(row) ?? []);
     const index = rows.indexOf(target as HTMLButtonElement);
     if (index < 0) return;
     event.preventDefault();
@@ -556,7 +622,8 @@ export class SavesPage implements OnInit {
     if (detail) {
       this.apply(detail);
       dialog.close();
-      this.notice = `This save now shows as ${detail.line.title}. The detected name is kept.`;
+      this.notice = `This save now shows as ${detail.line.title}. The detected name is kept.`
+        + (this.selectedId ? '' : ' It no longer matches the current filters.');
     }
   }
 
@@ -743,8 +810,7 @@ export class SavesPage implements OnInit {
   }
 
   private async refreshAfterRestore() {
-    await this.load();
-    await this.reloadDetail();
+    await this.refresh();
   }
 
   async cancelRestore() {

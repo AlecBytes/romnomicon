@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, nav, openDemo, test } from './fixtures';
+import { activity, openActivity, openLine, versions } from './saves-helpers';
 
 const GOLD = 'Pokemon - Gold Version (USA, Europe) (SGB Enhanced) (GB Compatible)';
 const OLD_MIYOO = 'Miyoo Mini - Hand-me-down';
@@ -18,10 +19,8 @@ async function openCard(page: Page, name = MIYOO) {
 
 async function openGold(page: Page) {
   await nav(page, 'Saves');
-  const navigator = page.getByRole('region', { name: 'Save navigator' });
-  const alex = navigator.locator('.saves-gamer').filter({ has: page.getByRole('heading', { name: /^Alex/ }) });
-  await alex.locator('.saves-game').filter({ hasText: GOLD }).locator('.save-line-row', { hasText: OLD_MIYOO }).filter({ hasText: 'Save ·' }).click();
-  return page.getByRole('list', { name: 'Versions', exact: true }).getByRole('listitem');
+  await openLine(page, 'Alex', GOLD, OLD_MIYOO);
+  return versions(page);
 }
 
 async function pinOldestGold(page: Page) {
@@ -65,10 +64,9 @@ test('backs up a card automatically when it is confirmed and each time it is ins
   await expect(autoStatus(page)).toContainText('Last successful backup');
 
   await nav(page, 'Saves');
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Sessions' }).click();
-  const sessions = page.getByRole('list', { name: 'Backup sessions' });
-  await expect(sessions.getByRole('listitem').first()).toContainText('Automatic');
-  await sessions.getByRole('button').first().click();
+  await openActivity(page);
+  await expect(activity(page).first()).toContainText('Automatic backup');
+  await activity(page).first().getByRole('button', { name: 'View details' }).click();
   await expect(page.getByRole('dialog', { name: 'Backup session' })).toContainText('Automatic backup: made when the card was connected');
 });
 
