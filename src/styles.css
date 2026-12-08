@@ -1896,29 +1896,58 @@ gamer-settings { display: block; min-width: 0; }
 .card-gamer-check { display: flex; align-items: center; gap: 6px; }
 
 /* Saves page */
-.saves-views { display: inline-flex; gap: 0; }
-.saves-views button { border-radius: 0; }
-.saves-views button:first-child { border-radius: 8px 0 0 8px; }
-.saves-views button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
-.saves-views button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
-.saves-layout { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); }
-.saves-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.saves-panel [hidden] { display: none !important; }
+.saves-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 14px; border-bottom: 1px solid var(--line); }
+.saves-tabs [role="tab"] { margin-bottom: -1px; border-radius: 8px 8px 0 0; border-color: transparent; background: transparent; font-weight: 600; }
+.saves-tabs [role="tab"][aria-selected="true"] { border-color: var(--line); background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 3px 0 var(--accent); }
+.saves-browse, .saves-activity { display: grid; gap: 10px; min-width: 0; }
+.saves-gamers { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.saves-gamer-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; padding: 4px 12px 4px 6px; border-radius: 999px; font-weight: 600; }
+.saves-gamer-chip:first-child { padding-left: 12px; }
+.saves-gamer-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent); }
+.saves-gamer-chip.archived .saves-gamer-name { font-style: italic; }
+.saves-gamer-chip .gamer-badge { width: 22px; height: 22px; font-size: 12px; border-width: 1px; }
+.saves-gamer-chip .badge { padding: 0 6px; font-size: 11px; }
+.saves-gamer-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saves-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.saves-search { flex: 1 1 220px; min-width: 0; }
+.saves-search input { width: 100%; min-width: 0; }
+.saves-filter-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.saves-filter-toggle[aria-expanded="true"] { border-color: var(--accent); }
+.saves-filter-toggle .badge { padding: 0 6px; font-size: 11px; }
+.saves-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
 .saves-filters label { display: grid; gap: 3px; min-width: 0; font-size: 12px; color: var(--muted); }
 .saves-filters select, .saves-filters input { width: 100%; min-width: 0; }
-.saves-filter-wide { grid-column: 1 / -1; }
-.saves-filter-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 0; }
-.saves-gamer { display: grid; gap: 6px; min-width: 0; }
-.saves-gamer-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 1rem; overflow-wrap: anywhere; }
-.saves-gamer-title .gamer-badge { width: 24px; height: 24px; font-size: 13px; }
-.saves-gamer-title .badge { padding: 1px 6px; font-size: 11px; }
-.saves-games { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.saves-game { display: grid; gap: 4px; min-width: 0; }
-.saves-game-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.saves-game-title strong { min-width: 0; overflow-wrap: anywhere; }
-.saves-game-title small { flex: 0 0 auto; }
-.saves-game > .card-nav-list { padding-left: 54px; }
+.saves-filter-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; min-height: 28px; }
+.saves-layout { grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); }
+.saves-games-pane { display: grid; gap: 8px; align-content: start; min-width: 0; padding-right: 18px; border-right: 1px solid var(--line); }
+.saves-games-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.saves-games-head h3 { margin: 0; font-size: 1rem; }
+.saves-sort { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.saves-game-list { max-height: min(70vh, 46rem); overflow-y: auto; padding: 2px; }
+.saves-game-row { align-items: center; }
+.saves-game-row rom-thumbnail { flex: 0 0 auto; }
+.saves-row-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.saves-row-badges .badge { padding: 1px 6px; font-size: 11px; }
+.saves-histories { display: grid; gap: 6px; min-width: 0; }
+.saves-histories h4, .saves-versions-head h4 { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.saves-history-scroll { display: grid; gap: 8px; max-height: 18rem; overflow-y: auto; padding: 2px; min-width: 0; }
+.saves-history-group { display: grid; gap: 4px; min-width: 0; }
+.saves-history-gamer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 0; font-size: .95rem; overflow-wrap: anywhere; }
+.saves-history-gamer .gamer-badge { width: 22px; height: 22px; font-size: 12px; }
+.saves-history-gamer .badge { padding: 1px 6px; font-size: 11px; }
 .save-line-row { flex-wrap: wrap; }
 .save-line-row .badge { flex: 0 0 auto; padding: 1px 6px; font-size: 11px; }
+.saves-versions-panel { display: grid; gap: 10px; min-width: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.saves-versions-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 12px; }
+.saves-versions-head p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.saves-versions-panel > .setup-note { margin: 0; }
+.saves-choose-history { margin: 0; }
+.saves-tech { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.saves-tech summary { cursor: pointer; font-weight: 600; }
+.saves-tech .card-sections { margin-top: 10px; }
+.saves-tech h5 { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.saves-tech dd { overflow-wrap: anywhere; min-width: 0; }
 .saves-detail-heading { display: flex; align-items: flex-start; gap: 10px; }
 .saves-detail-heading > div { min-width: 0; }
 .save-detail code, .saves-written code, .save-backup-dialog code { overflow-wrap: anywhere; word-break: break-word; }
@@ -1928,24 +1957,25 @@ gamer-settings { display: block; min-width: 0; }
 .save-version-check { padding-top: 2px; }
 .save-version-main { display: grid; gap: 4px; min-width: 0; }
 .save-version-main small { overflow-wrap: anywhere; }
-.save-version-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; }
+.save-version-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 10px; }
+.save-version-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; min-width: 0; }
+.save-version-restore { flex: 0 0 auto; }
 .save-version-head .badge { padding: 1px 6px; font-size: 11px; }
 .save-version-label { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .save-version-note { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .save-version-actions { display: flex; flex-wrap: wrap; gap: 2px 4px; margin-left: -8px; }
-.saves-sessions { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.saves-session-row { width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; text-align: left; font-weight: 400; background: transparent; }
-.saves-session-row:hover { background: var(--subtle); }
-.saves-session-row .badge { flex: 0 0 auto; padding: 1px 6px; font-size: 11px; }
 .saves-session-main { display: grid; gap: 2px; min-width: 0; }
 .saves-session-main small { overflow-wrap: anywhere; }
 .saves-written { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; }
 .save-backup-dialog textarea { width: 100%; resize: vertical; font: inherit; }
 .save-backup-dialog select[size] { width: 100%; }
-.saves-restores { display: grid; gap: 6px; margin-top: 16px; }
-.saves-restores .card-group-title { margin: 0; }
-.restore-row .saves-session-main button { justify-self: start; margin-left: -8px; }
-.restore-row small.error { color: var(--danger); }
+.saves-activity-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.saves-activity-item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; min-width: 0; }
+.saves-activity-item:hover { background: var(--subtle); }
+.saves-activity-item.attention { border-color: var(--line); box-shadow: inset 3px 0 0 var(--danger); }
+.saves-activity-item > .badge { flex: 0 0 auto; padding: 1px 6px; font-size: 11px; }
+.saves-activity-item small.error { color: var(--danger); }
+.saves-activity-actions { display: flex; flex-wrap: wrap; gap: 2px 4px; margin-left: -8px; }
 .restore-destination { margin: 0 0 12px; }
 .restore-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px 16px; }
 .restore-compare section { display: grid; gap: 4px; min-width: 0; }
@@ -1960,7 +1990,9 @@ gamer-settings { display: block; min-width: 0; }
 .restore-dialog h3 { margin: 0; }
 @container (max-width: 760px) {
   .saves-layout { grid-template-columns: minmax(0, 1fr); }
-  .saves-game > .card-nav-list { padding-left: 0; }
+  .saves-games-pane { padding: 0 0 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .saves-game-list { max-height: 40vh; }
+  .saves-history-scroll { max-height: 14rem; }
 }
 
 /* Automatic backups on the SD card page and Settings > Save backups */

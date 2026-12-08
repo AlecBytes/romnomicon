@@ -101,7 +101,7 @@ textarea { width: 100%; min-height: 38px; margin-top: 8px; font: inherit; font-s
 </header>
 <main>
   <div class="intro">
-    <p>Tests the Saves page (issue #31): browsing and filtering histories, versions and sessions, notes and pins, ROM associations, export and removal. Run the sections in order.</p>
+    <p>Tests the Saves page (issues #31 and #43): the game-first browser and gamer switcher, histories and versions, the Activity feed, notes and pins, ROM associations, export and removal. Run the sections in order.</p>
     <p><strong>Safety:</strong> the page reads the library's <code>Saves</code> folder and writes only small edit records there, plus exports to the folder you choose. It never writes to a card and has no restore. Removal only hides versions; no stored copy is deleted.</p>
     <p>Results and notes save in this browser as you go. When you finish or get stuck, click <strong>Copy results</strong> and paste the Markdown into the chat.</p>
   </div>
@@ -117,23 +117,23 @@ const GROUPS = [
 { id: 's1', title: '1. Open the Saves page', desc: 'Use the library from the save backup tests, with backups for at least two gamers and two cards. Back up one card twice with a save changed in between if you have not already.', tests: [
   { id: '1.1', title: 'Navigation and empty states', cmds: [EXE],
     steps: ['Start the executable. Check the navigation bar, then open <b>Saves</b>.'],
-    expect: ['<b>Saves</b> sits after <b>SD Cards</b> and is disabled while a job runs or with no library open.', 'Saves are grouped by gamer, system and game, with box art where the save matches a library ROM.'] },
+    expect: ['<b>Saves</b> sits after <b>SD Cards</b> and is disabled while a job runs or with no library open.', '<b>Browse saves</b> is the default tab: a flat list of games with box art where the save matches a library ROM, each showing its system and number of histories. <b>All gamers</b> is selected in the gamer switcher.'] },
   { id: '1.2', title: 'Filters keep family histories apart',
-    steps: ['Choose each gamer in <b>Gamer</b>, then try <b>System</b>, <b>Card</b>, <b>Type</b>, <b>Match</b> and the search box.'],
-    expect: ['Each gamer shows only their own saves. Archived gamers and forgotten cards are labelled.', 'Type and Match narrow the list as named; clearing filters shows everything again.'] },
+    steps: ['Choose each gamer in the gamer switcher. Then open <b>Filters</b> and try <b>System</b>, <b>Card</b>, <b>Type</b>, <b>ROM match</b>, the search box and both <b>Sort</b> orders.'],
+    expect: ['Each gamer shows only their own games and histories. Archived gamers and forgotten cards are labelled.', '<b>Filters</b> shows how many filters are active; the results count updates; <b>Clear filters</b> shows everything again and keeps the gamer.', 'A selected history that a gamer or filter hides is deselected: its versions and <b>Restore…</b> buttons disappear.'] },
   { id: '1.3', title: 'View in Saves and Open card',
-    steps: ['On <b>SD Cards</b>, select a card with backups and press <b>View in Saves</b>.', 'Select a save and press <b>Open card</b>.'],
-    expect: ['Saves opens with that card selected in the Card filter.', 'Open card returns to that card on SD Cards.'] },
+    steps: ['On <b>SD Cards</b>, select a card with backups and press <b>View in Saves</b>.', 'Select a game and a history, then press <b>Open card</b>.'],
+    expect: ['Saves opens with <b>Filters</b> open and that card selected in the Card filter.', 'Open card returns to that card on SD Cards.'] },
 ]},
-{ id: 's2', title: '2. Versions and sessions', desc: '', tests: [
+{ id: 's2', title: '2. Histories, versions and activity', desc: '', tests: [
   { id: '2.1', title: 'Version timeline',
-    steps: ['Select a save that changed between backups.'],
-    expect: ['Versions are newest first, the newest marked <b>Latest</b>. Each shows capture time, the card file time, card, device and firmware, rule, type and slot, size, match confidence, session status and companions.', 'An unchanged backup did not add a version.'] },
+    steps: ['Select a game, then a history that changed between backups.'],
+    expect: ['Versions are newest first, the newest marked <b>Latest</b>. Each shows capture time, the card file time, card, device and firmware, rule, type and slot, size, match confidence, session status and companions.', 'An unchanged backup did not add a version.', 'Device, firmware, path, core, detected name and the latest SHA-256 are under <b>Source &amp; technical details</b>.'] },
   { id: '2.2', title: 'Separate histories for one game', tag: 'two cards',
     steps: ['Find a game backed up from two cards (or two profiles).'],
-    expect: ['Each source is its own line, the page says how many separate histories the game has and lists the others. Nothing is merged.'] },
+    expect: ['The game appears once in the list with its number of histories. <b>Choose save history</b> lists each source separately, grouped by gamer; nothing is chosen for you and nothing is merged.', 'An unmatched save of a similar title stays its own game entry, labelled Unmatched.'] },
   { id: '2.3', title: 'Session summary',
-    steps: ['Switch to <b>Sessions</b> and open a session, ideally a Partial or Interrupted one. Also try <b>View session</b> on a version.'],
+    steps: ['Switch to <b>Activity</b>, set Status to <b>Needs attention</b> and press <b>View details</b> on a session, ideally a Partial or Interrupted one. Try <b>Show saves from this card</b>, and <b>View session</b> on a version.'],
     expect: ['The summary shows status, new/changed/unchanged/failed/missing counts, warnings and each file\'s outcome.'] },
 ]},
 { id: 's3', title: '3. Notes, pins and associations', desc: '', tests: [

@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saves Redesign Tests</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #66645e; --line: #dedbd2;
+  --accent: #5b3fd0; --accent-ink: #ffffff; --code: #f0eee8;
+  --pass: #1f7a3f; --pass-bg: #e3f3e8; --fail: #b3261e; --fail-bg: #fbe6e4;
+  --block: #9a5b00; --block-bg: #fdf0db; --skip: #5c5c5c; --skip-bg: #ececec;
+  --note: #f4f1ff; --note-line: #c9bdf5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a3a199; --line: #34332f;
+    --accent: #a694ff; --accent-ink: #151514; --code: #2a2a27;
+    --pass: #6fd08f; --pass-bg: #1d3325; --fail: #ff8a80; --fail-bg: #3a2120;
+    --block: #f0b45a; --block-bg: #3a2c16; --skip: #b5b5b5; --skip-bg: #2c2c2c;
+    --note: #25213a; --note-line: #4b3f88;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a3a199; --line: #34332f;
+  --accent: #a694ff; --accent-ink: #151514; --code: #2a2a27;
+  --pass: #6fd08f; --pass-bg: #1d3325; --fail: #ff8a80; --fail-bg: #3a2120;
+  --block: #f0b45a; --block-bg: #3a2c16; --skip: #b5b5b5; --skip-bg: #2c2c2c;
+  --note: #25213a; --note-line: #4b3f88;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 0 16px 80px; }
+header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+.top-inner { max-width: 980px; margin: 0 auto; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+h1 { font-size: 20px; margin: 0; flex: 1 1 auto; }
+h2 { font-size: 17px; margin: 0; }
+.bar { flex: 1 1 100%; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; display: flex; }
+.bar span { display: block; height: 100%; }
+.counts { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.chip { padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; }
+button, select { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.intro { margin: 20px 0; color: var(--muted); }
+.intro p { margin: 6px 0; }
+section.group { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin: 14px 0; }
+section.group > details > summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+section.group > details > summary::-webkit-details-marker { display: none; }
+section.group > details > summary::before { content: "\25B8"; color: var(--muted); transition: transform .15s; }
+section.group > details[open] > summary::before { transform: rotate(90deg); }
+.group-meta { color: var(--muted); font-size: 13px; margin-left: auto; }
+.group-body { padding: 0 16px 8px; }
+.group-desc { color: var(--muted); margin: 0 0 8px; }
+article.test { border-top: 1px solid var(--line); padding: 14px 0; }
+article.test.hidden { display: none; }
+.test-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.test-id { font-family: Consolas, monospace; font-size: 12px; color: var(--muted); }
+.test-title { font-weight: 600; flex: 1 1 260px; }
+.tag { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border: 1px dashed var(--line); border-radius: 4px; padding: 0 5px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; margin-top: 6px; }
+@media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
+.cols h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 6px 0 2px; }
+.cols ol, .cols ul { margin: 0; padding-left: 20px; }
+.cols li { margin: 2px 0; }
+.known { margin-top: 8px; background: var(--note); border-left: 3px solid var(--note-line); padding: 6px 10px; border-radius: 4px; font-size: 14px; }
+code, .cmd { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; background: var(--code); border-radius: 4px; padding: 1px 4px; overflow-wrap: anywhere; }
+.cmdrow { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0; }
+.cmdrow .cmd { flex: 1; padding: 6px 8px; display: block; white-space: pre-wrap; }
+.status { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+.status button[aria-pressed="true"][data-s="pass"] { background: var(--pass-bg); color: var(--pass); border-color: var(--pass); }
+.status button[aria-pressed="true"][data-s="fail"] { background: var(--fail-bg); color: var(--fail); border-color: var(--fail); }
+.status button[aria-pressed="true"][data-s="blocked"] { background: var(--block-bg); color: var(--block); border-color: var(--block); }
+.status button[aria-pressed="true"][data-s="skip"] { background: var(--skip-bg); color: var(--skip); border-color: var(--skip); }
+textarea { width: 100%; min-height: 38px; margin-top: 8px; font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; resize: vertical; }
+.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <h1>Saves page redesign manual tests (#43)</h1>
+    <div class="tools">
+      <select id="filter" aria-label="Show tests">
+        <option value="all">All tests</option>
+        <option value="todo">Not yet run</option>
+        <option value="fail">Failed or blocked</option>
+      </select>
+      <button id="expand">Expand all</button>
+      <button id="copy" class="primary">Copy results</button>
+      <button id="download">Download .md</button>
+      <button id="reset">Reset</button>
+      <button id="theme" aria-label="Toggle theme">Theme</button>
+    </div>
+    <div class="counts" id="counts" aria-live="polite"></div>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+  </div>
+</header>
+<main>
+  <div class="intro">
+    <p>Tests the redesigned Saves page (issue #43): the game-first browser with gamer switching, histories and versions, the Activity tab, and that existing actions and SD Cards links still work. Run the sections in order against your real library.</p>
+    <p><strong>Safety:</strong> browsing only reads the library's <code>Saves</code> folder. Pins, labels, associations and removals write small edit records there; export writes only to the folder you choose. Only a confirmed restore writes to a card: use a disposable or backed-up card for 3.4, or cancel at the review.</p>
+    <p>Results and notes save in this browser as you go. When you finish or get stuck, click <strong>Copy results</strong> and paste the Markdown into the chat.</p>
+  </div>
+  <div id="groups"></div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const EXE = String.raw`D:\RetroGames\Tools\ROMnomicon\target\x86_64-pc-windows-msvc\release\ROMnomicon.exe`;
+const c = s => `<code>${s}</code>`;
+
+const LIB = String.raw`<library folder>\Saves`;
+const GROUPS = [
+{ id: 's1', title: '1. Browse saves: games, gamers, search and filters', desc: 'Use your real managed library with save backups for at least two gamers and two cards (ideally one game backed up from two cards or by two gamers).', tests: [
+  { id: '1.1', title: 'Default view', cmds: [EXE],
+    steps: ['Start the executable and open <b>Saves</b>.'],
+    expect: ['Two tabs: <b>Browse saves</b> (selected) and <b>Activity</b>.', 'The gamer switcher shows <b>All gamers</b> (selected) and each gamer with their color; archived gamers say <b>Archived</b>.', 'Search is visible; <b>Filters</b> is collapsed.', 'Games are a flat list with box art where a save matches a library ROM, each showing system, number of histories, number of gamers when more than one, and the newest capture date.'] },
+  { id: '1.2', title: 'Gamer switcher keeps histories apart',
+    steps: ['Click each gamer in turn, including an archived one, then <b>All gamers</b>.'],
+    expect: ['Each gamer shows only games they have saves for, and a selected game lists only that gamer\'s histories.', 'An archived gamer\'s history is browsable.', 'A gamer with no history says they have no backed-up saves yet.'] },
+  { id: '1.3', title: 'Search, filters and sorting',
+    steps: ['Search for a game title, then a card name, then part of a save path.', 'Open <b>Filters</b> and try <b>System</b>, <b>Card</b>, <b>Type</b> and <b>ROM match</b>.', 'Switch <b>Sort</b> between <b>A–Z</b> and <b>Most recent</b>.', 'Press <b>Clear filters</b>.'],
+    expect: ['Every search finds the matching games.', '<b>Filters</b> shows the number of active filters; the summary shows games and histories (of the total).', 'Most recent puts the game with the newest backup first.', 'Clear filters empties the search and filters but keeps the selected gamer.'] },
+]},
+{ id: 's2', title: '2. Histories and versions', desc: '', tests: [
+  { id: '2.1', title: 'Game first, then history',
+    steps: ['Select a game with several histories (more than one card, gamer or save type).'],
+    expect: ['<b>Choose save history</b> lists each card, profile and save type separately, grouped by gamer under All gamers, with version count, newest capture and badges (Missing on card, forgotten card, Unmatched/Associated, pinned).', 'No history is chosen for you, and no versions or <b>Restore…</b> buttons are shown yet.', 'A long history list scrolls inside its own box instead of pushing the versions down.'] },
+  { id: '2.2', title: 'Version history and details',
+    steps: ['Select one history. Expand <b>Source &amp; technical details</b>.'],
+    expect: ['<b>Version history</b> appears right below, newest first, with Latest/Pinned badges, labels and notes, and a <b>Restore…</b> button beside each version.', 'Details show card, device, firmware, slot, path, profile, core, detected name, ROM, last seen and the latest SHA-256.', 'Archived gamer, forgotten card, missing file and unmatched ROM notes stay visible above the versions.'] },
+  { id: '2.3', title: 'Selection stays honest',
+    steps: ['With a history selected, switch to another gamer who also has that game.', 'Select a history again, then use a filter (e.g. Type) that hides it.', 'Select a history, press <b>Refresh</b>.'],
+    expect: ['After switching gamer or filtering it out, the versions and Restore buttons disappear; another gamer\'s history is never shown as the selected one.', 'Refresh keeps the selected history and its versions.'] },
+  { id: '2.4', title: 'Unmatched saves are not merged', tag: 'if available',
+    steps: ['Find an unmatched save (ROM match: Unmatched) whose title looks like a verified game.'],
+    expect: ['It is its own game entry labelled <b>Unmatched</b>, not grouped with the verified game.', 'After <b>Associate ROM…</b> it joins that ROM\'s game; <b>Clear association</b> separates it again.'] },
+]},
+{ id: 's3', title: '3. Existing actions still work', desc: '', tests: [
+  { id: '3.1', title: 'Pin, label and note',
+    steps: ['Pin a version, add a label and note, leave Saves and come back.'],
+    expect: ['The pin, label and note are kept; the history row shows the pinned count.'] },
+  { id: '3.2', title: 'Export',
+    steps: ['Press <b>Export…</b> on a version with a companion file and export to a scratch folder.'],
+    expect: ['Files are written to the chosen folder; exporting again to the same folder is refused with nothing replaced.'] },
+  { id: '3.3', title: 'Remove from history',
+    steps: ['Tick the latest and an older version, press <b>Remove from history…</b>, confirm.'],
+    expect: ['The latest (and any pinned) version is kept; the older one disappears; the same history stays selected.'] },
+  { id: '3.4', title: 'Restore flow unchanged', tag: 'disposable card',
+    steps: ['Use a disposable or backed-up card. Press <b>Restore…</b> on a version, review, and cancel (or complete on a disposable card).'],
+    expect: ['The destination, gamer choice, compatibility checks, cross-gamer confirmation and pre-restore backup behave exactly as before.'] },
+]},
+{ id: 's4', title: '4. SD Cards links', desc: '', tests: [
+  { id: '4.1', title: 'View in Saves',
+    steps: ['On <b>SD Cards</b>, select a card with backups and press <b>View in Saves</b>.'],
+    expect: ['Saves opens with <b>Filters</b> open, that card in the Card filter, and only its games listed.'] },
+  { id: '4.2', title: 'Restore a save…',
+    steps: ['On <b>SD Cards</b>, select a connected registered card and press <b>Restore a save…</b>.', 'Pick a game, a history, then <b>Restore…</b> on a version. Cancel.', 'Switch gamers and games, then press <b>Restore…</b> on another version.'],
+    expect: ['A banner says which card you are restoring to.', 'The card is preselected as the destination both times; browsing never drops it.'] },
+]},
+{ id: 's5', title: '5. Activity', desc: '', tests: [
+  { id: '5.1', title: 'Combined feed',
+    steps: ['Open the <b>Activity</b> tab.'],
+    expect: ['Backups and restores are in one list, newest first, labelled Manual backup, Automatic backup, Pre-restore backup or Restore, with gamer, card, status, counts and warnings "recorded at the time".', 'Partial, interrupted, failed and incomplete operations are outlined and counted at the top.'] },
+  { id: '5.2', title: 'Filters and navigation',
+    steps: ['Try the Type, Gamer, Card and Status filters (Needs attention).', 'Press <b>View details</b> on a session, then <b>Show saves from this card</b>.', 'On a restore, press <b>Show restored save</b> and <b>View pre-restore backup</b> where shown.'],
+    expect: ['Filters narrow the list and the count updates.', 'View details opens the session summary as before.', 'Show saves from this card opens Browse saves for that gamer and card; Show restored save opens that exact history.'] },
+]},
+{ id: 's6', title: '6. Keyboard and narrow window', desc: '', tests: [
+  { id: '6.1', title: 'Keyboard',
+    steps: ['Tab to the tabs and use the arrow keys; Tab into the game list and use Up/Down/Home/End and Enter; do the same in the history list.'],
+    expect: ['Focus is always visible; arrows move between tabs and rows; Enter selects.'] },
+  { id: '6.2', title: 'Narrow window',
+    steps: ['Make the window as narrow as it goes and repeat a game → history → version selection, then open Activity.'],
+    expect: ['Everything stacks in one column with no sideways scrolling; gamer buttons wrap; Restore… stays reachable.'] },
+]},
+];
+
+const KEY = 'romnomicon-saves-redesign-v1';
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { state = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable */ } };
+const all = GROUPS.flatMap(g => g.tests);
+const LABELS = { pass: 'Pass', fail: 'Fail', blocked: 'Blocked', skip: 'Skip' };
+const COLORS = { pass: 'var(--pass)', fail: 'var(--fail)', blocked: 'var(--block)', skip: 'var(--skip)' };
+
+function render() {
+  const host = document.getElementById('groups');
+  host.innerHTML = GROUPS.map(g => `
+    <section class="group" id="${g.id}"><details open><summary><h2>${g.title}</h2><span class="group-meta" data-gm="${g.id}"></span></summary>
+    <div class="group-body"><p class="group-desc">${g.desc}</p>
+    ${g.tests.map(t => `
+      <article class="test" data-id="${t.id}">
+        <div class="test-head"><span class="test-id">${t.id}</span><span class="test-title">${t.title}</span>${t.tag ? `<span class="tag">${t.tag}</span>` : ''}</div>
+        ${(t.cmds || []).map(x => `<div class="cmdrow"><span class="cmd">${esc(x)}</span><button data-copy="${esc(x)}">Copy</button></div>`).join('')}
+        <div class="cols">
+          <div><h3>Steps</h3><ol>${t.steps.map(s => `<li>${s}</li>`).join('')}</ol></div>
+          <div><h3>Expected</h3><ul>${t.expect.map(s => `<li>${s}</li>`).join('')}</ul></div>
+        </div>
+        ${t.known ? `<div class="known"><b>Known behavior:</b> ${t.known}</div>` : ''}
+        <div class="status" role="group" aria-label="Result for ${t.id}">
+          ${Object.keys(LABELS).map(s => `<button data-s="${s}" data-t="${t.id}" aria-pressed="${state[t.id]?.s === s}">${LABELS[s]}</button>`).join('')}
+        </div>
+        <textarea data-n="${t.id}" placeholder="Notes: what you saw, error text, screenshots taken…" aria-label="Notes for ${t.id}">${esc(state[t.id]?.n || '')}</textarea>
+      </article>`).join('')}
+    </div></details></section>`).join('');
+  update();
+}
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function update() {
+  const tally = { pass: 0, fail: 0, blocked: 0, skip: 0 };
+  all.forEach(t => { const s = state[t.id]?.s; if (s) tally[s]++; });
+  const done = Object.values(tally).reduce((a, b) => a + b, 0);
+  document.getElementById('counts').innerHTML =
+    `<span class="chip">${done}/${all.length} run</span>` + Object.keys(LABELS).map(s => `<span class="chip" style="color:${COLORS[s]}">${LABELS[s]} ${tally[s]}</span>`).join('');
+  document.getElementById('bar').innerHTML = Object.keys(LABELS).map(s => `<span style="width:${tally[s] * 100 / all.length}%;background:${COLORS[s]}"></span>`).join('');
+  GROUPS.forEach(g => {
+    const n = g.tests.filter(t => state[t.id]?.s).length;
+    const bad = g.tests.filter(t => ['fail', 'blocked'].includes(state[t.id]?.s)).length;
+    document.querySelector(`[data-gm="${g.id}"]`).textContent = `${n}/${g.tests.length} run${bad ? ` · ${bad} need attention` : ''}`;
+  });
+  const f = document.getElementById('filter').value;
+  document.querySelectorAll('article.test').forEach(a => {
+    const s = state[a.dataset.id]?.s;
+    a.classList.toggle('hidden', (f === 'todo' && !!s) || (f === 'fail' && !['fail', 'blocked'].includes(s)));
+  });
+}
+function markdown() {
+  const strip = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
+  let md = `# ROMnomicon Saves page redesign test results\n\nRun on ${new Date().toLocaleString()}\n\n`;
+  GROUPS.forEach(g => {
+    md += `## ${g.title}\n\n`;
+    g.tests.forEach(t => {
+      const r = state[t.id] || {};
+      md += `- **${t.id} ${t.title}**: ${r.s ? LABELS[r.s].toUpperCase() : 'not run'}`;
+      if (r.n && r.n.trim()) md += `\n  - Notes: ${r.n.trim().replace(/\n/g, '\n    ')}`;
+      if (['fail', 'blocked'].includes(r.s)) md += `\n  - Expected: ${t.expect.map(strip).join(' / ')}`;
+      md += '\n';
+    });
+    md += '\n';
+  });
+  return md;
+}
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800); }
+async function copyText(text, msg) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast(msg);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.s) {
+    const id = b.dataset.t; state[id] = state[id] || {};
+    state[id].s = state[id].s === b.dataset.s ? undefined : b.dataset.s;
+    b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(state[id].s === x.dataset.s)));
+    save(); update();
+  } else if (b.dataset.copy !== undefined) copyText(b.dataset.copy, 'Command copied');
+});
+document.addEventListener('input', e => {
+  const id = e.target.dataset?.n; if (!id) return;
+  state[id] = state[id] || {}; state[id].n = e.target.value; save();
+});
+document.getElementById('filter').addEventListener('change', update);
+document.getElementById('copy').addEventListener('click', () => copyText(markdown(), 'Results copied as Markdown'));
+document.getElementById('download').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([markdown()], { type: 'text/markdown' }));
+  a.download = `romnomicon-manual-test-results-${new Date().toISOString().slice(0, 10)}.md`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+document.getElementById('reset').addEventListener('click', () => {
+  if (!confirm('Clear all results and notes on this page?')) return;
+  state = {}; save(); render();
+});
+document.getElementById('expand').addEventListener('click', e => {
+  const ds = [...document.querySelectorAll('section.group > details')];
+  const open = !ds.every(d => d.open);
+  ds.forEach(d => d.open = open);
+  e.target.textContent = open ? 'Collapse all' : 'Expand all';
+});
+document.getElementById('theme').addEventListener('click', () => {
+  const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  r.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem(KEY + '-theme', r.dataset.theme); } catch {}
+});
+try { const t = localStorage.getItem(KEY + '-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+render();
+document.getElementById('expand').textContent = 'Collapse all';
+</script>
+</body>
+</html>

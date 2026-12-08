@@ -1,8 +1,8 @@
-<header class="intro"><p class="muted" id="saves-heading" tabindex="-1">Browse every gamer's backed-up saves by game, card and session. A version is written to a card only after you review and confirm a restore.</p></header>
+<header class="intro"><p class="muted" id="saves-heading" tabindex="-1">Find a game, choose one of its save histories, then restore a specific version. A version is written to a card only after you review and confirm a restore.</p></header>
 @if (error) { <p class="message error" role="alert">{{error}}</p> }
 @if (notice) { <p class="message" role="status">{{notice}}</p> }
 @if (restoreDestinationName; as destination) {
-  <p class="setup-note restore-destination" role="status">Restoring to <strong>{{destination}}</strong>: choose a save, then select <strong>Restore…</strong> on a version. The card is preselected in the restore dialog.</p>
+  <p class="setup-note restore-destination" role="status">Restoring to <strong>{{destination}}</strong>: choose a game and a history, then select <strong>Restore…</strong> on a version. The card is preselected in the restore dialog.</p>
 }
 
 <section class="panel cards-panel saves-panel" aria-labelledby="saves-title">
@@ -10,17 +10,11 @@
     <div>
       <h2 id="saves-title">Saves</h2>
       @if (overview?.state === 'ready') {
-        <p class="muted">{{overview!.lines.length}} {{overview!.lines.length === 1 ? 'save' : 'saves'}} · {{overview!.sessions.length}} backup {{overview!.sessions.length === 1 ? 'session' : 'sessions'}}@if (overview!.restores.length) { · {{overview!.restores.length}} {{overview!.restores.length === 1 ? 'restore' : 'restores'}} }</p>
+        <p class="muted">{{overview!.lines.length}} {{overview!.lines.length === 1 ? 'save history' : 'save histories'}} · {{overview!.sessions.length}} backup {{overview!.sessions.length === 1 ? 'session' : 'sessions'}}@if (overview!.restores.length) { · {{overview!.restores.length}} {{overview!.restores.length === 1 ? 'restore' : 'restores'}} }</p>
       }
     </div>
     <div class="actions">
-      @if (overview?.state === 'ready') {
-        <div class="saves-views" role="group" aria-label="View">
-          <button type="button" [attr.aria-pressed]="view === 'saves'" (click)="view = 'saves'">Saves</button>
-          <button type="button" [attr.aria-pressed]="view === 'sessions'" (click)="view = 'sessions'">Sessions</button>
-        </div>
-      }
-      <button type="button" class="quiet" (click)="load()" [disabled]="loading">Refresh</button>
+      <button type="button" class="quiet" (click)="refresh()" [disabled]="loading">Refresh</button>
     </div>
   </header>
 
@@ -45,287 +39,381 @@
         <h3>No saves backed up yet</h3>
         <p class="muted">Back up a card's saves from SD Cards; each backup appears here for its gamer.</p>
       </div>
-    } @else if (view === 'sessions') {
-      <ul class="saves-sessions" aria-label="Backup sessions">
-        @for (session of overview.sessions; track session.id) {
-          <li>
-            <button type="button" class="saves-session-row" (click)="openSession(session.gamerId, session.id, sessionDialog)">
-              <span class="badge" [class.match]="session.status === 'complete'" [class.warn]="session.status !== 'complete'">{{statusLabel(session.status)}}</span>
-              <span class="saves-session-main">
-                <strong>{{formatCardTime(session.finishedAt)}}@if (session.purpose === 'preRestore') { <span class="badge">Pre-restore backup</span> }@if (session.purpose === 'automatic') { <span class="badge">Automatic</span> }</strong>
-                <small>{{gamerName(session.gamerId)}}@if (gamer(session.gamerId)?.archived) { (archived) } · {{session.card.name}}@if (!card(session.card.cardId)?.registered) { (forgotten card) }</small>
-                <small>{{countsLine(session)}}@if (session.warnings) { · {{session.warnings}} {{session.warnings === 1 ? 'warning' : 'warnings'}} }</small>
-              </span>
-            </button>
-          </li>
-        }
-      </ul>
-      <section class="saves-restores" aria-labelledby="saves-restores-title">
-        <h3 id="saves-restores-title" class="card-group-title">Restores ({{overview.restores.length}})</h3>
-        @if (overview.restores.length) {
-          <ul class="saves-sessions" aria-label="Restores">
-            @for (restore of overview.restores; track restore.id) {
-              <li class="saves-session-row restore-row">
-                <span [class]="'badge ' + restoreStatusClass(restore.status)">{{restoreStatusLabel(restore.status)}}</span>
-                <span class="saves-session-main">
-                  <strong>{{formatCardTime(restore.startedAt)}} · {{restore.title}}</strong>
-                  <small>{{gamerName(restore.sourceGamerId)}}'s save @if (restore.sourceGamerId !== restore.gamerId) { for {{gamerName(restore.gamerId)}} } to {{restore.card.name}} ({{restoreModeShort(restore.mode)}}) · {{restore.files}} {{restore.files === 1 ? 'file' : 'files'}}</small>
-                  @if (restore.status === 'incomplete') {
-                    <small class="error">Started writing but never recorded a result. Check the card; anything it replaced is in the pre-restore backup, if one was made.</small>
-                  }
-                  @if (restore.preRestoreSession; as sessionId) {
-                    <button type="button" class="quiet" (click)="viewPreRestore(restore.gamerId, sessionId, sessionDialog)">View pre-restore backup</button>
-                  }
-                </span>
-              </li>
-            }
-          </ul>
-        } @else {
-          <p class="muted">No restores yet. Restore a version from a save's history.</p>
-        }
-      </section>
     } @else {
-      <div class="cards-layout saves-layout">
-        <div class="card-navigator saves-navigator" role="region" aria-label="Save navigator">
-          <div class="saves-filters" role="group" aria-label="Filter saves">
-            <label class="card-search saves-filter-wide">
-              <span class="visually-hidden">Search saves</span>
-              <input type="search" placeholder="Search saves…" [value]="filters.query" (input)="setFilter('query', $any($event.target).value)"
-                aria-describedby="saves-search-hint">
-            </label>
-            <small id="saves-search-hint" class="visually-hidden">Matches game title, detected name, path, card and gamer.</small>
-            <label>Gamer
-              <select [value]="filters.gamer" (change)="setFilter('gamer', $any($event.target).value)">
-                <option value="" [selected]="!filters.gamer">All gamers</option>
-                @for (gamer of overview.gamers; track gamer.id) {
-                  <option [value]="gamer.id" [selected]="filters.gamer === gamer.id">{{gamer.name}}{{gamer.archived ? ' (archived)' : ''}}</option>
-                }
-              </select>
-            </label>
-            <label>System
-              <select [value]="filters.system" (change)="setFilter('system', $any($event.target).value)">
-                <option value="" [selected]="!filters.system">All systems</option>
-                @for (system of systemOptions; track system.id) {
-                  <option [value]="system.id" [selected]="filters.system === system.id">{{system.label}}</option>
-                }
-              </select>
-            </label>
-            <label>Card
-              <select [value]="filters.card" (change)="setFilter('card', $any($event.target).value)">
-                <option value="" [selected]="!filters.card">All cards</option>
-                @for (card of overview.cards; track card.cardId) {
-                  <option [value]="card.cardId" [selected]="filters.card === card.cardId">{{card.name}}{{card.registered ? '' : ' (forgotten)'}}</option>
-                }
-              </select>
-            </label>
-            <label>Type
-              <select [value]="filters.type" (change)="setFilter('type', $any($event.target).value)">
-                <option value="" [selected]="!filters.type">Saves and states</option>
-                <option value="saves" [selected]="filters.type === 'saves'">Saves</option>
-                <option value="states" [selected]="filters.type === 'states'">Save states</option>
-              </select>
-            </label>
-            <label>Match
-              <select [value]="filters.match" (change)="setFilter('match', $any($event.target).value)">
-                <option value="" [selected]="!filters.match">Any match</option>
-                <option value="matched" [selected]="filters.match === 'matched'">Verified ROM</option>
-                <option value="unmatched" [selected]="filters.match === 'unmatched'">Unmatched</option>
-                <option value="associated" [selected]="filters.match === 'associated'">Associated</option>
-              </select>
-            </label>
-            @if (filtered) {
-              <p class="saves-filter-wide saves-filter-summary"><small role="status">{{visibleCount}} of {{overview.lines.length}} saves</small>
-                <button type="button" class="quiet" (click)="clearFilters()">Clear filters</button></p>
-            }
+      <div class="saves-tabs" role="tablist" aria-label="Saves views">
+        <button type="button" role="tab" id="saves-tab-browse" aria-controls="saves-panel-browse" [attr.aria-selected]="view === 'browse'"
+          [attr.tabindex]="view === 'browse' ? 0 : -1" (click)="view = 'browse'" (keydown)="onTabKeydown($event)">Browse saves</button>
+        <button type="button" role="tab" id="saves-tab-activity" aria-controls="saves-panel-activity" [attr.aria-selected]="view === 'activity'"
+          [attr.tabindex]="view === 'activity' ? 0 : -1" (click)="view = 'activity'" (keydown)="onTabKeydown($event)">Activity</button>
+      </div>
+
+      <div role="tabpanel" id="saves-panel-browse" class="saves-browse" aria-labelledby="saves-tab-browse" [hidden]="view !== 'browse'">
+        <div class="saves-gamers" role="group" aria-label="Gamer">
+          <button type="button" class="saves-gamer-chip" [attr.aria-pressed]="!gamerFilter" (click)="setGamer('')">All gamers</button>
+          @for (gamer of overview.gamers; track gamer.id) {
+            <button type="button" class="saves-gamer-chip" [class.archived]="gamer.archived" [attr.aria-pressed]="gamerFilter === gamer.id" (click)="setGamer(gamer.id)">
+              <span class="gamer-badge" aria-hidden="true" [style.background-color]="gamer.color">{{gamerBadge(gamer)}}</span>
+              <span class="saves-gamer-name">{{gamer.name}}</span>
+              @if (gamer.archived) { <span class="badge">Archived</span> }
+            </button>
+          }
+        </div>
+
+        <div class="saves-search-row">
+          <label class="card-search saves-search">
+            <span class="visually-hidden">Search games or saves</span>
+            <input type="search" placeholder="Search games or saves…" [value]="filters.query" (input)="setFilter('query', $any($event.target).value)"
+              aria-describedby="saves-search-hint">
+          </label>
+          <small id="saves-search-hint" class="visually-hidden">Matches game title, detected name, path, card and gamer.</small>
+          <button type="button" class="saves-filter-toggle" aria-controls="saves-filters" [attr.aria-expanded]="filtersOpen" (click)="filtersOpen = !filtersOpen">
+            Filters@if (activeFilters) { <span class="badge present">{{activeFilters}}<span class="visually-hidden"> active</span></span> }
+          </button>
+        </div>
+        <div id="saves-filters" class="saves-filters" role="group" aria-label="Filter saves" [hidden]="!filtersOpen">
+          <label>System
+            <select [value]="filters.system" (change)="setFilter('system', $any($event.target).value)">
+              <option value="" [selected]="!filters.system">All systems</option>
+              @for (system of systemOptions; track system.id) {
+                <option [value]="system.id" [selected]="filters.system === system.id">{{system.label}}</option>
+              }
+            </select>
+          </label>
+          <label>Card
+            <select [value]="filters.card" (change)="setFilter('card', $any($event.target).value)">
+              <option value="" [selected]="!filters.card">All cards</option>
+              @for (card of overview.cards; track card.cardId) {
+                <option [value]="card.cardId" [selected]="filters.card === card.cardId">{{card.name}}{{card.registered ? '' : ' (forgotten)'}}</option>
+              }
+            </select>
+          </label>
+          <label>Type
+            <select [value]="filters.type" (change)="setFilter('type', $any($event.target).value)">
+              <option value="" [selected]="!filters.type">Saves and states</option>
+              <option value="saves" [selected]="filters.type === 'saves'">Saves</option>
+              <option value="states" [selected]="filters.type === 'states'">Save states</option>
+            </select>
+          </label>
+          <label>ROM match
+            <select [value]="filters.match" (change)="setFilter('match', $any($event.target).value)">
+              <option value="" [selected]="!filters.match">Any match</option>
+              <option value="matched" [selected]="filters.match === 'matched'">Verified ROM</option>
+              <option value="unmatched" [selected]="filters.match === 'unmatched'">Unmatched</option>
+              <option value="associated" [selected]="filters.match === 'associated'">Associated</option>
+            </select>
+          </label>
+        </div>
+        <p class="saves-filter-summary">
+          <small role="status">{{gamesLabel(games.length)}} · {{historiesLabel(visibleCount)}}@if (filtered) { (of {{overview.lines.length}}) }</small>
+          @if (filtered) { <button type="button" class="quiet" (click)="clearFilters()">Clear filters</button> }
+        </p>
+
+        <div class="cards-layout saves-layout">
+          <div class="saves-games-pane" role="region" aria-labelledby="saves-games-title">
+            <header class="saves-games-head">
+              <h3 id="saves-games-title">Games <small class="muted">({{games.length}})</small></h3>
+              <label class="saves-sort">Sort
+                <select [value]="sort" (change)="setSort($any($event.target).value)">
+                  <option value="title" [selected]="sort === 'title'">A–Z</option>
+                  <option value="recent" [selected]="sort === 'recent'">Most recent</option>
+                </select>
+              </label>
+            </header>
+            <ul class="card-nav-list saves-game-list" aria-label="Games">
+              @for (game of games; track game.key) {
+                <li>
+                  <button type="button" class="card-nav-row saves-game-row" [attr.aria-current]="selectedGameKey === game.key ? 'true' : null"
+                    aria-controls="save-detail" (click)="selectGame(game)" (keydown)="onRowKeydown($event, '.saves-game-list', '.saves-game-row')">
+                    <rom-thumbnail [artwork]="game.art ?? undefined" />
+                    <span class="card-nav-text">
+                      <span class="card-nav-name">{{game.title}}</span>
+                      <small class="card-nav-sub">{{systemLabel(game.system)}} · {{historiesLabel(game.lines.length)}}@if (!gamerFilter && game.gamerIds.length > 1) { · {{gamersLabel(game.gamerIds.length)}} } · {{formatCardTime(game.lines[0].latest.capturedAt)}}</small>
+                      @if (game.unmatched || game.missing) {
+                        <span class="saves-row-badges">
+                          @if (game.unmatched) { <span class="badge warn">{{matchLabel(game.lines[0])}}</span> }
+                          @if (game.missing) { <span class="badge warn">Missing on card</span> }
+                        </span>
+                      }
+                    </span>
+                  </button>
+                </li>
+              } @empty {
+                <li class="muted card-nav-empty" role="status">
+                  @if (filtered) { No games match these filters. }
+                  @else if (gamerFilter) { {{gamerName(gamerFilter)}} has no backed-up saves yet. }
+                  @else { No saves backed up yet. }
+                </li>
+              }
+            </ul>
           </div>
 
-          @for (group of groups; track group.gamer.id) {
-            <section class="saves-gamer" [attr.aria-labelledby]="'saves-gamer-' + group.gamer.id">
-              <h3 class="saves-gamer-title" [id]="'saves-gamer-' + group.gamer.id">
-                <span class="gamer-badge" aria-hidden="true" [style.background-color]="group.gamer.color">{{gamerBadge(group.gamer)}}</span>
-                {{group.gamer.name}}@if (group.gamer.archived) { <span class="badge">Archived</span> }
-                <small class="muted">({{group.count}})</small>
-              </h3>
-              @for (system of group.systems; track system.id) {
-                <h4 class="card-group-title">{{system.label}}</h4>
-                <ul class="saves-games" [attr.aria-label]="group.gamer.name + ' · ' + system.label">
-                  @for (game of system.games; track game.key) {
-                    <li class="saves-game">
-                      <div class="saves-game-title">
-                        <rom-thumbnail [artwork]="game.art ?? undefined" />
-                        <strong>{{game.title}}</strong>
-                        @if (game.lines.length > 1) { <small class="muted">{{game.lines.length}} separate histories</small> }
-                      </div>
-                      <ul class="card-nav-list">
-                        @for (line of game.lines; track line.id) {
+          <section id="save-detail" class="card-workspace save-detail" aria-labelledby="save-detail-title">
+            @if (game; as game) {
+              <header class="card-workspace-header">
+                <div class="card-workspace-heading saves-detail-heading">
+                  <rom-thumbnail [artwork]="game.art ?? undefined" />
+                  <div>
+                    <h3 id="save-detail-title">{{game.title}}</h3>
+                    <p class="muted">{{systemLabel(game.system)}} · {{historiesLabel(game.lines.length)}}@if (!gamerFilter && game.gamerIds.length > 1) { · {{gamersLabel(game.gamerIds.length)}} }</p>
+                  </div>
+                </div>
+                @if (game.unmatched) {
+                  <div class="card-workspace-status"><span class="badge warn">{{matchLabel(game.lines[0])}}</span></div>
+                }
+              </header>
+
+              <section class="saves-histories" aria-labelledby="save-histories-title">
+                <h4 id="save-histories-title">Choose save history</h4>
+                @if (game.lines.length > 1) {
+                  <small class="muted">Each card, profile and save type keeps its own history. They are never merged, and none of them is the one correct save.</small>
+                }
+                <div class="saves-history-scroll">
+                  @for (group of historyGroups; track group.gamer.id) {
+                    <div class="saves-history-group">
+                      @if (!gamerFilter) {
+                        <h5 class="saves-history-gamer" [id]="'saves-history-' + group.gamer.id">
+                          <span class="gamer-badge" aria-hidden="true" [style.background-color]="group.gamer.color">{{gamerBadge(group.gamer)}}</span>
+                          {{group.gamer.name}}@if (group.gamer.archived) { <span class="badge">Archived</span> }
+                        </h5>
+                      }
+                      <ul class="card-nav-list saves-history-list" [attr.aria-label]="'Histories of ' + group.gamer.name">
+                        @for (item of group.lines; track item.id) {
                           <li>
-                            <button type="button" class="card-nav-row save-line-row" [attr.aria-current]="selectedId === line.id ? 'true' : null"
-                              aria-controls="save-detail" (click)="select(line)" (keydown)="onRowKeydown($event)">
+                            <button type="button" class="card-nav-row save-line-row" [attr.aria-current]="selectedId === item.id ? 'true' : null"
+                              aria-controls="save-versions-panel" (click)="select(item)" (keydown)="onRowKeydown($event, '.saves-history-scroll', '.save-line-row')">
                               <span class="card-nav-text">
-                                <span class="card-nav-name">{{cardName(line.cardId)}}@if (!card(line.cardId)?.registered) { <small> (forgotten card)</small> }</span>
-                                <small class="card-nav-sub">{{typeLine(line)}}@if (line.subprofile || line.profile) { · {{line.subprofile || line.profile}} profile } · {{versionsLabel(line.versions)}} · {{formatCardTime(line.latest.capturedAt)}}</small>
+                                <span class="card-nav-name">{{cardName(item.cardId)}}@if (!isRegistered(item.cardId)) { <small> (forgotten card)</small> }</span>
+                                <small class="card-nav-sub">{{typeLine(item)}}@if (item.subprofile || item.profile) { · {{item.subprofile || item.profile}} profile } · {{versionsLabel(item.versions)}} · latest {{formatCardTime(item.latest.capturedAt)}}</small>
                               </span>
-                              @if (line.missing) { <span class="badge warn">Missing on card</span> }
-                              @if (!line.romIdentity) { <span class="badge" [class.present]="!!line.association" [class.warn]="!line.association">{{matchLabel(line)}}</span> }
-                              @if (line.pinned) { <span class="badge present">{{line.pinned}} pinned</span> }
+                              @if (item.missing) { <span class="badge warn">Missing on card</span> }
+                              @if (!item.romIdentity) { <span class="badge" [class.present]="!!item.association" [class.warn]="!item.association">{{matchLabel(item)}}</span> }
+                              @if (item.pinned) { <span class="badge present">{{item.pinned}} pinned</span> }
                             </button>
                           </li>
                         }
                       </ul>
-                    </li>
+                    </div>
                   }
-                </ul>
-              }
-            </section>
-          } @empty {
-            <p class="muted card-nav-empty" role="status">No saves match these filters.</p>
-          }
-        </div>
-
-        <section id="save-detail" class="card-workspace save-detail" aria-labelledby="save-detail-title">
-          @if (detailError) { <p class="message error" role="alert">{{detailError}}</p> }
-          @if (line; as line) {
-            <header class="card-workspace-header">
-              <div class="card-workspace-heading saves-detail-heading">
-                <rom-thumbnail [artwork]="art(line.libraryRom) ?? undefined" />
-                <div>
-                  <h3 id="save-detail-title">{{line.title}}</h3>
-                  <p class="muted">{{gamerName(line.gamerId)}} · {{cardName(line.cardId)}} · {{typeLine(line)}}</p>
                 </div>
-              </div>
-              <div class="card-workspace-status">
-                <span [class]="'badge ' + matchClass(line)">{{matchLabel(line)}}</span>
-                @if (line.missing) { <span class="badge warn">Missing on card</span> }
-              </div>
-            </header>
-
-            @if (gamer(line.gamerId)?.archived) {
-              <p class="setup-note">{{gamerName(line.gamerId)}} is archived. Their history is kept and can be exported; restore them in Settings to back up new saves.</p>
-            }
-            @if (!card(line.cardId)?.registered) {
-              <p class="setup-note">This card is no longer registered on this PC. Its history is kept.</p>
-            }
-            @if (line.missing) {
-              <p class="setup-note">The newest backup from this card no longer found this file. Earlier versions are kept.</p>
-            }
-            @if (!line.libraryRom) {
-              <p class="setup-note">
-                @if (line.romIdentity) { The verified ROM ({{line.romIdentity.referenceName}}) is not in this library, so there is no artwork. }
-                @else { No verified ROM matches this save. You can associate it with a library ROM. }
-              </p>
-            }
-
-            <div class="card-actions" role="group" aria-label="Save actions">
-              @if (card(line.cardId)?.registered) {
-                <button type="button" (click)="openCardPage(line.cardId)">Open card</button>
-              }
-              @if (!line.romIdentity) {
-                <button type="button" (click)="openAssociate(associateDialog)" [disabled]="detailBusy">{{line.association ? 'Change ROM…' : 'Associate ROM…'}}</button>
-                @if (line.association) { <button type="button" (click)="clearAssociation()" [disabled]="detailBusy">Clear association</button> }
-              }
-              <button type="button" (click)="openRemoval(removalDialog)" [disabled]="detailBusy || !selectedVersions.size">Remove from history…</button>
-              <small class="muted">{{selectedVersions.size}} of {{detail!.versions.length}} selected</small>
-            </div>
-
-            <div class="card-sections">
-              <section class="card-section" aria-labelledby="save-source-title">
-                <h4 id="save-source-title">Source</h4>
-                @if (card(line.cardId); as source) {
-                  <dl class="card-details-list">
-                    <div><dt>Card</dt><dd>{{source.name}}{{source.registered ? '' : ' (forgotten)'}}</dd></div>
-                    <div><dt>Device</dt><dd>{{source.device || 'Not set'}}</dd></div>
-                    <div><dt>Firmware</dt><dd>{{firmwareLabel(source)}}</dd></div>
-                    <div><dt>Card slot</dt><dd>{{slotLabel(source.slot)}}</dd></div>
-                  </dl>
-                }
               </section>
-              <section class="card-section" aria-labelledby="save-file-title">
-                <h4 id="save-file-title">Save file</h4>
-                <dl class="card-details-list">
-                  <div><dt>Path</dt><dd><code>{{line.path}}</code></dd></div>
-                  @if (line.profile) { <div><dt>Profile</dt><dd>{{line.profile}}{{line.subprofile ? ' (' + line.subprofile + ')' : ''}}</dd></div> }
-                  @if (line.slot) { <div><dt>Slot</dt><dd>{{saveSlot(line)}}</dd></div> }
-                  @if (line.core) { <div><dt>Core</dt><dd>{{line.core}}</dd></div> }
-                  <div><dt>Detected name</dt><dd>{{line.name}}</dd></div>
-                  <div><dt>ROM</dt><dd>
-                    @if (line.association) { {{romFileName(line.association.rom)}} <small>(associated {{formatCardTime(line.association.at)}})</small> }
-                    @else if (line.libraryRom) { {{romFileName(line.libraryRom)}} }
-                    @else if (line.romIdentity) { {{line.romIdentity.referenceName}} <small>(not in this library)</small> }
-                    @else { None }
-                  </dd></div>
-                  <div><dt>Last seen</dt><dd>{{formatCardTime(line.lastSeenAt)}}</dd></div>
-                </dl>
-              </section>
-              <section class="card-section card-section-wide" aria-labelledby="save-lines-title">
-                <h4 id="save-lines-title">Other histories of this game</h4>
-                <p class="muted">Each card and firmware profile keeps its own history line. ROMnomicon never merges them or picks one “correct” save.</p>
-                @if (related.length) {
-                  <ul class="backup-history" aria-label="Other histories of this game">
-                    @for (other of related; track other.id) {
-                      <li>
-                        <button type="button" class="quiet" (click)="selectById(other.id)">{{gamerName(other.gamerId)}} · {{cardName(other.cardId)}}</button>
-                        <small class="muted">{{typeLine(other)}} · {{versionsLabel(other.versions)}} · latest {{formatCardTime(other.latest.capturedAt)}}</small>
+
+              @if (detailError) { <p class="message error" role="alert">{{detailError}}</p> }
+              <section id="save-versions-panel" class="saves-versions-panel" aria-labelledby="save-versions-title">
+                @if (line; as line) {
+                  <header class="saves-versions-head">
+                    <div>
+                      <h4 id="save-versions-title">Version history ({{detail!.versions.length}})</h4>
+                      <p class="muted">{{gamerName(line.gamerId)}}@if (gamer(line.gamerId)?.archived) { (archived) } · {{historyLabel(line)}}</p>
+                    </div>
+                    <div class="card-workspace-status">
+                      <span [class]="'badge ' + matchClass(line)">{{matchLabel(line)}}</span>
+                      @if (line.missing) { <span class="badge warn">Missing on card</span> }
+                    </div>
+                  </header>
+
+                  @if (gamer(line.gamerId)?.archived) {
+                    <p class="setup-note">{{gamerName(line.gamerId)}} is archived. Their history is kept and can be exported; restore them in Settings to back up new saves.</p>
+                  }
+                  @if (!isRegistered(line.cardId)) {
+                    <p class="setup-note">This card is no longer registered on this PC. Its history is kept.</p>
+                  }
+                  @if (line.missing) {
+                    <p class="setup-note">The newest backup from this card no longer found this file. Earlier versions are kept.</p>
+                  }
+                  @if (!line.libraryRom) {
+                    <p class="setup-note">
+                      @if (line.romIdentity) { The verified ROM ({{line.romIdentity.referenceName}}) is not in this library, so there is no artwork. }
+                      @else { No verified ROM matches this save. You can associate it with a library ROM. }
+                    </p>
+                  }
+
+                  <div class="card-actions" role="group" aria-label="Save actions">
+                    @if (card(line.cardId)?.registered) {
+                      <button type="button" (click)="openCardPage(line.cardId)">Open card</button>
+                    }
+                    @if (!line.romIdentity) {
+                      <button type="button" (click)="openAssociate(associateDialog)" [disabled]="detailBusy">{{line.association ? 'Change ROM…' : 'Associate ROM…'}}</button>
+                      @if (line.association) { <button type="button" (click)="clearAssociation()" [disabled]="detailBusy">Clear association</button> }
+                    }
+                    <button type="button" (click)="openRemoval(removalDialog)" [disabled]="detailBusy || !selectedVersions.size">Remove from history…</button>
+                    <small class="muted">{{selectedVersions.size}} of {{detail!.versions.length}} selected</small>
+                  </div>
+
+                  <small class="muted">Restore… writes a version back to a connected card after a review. Anything it replaces is backed up first; save states stay on the card that made them.</small>
+                  @if (detail!.removed) { <small class="muted">{{detail!.removed}} earlier {{detail!.removed === 1 ? 'version was' : 'versions were'}} removed from this history.</small> }
+                  <ol class="save-versions" aria-label="Versions">
+                    @for (version of detail!.versions; track version.sessionId) {
+                      <li class="save-version" [class.pinned]="version.pinned">
+                        <label class="save-version-check">
+                          <input type="checkbox" [checked]="selectedVersions.has(version.sessionId)" (change)="toggleVersion(version.sessionId, $any($event.target).checked)">
+                          <span class="visually-hidden">Select version captured {{formatCardTime(version.capturedAt)}}</span>
+                        </label>
+                        <div class="save-version-main">
+                          <div class="save-version-top">
+                            <p class="save-version-head">
+                              <strong>{{formatCardTime(version.capturedAt)}}</strong>
+                              @if (version.latest) { <span class="badge match">Latest</span> }
+                              @if (version.pinned) { <span class="badge present">Pinned</span> }
+                              @if (version.reusedContents) { <span class="badge">Returned to earlier contents</span> }
+                              @else { <span class="badge">{{version.outcome === 'new' ? 'First backup' : 'Changed'}}</span> }
+                              @if (version.sessionStatus !== 'complete') { <span class="badge warn">{{statusLabel(version.sessionStatus)}} session</span> }
+                              @if (isPreRestore(version.sessionId)) { <span class="badge">Pre-restore backup</span> }
+                              @if (isAutomatic(version.sessionId)) { <span class="badge">Automatic</span> }
+                            </p>
+                            <button type="button" class="save-version-restore" (click)="openRestore(version, restoreDialog)">Restore…</button>
+                          </div>
+                          @if (version.label) { <p class="save-version-label">{{version.label}}</p> }
+                          @if (version.note) { <p class="save-version-note">{{version.note}}</p> }
+                          <small class="muted">Modified on card {{modified(version.modifiedMs)}} · {{version.card.name}}@if (version.ruleLabel) { · {{version.ruleLabel}} } · {{typeLine(version)}} · {{formatSize(version.size)}} · ROM confidence {{confidenceLabel(version.romConfidence)}}</small>
+                          @if (version.companions.length) {
+                            <small class="muted">With {{version.companions.length === 1 ? 'companion' : 'companions'}}:
+                              @for (companion of version.companions; track companion.path; let last = $last) { {{kindLabel(companion.kind)}} ({{formatSize(companion.size)}}){{last ? '' : ', '}} }</small>
+                          }
+                          @if (version.seenUntil !== version.capturedAt) { <small class="muted">Still on the card at {{formatCardTime(version.seenUntil)}}</small> }
+                          <div class="save-version-actions" role="group" [attr.aria-label]="'Actions for the version captured ' + formatCardTime(version.capturedAt)">
+                            <button type="button" class="quiet" (click)="togglePin(version)" [disabled]="detailBusy">{{version.pinned ? 'Unpin' : 'Pin'}}</button>
+                            <button type="button" class="quiet" (click)="openNote(version, noteDialog)">{{version.label || version.note ? 'Edit label and note…' : 'Add label or note…'}}</button>
+                            <button type="button" class="quiet" (click)="openExport(version, exportDialog)">Export…</button>
+                            <button type="button" class="quiet" (click)="openSession(line.gamerId, version.sessionId, sessionDialog)">View session</button>
+                          </div>
+                        </div>
                       </li>
                     }
-                  </ul>
+                  </ol>
+
+                  <details class="saves-tech">
+                    <summary>Source &amp; technical details</summary>
+                    <div class="card-sections">
+                      <section class="card-section" aria-labelledby="save-source-title">
+                        <h5 id="save-source-title">Source</h5>
+                        @if (card(line.cardId); as source) {
+                          <dl class="card-details-list">
+                            <div><dt>Card</dt><dd>{{source.name}}{{source.registered ? '' : ' (forgotten)'}}</dd></div>
+                            <div><dt>Device</dt><dd>{{source.device || 'Not set'}}</dd></div>
+                            <div><dt>Firmware</dt><dd>{{firmwareLabel(source)}}</dd></div>
+                            <div><dt>Card slot</dt><dd>{{slotLabel(source.slot)}}</dd></div>
+                          </dl>
+                        }
+                      </section>
+                      <section class="card-section" aria-labelledby="save-file-title">
+                        <h5 id="save-file-title">Save file</h5>
+                        <dl class="card-details-list">
+                          <div><dt>Path</dt><dd><code>{{line.path}}</code></dd></div>
+                          @if (line.profile) { <div><dt>Profile</dt><dd>{{line.profile}}{{line.subprofile ? ' (' + line.subprofile + ')' : ''}}</dd></div> }
+                          @if (line.slot) { <div><dt>Slot</dt><dd>{{saveSlot(line)}}</dd></div> }
+                          @if (line.core) { <div><dt>Core</dt><dd>{{line.core}}</dd></div> }
+                          <div><dt>Detected name</dt><dd>{{line.name}}</dd></div>
+                          <div><dt>ROM</dt><dd>
+                            @if (line.association) { {{romFileName(line.association.rom)}} <small>(associated {{formatCardTime(line.association.at)}})</small> }
+                            @else if (line.libraryRom) { {{romFileName(line.libraryRom)}} }
+                            @else if (line.romIdentity) { {{line.romIdentity.referenceName}} <small>(not in this library)</small> }
+                            @else { None }
+                          </dd></div>
+                          <div><dt>Last seen</dt><dd>{{formatCardTime(line.lastSeenAt)}}</dd></div>
+                          <div><dt>Latest SHA-256</dt><dd><code>{{line.latest.sha256}}</code></dd></div>
+                        </dl>
+                      </section>
+                    </div>
+                  </details>
+                } @else if (detailBusy) {
+                  <p class="muted" role="status">Reading this save's history…</p>
                 } @else {
-                  <small class="muted">No other histories of this game.</small>
+                  <p class="muted saves-choose-history">Choose a history above to see its versions.</p>
                 }
               </section>
-            </div>
+            } @else {
+              <div class="empty card-workspace-empty">
+                <h3 id="save-detail-title">No game selected</h3>
+                <p class="muted">Choose a game to see its save histories, then choose a history to see its versions.</p>
+              </div>
+            }
+          </section>
+        </div>
+      </div>
 
-            <p class="setup-note">Restore… writes a version back to a connected card after a review. Anything it replaces is backed up first; save states stay on the card that made them.</p>
-
-            <section class="card-section" aria-labelledby="save-versions-title">
-              <h4 id="save-versions-title">Versions ({{detail!.versions.length}})</h4>
-              @if (detail!.removed) { <small class="muted">{{detail!.removed}} earlier {{detail!.removed === 1 ? 'version was' : 'versions were'}} removed from this history.</small> }
-              <ol class="save-versions" aria-label="Versions">
-                @for (version of detail!.versions; track version.sessionId) {
-                  <li class="save-version" [class.pinned]="version.pinned">
-                    <label class="save-version-check">
-                      <input type="checkbox" [checked]="selectedVersions.has(version.sessionId)" (change)="toggleVersion(version.sessionId, $any($event.target).checked)">
-                      <span class="visually-hidden">Select version captured {{formatCardTime(version.capturedAt)}}</span>
-                    </label>
-                    <div class="save-version-main">
-                      <p class="save-version-head">
-                        <strong>{{formatCardTime(version.capturedAt)}}</strong>
-                        @if (version.latest) { <span class="badge match">Latest</span> }
-                        @if (version.pinned) { <span class="badge present">Pinned</span> }
-                        @if (version.reusedContents) { <span class="badge">Returned to earlier contents</span> }
-                        @else { <span class="badge">{{version.outcome === 'new' ? 'First backup' : 'Changed'}}</span> }
-                        @if (version.sessionStatus !== 'complete') { <span class="badge warn">{{statusLabel(version.sessionStatus)}} session</span> }
-                        @if (isPreRestore(version.sessionId)) { <span class="badge">Pre-restore backup</span> }
-                        @if (isAutomatic(version.sessionId)) { <span class="badge">Automatic</span> }
-                      </p>
-                      @if (version.label) { <p class="save-version-label">{{version.label}}</p> }
-                      @if (version.note) { <p class="save-version-note">{{version.note}}</p> }
-                      <small class="muted">Modified on card {{modified(version.modifiedMs)}} · {{version.card.name}}@if (version.ruleLabel) { · {{version.ruleLabel}} } · {{typeLine(version)}} · {{formatSize(version.size)}} · ROM confidence {{confidenceLabel(version.romConfidence)}}</small>
-                      @if (version.companions.length) {
-                        <small class="muted">With {{version.companions.length === 1 ? 'companion' : 'companions'}}:
-                          @for (companion of version.companions; track companion.path; let last = $last) { {{kindLabel(companion.kind)}} ({{formatSize(companion.size)}}){{last ? '' : ', '}} }</small>
-                      }
-                      @if (version.seenUntil !== version.capturedAt) { <small class="muted">Still on the card at {{formatCardTime(version.seenUntil)}}</small> }
-                      <div class="save-version-actions" role="group" [attr.aria-label]="'Actions for the version captured ' + formatCardTime(version.capturedAt)">
-                        <button type="button" class="quiet" (click)="togglePin(version)" [disabled]="detailBusy">{{version.pinned ? 'Unpin' : 'Pin'}}</button>
-                        <button type="button" class="quiet" (click)="openNote(version, noteDialog)">{{version.label || version.note ? 'Edit label and note…' : 'Add label or note…'}}</button>
-                        <button type="button" class="quiet" (click)="openRestore(version, restoreDialog)">Restore…</button>
-                        <button type="button" class="quiet" (click)="openExport(version, exportDialog)">Export…</button>
-                        <button type="button" class="quiet" (click)="openSession(line.gamerId, version.sessionId, sessionDialog)">View session</button>
-                      </div>
-                    </div>
-                  </li>
-                }
-              </ol>
-            </section>
-          } @else if (detailBusy) {
-            <p class="muted" role="status">Reading this save's history…</p>
-          } @else {
-            <div class="empty card-workspace-empty">
-              <h3 id="save-detail-title">No save selected</h3>
-              <p class="muted">Choose a save to see its versions and where they came from.</p>
-            </div>
+      <div role="tabpanel" id="saves-panel-activity" class="saves-activity" aria-labelledby="saves-tab-activity" [hidden]="view !== 'activity'">
+        <p class="muted">Backups and restores, newest first. Back up a card from SD Cards.</p>
+        @if (activityAttention) {
+          <p class="setup-note">{{activityAttention}} {{activityAttention === 1 ? 'operation' : 'operations'}} did not finish cleanly. Choose Needs attention under Status to list {{activityAttention === 1 ? 'it' : 'them'}}.</p>
+        }
+        <div class="saves-filters saves-activity-filters" role="group" aria-label="Filter activity">
+          <label>Type
+            <select [value]="activityFilters.kind" (change)="setActivityFilter('kind', $any($event.target).value)">
+              <option value="" [selected]="!activityFilters.kind">All activity</option>
+              <option value="backup" [selected]="activityFilters.kind === 'backup'">Manual backups</option>
+              <option value="automatic" [selected]="activityFilters.kind === 'automatic'">Automatic backups</option>
+              <option value="preRestore" [selected]="activityFilters.kind === 'preRestore'">Pre-restore backups</option>
+              <option value="restore" [selected]="activityFilters.kind === 'restore'">Restores</option>
+            </select>
+          </label>
+          <label>Gamer
+            <select [value]="activityFilters.gamer" (change)="setActivityFilter('gamer', $any($event.target).value)">
+              <option value="" [selected]="!activityFilters.gamer">All gamers</option>
+              @for (gamer of overview.gamers; track gamer.id) {
+                <option [value]="gamer.id" [selected]="activityFilters.gamer === gamer.id">{{gamer.name}}{{gamer.archived ? ' (archived)' : ''}}</option>
+              }
+            </select>
+          </label>
+          <label>Card
+            <select [value]="activityFilters.card" (change)="setActivityFilter('card', $any($event.target).value)">
+              <option value="" [selected]="!activityFilters.card">All cards</option>
+              @for (card of activityCards; track card.cardId) {
+                <option [value]="card.cardId" [selected]="activityFilters.card === card.cardId">{{card.name}}{{card.registered ? '' : ' (forgotten)'}}</option>
+              }
+            </select>
+          </label>
+          <label>Status
+            <select [value]="activityFilters.status" (change)="setActivityFilter('status', $any($event.target).value)">
+              <option value="" [selected]="!activityFilters.status">Any status</option>
+              <option value="attention" [selected]="activityFilters.status === 'attention'">Needs attention</option>
+              <option value="ok" [selected]="activityFilters.status === 'ok'">Finished cleanly</option>
+            </select>
+          </label>
+        </div>
+        <p class="saves-filter-summary">
+          <small role="status">{{visibleActivity.length}} of {{activityItems.length}} {{activityItems.length === 1 ? 'operation' : 'operations'}}</small>
+          @if (activityFiltered) { <button type="button" class="quiet" (click)="clearActivityFilters()">Clear filters</button> }
+        </p>
+        <ul class="saves-activity-list" aria-label="Activity">
+          @for (item of visibleActivity; track item.id) {
+            <li class="saves-activity-item" [class.attention]="item.attention">
+              @if (item.type === 'session') {
+                <span class="badge" [class.match]="item.session.status === 'complete'" [class.warn]="item.session.status !== 'complete'">{{statusLabel(item.session.status)}}</span>
+                <span class="saves-session-main">
+                  <strong>{{activityKindLabel(item.kind)}} · {{formatCardTime(item.session.finishedAt)}}</strong>
+                  <small>{{gamerName(item.session.gamerId)}}@if (gamer(item.session.gamerId)?.archived) { (archived) } · from {{item.session.card.name}}@if (!isRegistered(item.session.card.cardId)) { (forgotten card) }</small>
+                  <small>{{countsLine(item.session)}}@if (item.session.warnings) { · {{item.session.warnings}} {{item.session.warnings === 1 ? 'warning' : 'warnings'}} recorded at the time }</small>
+                  @if (item.session.interruption) { <small class="error">{{item.session.interruption}}</small> }
+                  <span class="saves-activity-actions">
+                    <button type="button" class="quiet" (click)="openSession(item.session.gamerId, item.session.id, sessionDialog)">View details</button>
+                    <button type="button" class="quiet" (click)="showCardSaves(item.session.gamerId, item.session.card.cardId)">Show saves from this card</button>
+                  </span>
+                </span>
+              } @else {
+                <span [class]="'badge ' + restoreStatusClass(item.restore.status)">{{restoreStatusLabel(item.restore.status)}}</span>
+                <span class="saves-session-main">
+                  <strong>Restore · {{formatCardTime(item.restore.startedAt)}} · {{item.restore.title}}</strong>
+                  <small>{{gamerName(item.restore.sourceGamerId)}}'s save @if (item.restore.sourceGamerId !== item.restore.gamerId) { for {{gamerName(item.restore.gamerId)}} } to {{item.restore.card.name}} ({{restoreModeShort(item.restore.mode)}}) · {{item.restore.files}} {{item.restore.files === 1 ? 'file' : 'files'}}</small>
+                  @switch (item.restore.status) {
+                    @case ('incomplete') { <small class="error">Started writing but never recorded a result. Check the card; anything it replaced is in the pre-restore backup, if one was made.</small> }
+                    @case ('failed') { <small class="error">Some files could not be put back. Check the card.</small> }
+                    @case ('rolledBack') { <small>Undone: every file it wrote was put back as it was.</small> }
+                  }
+                  <span class="saves-activity-actions">
+                    @if (item.restore.preRestoreSession; as sessionId) {
+                      <button type="button" class="quiet" (click)="viewPreRestore(item.restore.gamerId, sessionId, sessionDialog)">View pre-restore backup</button>
+                    }
+                    @if (hasLine(item.restore.lineId)) {
+                      <button type="button" class="quiet" (click)="showLine(item.restore.lineId)">Show restored save</button>
+                    }
+                  </span>
+                </span>
+              }
+            </li>
+          } @empty {
+            <li class="muted card-nav-empty" role="status">No activity matches these filters.</li>
           }
-        </section>
+        </ul>
       </div>
     }
   }
