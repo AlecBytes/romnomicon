@@ -124,8 +124,17 @@ small,.muted,.subtle {
 
 .bar {
   grid-area: bar;
+  /* The navigation stays in view while the page scrolls. */
+  position: sticky;
+  top: 0;
+  z-index: 20;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
+}
+
+/* Keep focused or scrolled-to content clear of the sticky top navigation. */
+html:has(.app-shell:not(.menu-left):not(.menu-right)) {
+  scroll-padding-top: 96px;
 }
 
 .bar-inner {
@@ -196,8 +205,10 @@ nav [aria-current=page] {
 
 .menu-left .bar,
 .menu-right .bar {
-  height: 100%;
-  min-height: 100vh;
+  align-self: start;
+  height: 100vh;
+  min-height: 0;
+  overflow-y: auto;
   border-bottom: 0;
 }
 
@@ -211,8 +222,7 @@ nav [aria-current=page] {
 
 .menu-left .bar-inner,
 .menu-right .bar-inner {
-  height: 100%;
-  min-height: 100vh;
+  min-height: 100%;
   max-width: none;
   margin: 0;
   padding: 24px 16px;
@@ -1269,6 +1279,7 @@ dialog .actions {
   .menu-right .bar {
     height: auto;
     min-height: 0;
+    overflow-y: visible;
     border-left: 0;
     border-right: 0;
     border-bottom: 1px solid var(--line);
@@ -1286,6 +1297,11 @@ dialog .actions {
   .menu-right nav {
     flex-direction: row;
     flex-wrap: wrap;
+  }
+  .menu-left .brand-logo,
+  .menu-right .brand-logo {
+    width: 99px;
+    height: 50px;
   }
   .bar-inner {
     flex-wrap: wrap;
