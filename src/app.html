@@ -10,7 +10,7 @@
 </aside>
 }
 <header class="bar"><div class="bar-inner">
-  <strong class="brand"><span class="mark" aria-hidden="true">RN</span> ROMnomicon</strong>
+  <strong class="brand"><span class="brand-logo" aria-hidden="true"></span><span class="visually-hidden">ROMnomicon</span></strong>
   <nav aria-label="Workspace">
     <button type="button" [attr.aria-current]="page === 'setup' ? 'page' : null" (click)="pickLibrary()" [disabled]="!!busy">Setup</button>
     <button type="button" [attr.aria-current]="page === 'library' ? 'page' : null" (click)="showLibrary()" [disabled]="!!busy || !settings.left">Library</button>

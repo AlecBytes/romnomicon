@@ -63,6 +63,7 @@
   --backdrop: color-mix(in srgb, var(--sweetie-coal) 50%, transparent);
   --retro-control-border: url("./theme-assets/nes-control-vibes.svg");
   --retro-panel-border: url("./theme-assets/nes-panel-vibes.svg");
+  --brand-logo: url("../Imgs/branding/romnomicon-arcade.svg");
 }
 
 :where(:root:has(.app-shell[data-theme]:not([data-theme="retro-vibes"])),
@@ -87,6 +88,7 @@
   --backdrop: color-mix(in srgb, var(--sweetie-coal) 80%, transparent);
   --retro-control-border: url("./theme-assets/nes-control-emo.svg");
   --retro-panel-border: url("./theme-assets/nes-panel-emo.svg");
+  --brand-logo: url("../Imgs/branding/romnomicon-acid.svg");
 }
 
 :where(:root:has(.app-shell[data-theme="retro-emo"]), .theme-choice.theme-retro-emo) {
@@ -94,18 +96,21 @@
   --surface: color-mix(in srgb, var(--sweetie-plum) 22%, var(--sweetie-coal));
   --subtle: color-mix(in srgb, var(--sweetie-plum) 36%, var(--sweetie-coal));
   --accent: var(--sweetie-aqua);
+  --brand-logo: url("../Imgs/branding/romnomicon-synthwave.svg");
 }
 
 :where(:root:has(.app-shell[data-theme="nintendo-purple"]), .theme-choice.theme-nintendo-purple) {
   --surface: color-mix(in srgb, var(--sweetie-plum) 36%, var(--sweetie-coal));
   --subtle: color-mix(in srgb, var(--sweetie-plum) 56%, var(--sweetie-coal));
   --accent: color-mix(in srgb, var(--sweetie-plum) 38%, var(--sweetie-snow));
+  --brand-logo: url("../Imgs/branding/romnomicon-nintendo-purple.svg");
 }
 
 :where(:root:has(.app-shell[data-theme="matrix"]), .theme-choice.theme-matrix) {
   --surface: color-mix(in srgb, var(--sweetie-green) 9%, var(--sweetie-coal));
   --subtle: color-mix(in srgb, var(--sweetie-green) 18%, var(--sweetie-coal));
   --accent: var(--sweetie-lime);
+  --brand-logo: url("../Imgs/branding/romnomicon-matrix.svg");
 }
 
 :where(:root, .theme-choice) {
@@ -135,7 +140,7 @@
 }
 
 :root:has(.app-shell) {
-  :is(h1, h2, .brand, .mark) {
+  :is(h1, h2, .brand) {
     letter-spacing: 0;
   }
 
@@ -150,10 +155,6 @@
 
   .bar { border-bottom-color: var(--strong-line); }
 
-  .mark {
-    border-radius: 0;
-    box-shadow: inset -3px -3px var(--shadow);
-  }
 
   /* Pixel borders and the inset button edge adapted from NES.css 2.3.0
      (.nes-btn, .nes-input, .nes-select, .nes-progress and rounded dialogs/containers).
