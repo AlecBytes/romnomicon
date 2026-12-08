@@ -257,6 +257,24 @@ pub(crate) fn observe(settings: &mut Settings, views: &[CardView], now: &str) ->
     changed
 }
 
+/// Whether observing `views` now changes a stored card fact, or moves a connected
+/// card's last-seen time into a new ten-minute window. Refreshes run every few
+/// seconds, so only these observations are worth rewriting the settings file.
+pub(crate) fn observation_due(settings: &Settings, views: &[CardView], now: &str) -> bool {
+    let mut observed = settings.clone();
+    if observe(&mut observed, views, now) {
+        return true;
+    }
+    // ISO times share a ten-minute window when they agree up to "YYYY-MM-DDTHH:M".
+    fn window(time: Option<&String>) -> Option<&str> {
+        time.and_then(|time| time.get(..15))
+    }
+    observed.cards.iter().any(|(id, binding)| {
+        let before = settings.cards.get(id).and_then(|before| before.last_seen_at.as_ref());
+        window(before) != window(binding.last_seen_at.as_ref())
+    })
+}
+
 fn rom_root_state(root: &Path, file: &core::CardFile) -> RomRootState {
     let Some(record) = file.record.as_ref() else {
         return RomRootState::Unknown;
@@ -303,8 +321,8 @@ pub(crate) async fn list_cards(app: AppHandle) -> Outcome<CardsOverview> {
         let library = library_lists(&settings);
         let library_gamers = gamers::library_gamers(&settings);
         let cards = merge_cards(drives, &settings.cards, library.as_ref(), library_gamers.as_ref());
-        if cards.iter().any(|card| card.status == CardStatus::Connected) {
-            let now = core::cards::now_utc();
+        let now = core::cards::now_utc();
+        if observation_due(&settings, &cards, &now) {
             // An observation failure must not hide the cards; the next refresh retries.
             let _ = state.update(|settings| {
                 observe(settings, &cards, &now);
@@ -714,6 +732,18 @@ mod tests {
         assert_eq!(settings.cards["changed"], binding("vol-old"));
         // A repeat observation only refreshes the last-seen time.
         assert!(!observe(&mut settings, &views, "2026-11-30T12:05:00Z"));
+    }
+
+    #[test]
+    fn repeat_observations_are_saved_once_per_ten_minutes() {
+        let mut settings = Settings::default();
+        settings.cards.insert(ID_A.into(), binding("vol-a"));
+        let main = drive("F", "vol-a", file(core::CardStatus::Valid, Some(record(ID_A, "Main"))));
+        let views = merge_cards(vec![main], &settings.cards.clone(), None, None);
+        assert!(observation_due(&settings, &views, "2026-11-30T12:00:00Z"));
+        observe(&mut settings, &views, "2026-11-30T12:00:00Z");
+        assert!(!observation_due(&settings, &views, "2026-11-30T12:05:00Z"));
+        assert!(observation_due(&settings, &views, "2026-11-30T12:10:00Z"));
     }
 
     #[cfg(windows)]

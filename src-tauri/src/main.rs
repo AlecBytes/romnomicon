@@ -8,6 +8,7 @@ use core::{
 mod artwork;
 mod cards;
 mod compare;
+mod fsutil;
 mod gamers;
 mod library_display;
 mod managed;
@@ -19,14 +20,11 @@ mod saves_restore;
 mod scrape;
 use artwork::{ArtworkRegistry, CompareResults, ListRow};
 use core::bios::{self, BiosInputs, BiosInventory, BiosOptions, BiosPreview};
-#[cfg(windows)]
-
 use rom_curator_core as core;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     fs,
-    io::Write,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -237,6 +235,17 @@ struct ActiveCopy {
     cancelled: Arc<AtomicBool>,
 }
 
+/// Runs a command body on a blocking worker so disk and database work never
+/// stalls the window, which runs synchronous commands on its main thread.
+pub(crate) async fn blocking<T: Send + 'static>(
+    app: AppHandle,
+    job: impl FnOnce(&State) -> Outcome<T> + Send + 'static,
+) -> Outcome<T> {
+    tauri::async_runtime::spawn_blocking(move || job(&app.state::<State>()))
+        .await
+        .map_err(describe)?
+}
+
 impl State {
     fn card_access(&self) -> Outcome<std::sync::RwLockReadGuard<'_, ()>> {
         self.card_access
@@ -253,25 +262,7 @@ impl State {
         let mut current = self.data.lock().map_err(|_| "Settings unavailable.")?;
         let mut next = current.clone();
         edit(&mut next)?;
-        let temp = self
-            .path
-            .with_file_name(format!("compare-{}.tmp", Uuid::new_v4()));
-        let result = (|| {
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&temp)
-                .map_err(describe)?;
-            file.write_all(&serde_json::to_vec_pretty(&next).map_err(describe)?)
-                .map_err(describe)?;
-            file.sync_all().map_err(describe)?;
-            drop(file);
-            fs::rename(&temp, &self.path).map_err(describe)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(temp);
-        }
-        result?;
+        fsutil::write_json_atomic(&self.path, &next)?;
         *current = next;
         Ok(())
     }
@@ -301,25 +292,7 @@ impl State {
         let mut next = current.clone();
         edit(&mut next)?;
         core::validate_mappings(&next)?;
-        let temp = self
-            .mappings_path
-            .with_file_name(format!("folder-mappings-{}.tmp", Uuid::new_v4()));
-        let result = (|| {
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&temp)
-                .map_err(describe)?;
-            file.write_all(&serde_json::to_vec_pretty(&next).map_err(describe)?)
-                .map_err(describe)?;
-            file.sync_all().map_err(describe)?;
-            drop(file);
-            fs::rename(&temp, &self.mappings_path).map_err(describe)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(&temp);
-        }
-        result?;
+        fsutil::write_json_atomic(&self.mappings_path, &next)?;
         core::set_active_mappings(next.clone())?;
         *current = next.clone();
         Ok(next)
@@ -327,6 +300,7 @@ impl State {
 
     #[cfg(test)]
     fn delete_profile(&self, id: &str) -> Outcome<()> {
+        use std::io::Write;
         let mut archive = None;
         let mut _directory_guards = None;
         let result = self.update(|settings| {
@@ -942,8 +916,8 @@ async fn resolve_sd_folder(
 }
 
 #[tauri::command]
-fn save_profile(
-    state: tauri::State<'_, State>,
+async fn save_profile(
+    app: AppHandle,
     id: Option<String>,
     name: String,
     items: Vec<ListItem>,
@@ -959,21 +933,33 @@ fn save_profile(
         entries: Vec::new(),
     };
     core::validate_profile(&profile)?;
-    let _access=state.card_access()?;
-    let mut lib=managed::active(&state.snapshot()?)?;
-    lib.save_list(&profile)?;
-    let profiles=lib.lists()?;
-    state.update(|s|{s.profiles=profiles;Ok(())})?;
+    blocking(app, move |state| {
+        let _access = state.card_access()?;
+        let mut lib = managed::active(&state.snapshot()?)?;
+        lib.save_list(&profile)?;
+        let profiles = lib.lists()?;
+        state.update(|s| {
+            s.profiles = profiles;
+            Ok(())
+        })
+    })
+    .await?;
     Ok(id)
 }
 
 #[tauri::command]
-fn delete_profile(state: tauri::State<'_, State>, id: String) -> Outcome<()> {
-    let _access=state.card_access()?;
-    let lib=managed::active(&state.snapshot()?)?;
-    lib.archive_list(&id)?;
-    let profiles=lib.lists()?;
-    state.update(|s|{s.profiles=profiles;Ok(())})
+async fn delete_profile(app: AppHandle, id: String) -> Outcome<()> {
+    blocking(app, move |state| {
+        let _access = state.card_access()?;
+        let lib = managed::active(&state.snapshot()?)?;
+        lib.archive_list(&id)?;
+        let profiles = lib.lists()?;
+        state.update(|s| {
+            s.profiles = profiles;
+            Ok(())
+        })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -2023,6 +2009,7 @@ fn main() {
             scrape::scraper_api_configured,
             #[cfg(windows)]
             scrape::scraper_account_status,
+            #[cfg(windows)]
             scrape::open_screenscraper_registration,
             #[cfg(windows)]
             scrape::save_scraper_account,

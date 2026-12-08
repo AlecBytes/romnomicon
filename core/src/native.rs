@@ -609,6 +609,16 @@ pub(crate) fn delete_open_file(file: &File) -> Outcome<()> {
     Ok(())
 }
 
+/// Deletes a staged file after `error`, which stays first in the message so a
+/// cleanup failure never hides why the write stopped.
+#[cfg(windows)]
+pub(crate) fn discard_staged<T>(file: &File, error: String) -> Outcome<T> {
+    match delete_open_file(file) {
+        Ok(()) => Err(error),
+        Err(cleanup) => Err(format!("{error} The staged file could not be removed: {cleanup}")),
+    }
+}
+
 pub fn sd_rom_folder(root: &Path, fallback: Option<&Path>) -> Outcome<Option<std::path::PathBuf>> {
     let _root_guard = lock_path(root)?;
     let standard = root.join("Roms");
@@ -725,9 +735,11 @@ pub(crate) fn read_under(root: &Path, relative: &str, limit: u64) -> Outcome<Opt
     match entry_under(root, relative)? {
         None => Ok(None),
         Some(Entry::File(size)) if size <= limit => {
+            // Open without following a link swapped in after the check above.
+            let file = open_regular(&root.join(relative)).map_err(|error| format!("{relative}: {error}"))?;
             let mut bytes = Vec::new();
-            File::open(root.join(relative))
-                .and_then(|file| file.take(limit + 1).read_to_end(&mut bytes))
+            file.take(limit + 1)
+                .read_to_end(&mut bytes)
                 .map_err(|error| format!("{relative}: {}", describe(error)))?;
             if bytes.len() as u64 > limit {
                 return Err(format!("{relative}: the file is larger than expected."));

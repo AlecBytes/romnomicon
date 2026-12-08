@@ -806,11 +806,9 @@ fn scrape_rom(work: ScrapeWork<'_>) -> ProviderResult<ScrapeResult> {
     check_cancelled(cancelled)?;
     Ok(match acquired {
         Attempt::Download(candidate, artwork) => {
-            let settings = state
-                .data
-                .lock()
-                .map_err(|_| ProviderError::Failed("Settings unavailable.".into()))?;
-            if settings.left.as_deref() != Some(&request.library) {
+            // The held card access keeps the library in place; this only double-checks.
+            let library = state.snapshot().map_err(ProviderError::Failed)?.left;
+            if library.as_deref() != Some(&request.library) {
                 return Err(ProviderError::Failed(
                     "The Local ROM Library changed. Reopen it before scraping again.".into(),
                 ));
@@ -822,7 +820,6 @@ fn scrape_rom(work: ScrapeWork<'_>) -> ProviderResult<ScrapeResult> {
                 request.replace,
                 || cancelled.load(Ordering::Relaxed),
             );
-            drop(settings);
             let mut result = match result {
                 Ok(ArtworkPublication::Downloaded) => {
                     ScrapeResult::new(item, Status::Downloaded, candidate.title)

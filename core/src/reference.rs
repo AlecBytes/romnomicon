@@ -471,7 +471,18 @@ pub struct Reference {
 }
 
 impl Reference {
+    /// Opens and fully checks reference data, including its record count.
     pub fn open(path: &Path) -> Outcome<Self> {
+        Self::open_with(path, true)
+    }
+
+    /// Opens reference data that [`install`] already checked in full this session,
+    /// skipping the scan of the whole release table.
+    pub fn open_installed(path: &Path) -> Outcome<Self> {
+        Self::open_with(path, false)
+    }
+
+    fn open_with(path: &Path, count_records: bool) -> Outcome<Self> {
         let invalid = |e: String| format!("Reference data at {} is invalid: {e}", path.display());
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)
             .map_err(|e| invalid(e.to_string()))?;
@@ -489,11 +500,13 @@ impl Reference {
             return Err(invalid("unsupported schema version".into()));
         }
         let records = meta("records")?.parse().map_err(|_| invalid("bad record count".into()))?;
-        let actual: u64 = db
-            .query_row("SELECT count(*) FROM release", [], |r| r.get(0))
-            .map_err(|e| invalid(e.to_string()))?;
-        if actual != records {
-            return Err(invalid("record count mismatch".into()));
+        if count_records {
+            let actual: u64 = db
+                .query_row("SELECT count(*) FROM release", [], |r| r.get(0))
+                .map_err(|e| invalid(e.to_string()))?;
+            if actual != records {
+                return Err(invalid("record count mismatch".into()));
+            }
         }
         let id = format!("{}:{}", meta("archive_sha256")?, meta("generator")?);
         let info = ReferenceInfo {
@@ -638,7 +651,8 @@ impl Reference {
 
 /// Install gzip-compressed bundled reference data into `dir` and return its path.
 /// The file is named by content digest, written to a partial file, verified, and
-/// published without replacing an existing file. User library data is never touched.
+/// published without replacing an existing file. A damaged earlier install is
+/// removed and installed again. User library data is never touched.
 pub fn install(bundled: &[u8], dir: &Path) -> Outcome<PathBuf> {
     if bundled.is_empty() {
         return Err("This build has no bundled reference data.".into());
@@ -646,8 +660,11 @@ pub fn install(bundled: &[u8], dir: &Path) -> Outcome<PathBuf> {
     let digest = format!("{:x}", Sha256::digest(bundled));
     let path = dir.join(format!("reference-{}.db", &digest[..16]));
     if path.try_exists().map_err(describe)? {
-        Reference::open(&path)?;
-        return Ok(path);
+        if Reference::open(&path).is_ok() {
+            return Ok(path);
+        }
+        // A damaged install only ever holds this app's own copy of the bundled data.
+        fs::remove_file(&path).map_err(describe)?;
     }
     fs::create_dir_all(dir).map_err(describe)?;
     let partial = dir.join(format!("reference-{}-{}.partial", &digest[..16], uuid::Uuid::new_v4()));
@@ -767,5 +784,10 @@ mod tests {
         assert!(install(&[], &home).is_err());
         let leftovers = fs::read_dir(&home).unwrap().filter(|e| e.as_ref().unwrap().path().extension().is_some_and(|x| x == "partial")).count();
         assert_eq!(leftovers, 0);
+
+        // A damaged installed copy is replaced by a fresh install from the bundled data.
+        fs::write(&first, b"damaged").unwrap();
+        assert_eq!(install(&gz, &home).unwrap(), first);
+        assert_eq!(Reference::open(&first).unwrap().info.snapshot, "S");
     }
 }
