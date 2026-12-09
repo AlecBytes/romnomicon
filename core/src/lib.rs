@@ -11,6 +11,8 @@ pub mod gamers;
 mod artwork;
 pub mod bios;
 pub mod cards;
+#[cfg(windows)]
+pub mod minui;
 pub mod native;
 pub mod reference;
 pub mod saves;

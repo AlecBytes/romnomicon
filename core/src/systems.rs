@@ -121,7 +121,7 @@ pub(crate) fn system_for_tag(tag: &str) -> Option<&'static str> {
 }
 
 /// Removes a leading sort prefix such as `01) ` used to order folders on MinUI cards.
-fn strip_sort_prefix(folder: &str) -> &str {
+pub(crate) fn strip_sort_prefix(folder: &str) -> &str {
     let trimmed = folder.trim_start();
     let digits = trimmed.len() - trimmed.trim_start_matches(|c: char| c.is_ascii_digit()).len();
     if digits == 0 {
@@ -134,7 +134,7 @@ fn strip_sort_prefix(folder: &str) -> &str {
 }
 
 /// The display name before a terminal `(TAG)`, e.g. `Game Boy` from `Game Boy (MGBA)`.
-fn name_before_tag(folder: &str) -> Option<&str> {
+pub(crate) fn name_before_tag(folder: &str) -> Option<&str> {
     terminal_tag(folder)?;
     let (name, _) = folder.trim_end().rsplit_once('(')?;
     let name = name.trim();

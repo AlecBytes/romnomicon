@@ -1,0 +1,39 @@
+{
+  "_comment": "MinUI card setup defaults. Device facts come from the MinUI 20251127-1 base README (bootstrap folders, enable-rtc), the Bootlogo paks in the extras release (logo file names, the my282 gzip limit) and the stock boot images (orientation). The folder layout, kept tools and shortcuts are the owner's preferences.",
+  "devices": [
+    {
+      "id": "miyoo-mini-plus",
+      "label": "Miyoo Mini Plus",
+      "bootstrap": "miyoo354",
+      "platform": "miyoomini",
+      "flags": [".userdata/miyoomini/enable-rtc"],
+      "bootLogo": { "file": "logo.jpg", "format": "jpeg", "width": 752, "height": 560, "rotation": 180, "gzipLimit": null }
+    },
+    {
+      "id": "miyoo-mini-flip",
+      "label": "Miyoo Mini Flip",
+      "bootstrap": "miyoo285",
+      "platform": "my282",
+      "flags": [],
+      "bootLogo": { "file": "bootlogo.bmp", "format": "bmp", "width": 640, "height": 480, "rotation": 270, "gzipLimit": 62234 }
+    }
+  ],
+  "folders": [
+    "01) Game Boy (GB)",
+    "02) Game Boy Color (GBC)",
+    "03) Game Boy Advance (GBA)",
+    "04) Sega Game Gear (GG)",
+    "05) Sega Genesis (MD)",
+    "06) NES (FC)",
+    "07) SNES (SFC)",
+    "08) Sony Playstation 1 (PS)"
+  ],
+  "keepTools": ["Clock", "Input", "MinPoke", "Toggle 560p"],
+  "shortcuts": {
+    "tags": ["GB", "GBC", "GBA"],
+    "binds": [
+      { "name": "Hold FF", "button": "Y" },
+      { "name": "Toggle FF", "button": "X" }
+    ]
+  }
+}
