@@ -38,8 +38,8 @@ use super::backup::{
 };
 use super::history::{version_source, Scope, VersionSource};
 use super::{
-    check_root, denied, discover_detailed, file_name, match_pattern, overlaps, recorded_patterns, rule_label, stem,
-    verified_roms, CardLayout, Discovery, DiscoveryRequest, Layout, LocationInfo, LocationState, MatchStatus,
+    check_root, denied, discover_detailed, file_name, match_pattern, overlaps, recorded_patterns, rule_label, same_path,
+    stem, verified_roms, CardLayout, Discovery, DiscoveryRequest, Layout, LocationInfo, LocationState, MatchStatus,
     Naming, RomIdentity, SaveFamily, SaveKind, VerifiedRom,
 };
 use crate::gamers::SAVES_DIR;
@@ -433,8 +433,16 @@ pub(crate) fn load_summaries(library_root: &Path, library_id: &str, gamer_id: &s
     let mut names = BTreeSet::new();
     match fs::read_dir(&dir) {
         Ok(items) => {
-            for item in items.flatten() {
-                names.insert(item.file_name().to_string_lossy().into_owned());
+            // A record lost here would leave its pre-restore originals unprotected.
+            for item in items {
+                match item {
+                    Ok(item) => {
+                        names.insert(item.file_name().to_string_lossy().into_owned());
+                    }
+                    Err(error) => {
+                        issues.push(format!("Saves/{gamer_id}/restores could not be listed ({}).", describe(error)))
+                    }
+                }
             }
         }
         Err(error) => {
@@ -558,6 +566,18 @@ fn write_record(library_root: &Path, gamer_id: &str, name: &str, value: &impl Se
 enum Existing {
     Absent,
     File { size: u64, sha256: String, modified_ms: Option<u64> },
+}
+
+/// Bytes a pre-restore backup copies: the card files being replaced, never the
+/// versions replacing them. Empty files still need a stored blob.
+fn existing_bytes<'a>(existing: impl IntoIterator<Item = &'a Existing>) -> u64 {
+    existing
+        .into_iter()
+        .map(|existing| match existing {
+            Existing::File { size, .. } => (*size).max(1),
+            Existing::Absent => 0,
+        })
+        .sum()
 }
 
 #[derive(Clone, Debug)]
@@ -688,7 +708,7 @@ fn below<'t>(root: &str, target: &'t str) -> Option<&'t str> {
     if parts.len() != count + 1 || parts[count].is_empty() {
         return None;
     }
-    root.split('/').zip(&parts[..count]).all(|(a, b)| a.eq_ignore_ascii_case(b)).then_some(parts[count])
+    root.split('/').zip(&parts[..count]).all(|(a, b)| same_path(a, b)).then_some(parts[count])
 }
 
 fn modified_ms(meta: &fs::Metadata) -> Option<u64> {
@@ -1148,7 +1168,7 @@ pub fn preview(request: &PreviewRequest<'_>, check: &dyn Fn() -> Outcome<()>) ->
     let mut planned = Vec::new();
     for (index, resolved) in resolution.targets.iter().enumerate() {
         // Use the card's own spelling when discovery listed the file.
-        let listed = discovery.files.iter().find(|file| file.path.eq_ignore_ascii_case(&resolved.target));
+        let listed = discovery.files.iter().find(|file| same_path(&file.path, &resolved.target));
         let target = listed.map_or_else(|| resolved.target.clone(), |file| file.path.clone());
         let existing = match probe(request.card_root, &resolved.location.root, &target, check)? {
             Ok(existing) => existing,
@@ -1201,7 +1221,7 @@ pub fn preview(request: &PreviewRequest<'_>, check: &dyn Fn() -> Outcome<()>) ->
 
     // The destination ROM for a same-line restore comes from the card's own match.
     if preview.destination.rom_path.is_none() {
-        if let Some(file) = discovery.files.iter().find(|file| file.path.eq_ignore_ascii_case(&planned[0].target)) {
+        if let Some(file) = discovery.files.iter().find(|file| same_path(&file.path, &planned[0].target)) {
             if let ([only], MatchStatus::Matched) = (file.rom.candidates.as_slice(), file.rom.status) {
                 preview.destination.rom_path = Some(only.path.clone());
                 preview.destination.rom_identity = file.rom.identity.clone();
@@ -1440,7 +1460,7 @@ fn remove_added(card_root: &Path, target: &str, expect: Option<(&str, u64)>) -> 
 
 /// Creates missing folders between a found location root and `parent`.
 fn ensure_folders(card_root: &Path, root: &str, parent: &str, created: &mut Vec<String>) -> Outcome<()> {
-    if parent.eq_ignore_ascii_case(root) {
+    if same_path(parent, root) {
         return Ok(());
     }
     let rest = below(root, parent).ok_or("the folder is outside the card's save folder")?;
@@ -1600,7 +1620,7 @@ pub fn run(
         if native::available_space(request.card_root)? < needed.saturating_add(CARD_MARGIN) {
             return Err("The card does not have enough free space for this restore. Nothing was written.".into());
         }
-        let backup_bytes = replaced.iter().map(|file| file.size.max(1)).sum::<u64>();
+        let backup_bytes = existing_bytes(replaced.iter().map(|file| &file.existing));
         if native::available_space(request.library_root)? < backup_bytes.saturating_add(backup::SPACE_MARGIN) {
             return Err(
                 "The library drive does not have enough free space for the pre-restore backup. Nothing was written to the card."

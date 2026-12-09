@@ -834,3 +834,9 @@ fn archived_or_unknown_destination_gamers_are_refused() {
     assert!(Review::new(&world, id, &session.id, card.path(), CARD_A, &world.sam).preview().err().unwrap().contains("archived"));
     assert!(run_with(&world, &plan, true, &|| Ok(()), &mut |_| {}).unwrap_err().contains("archived"));
 }
+
+#[test]
+fn the_pre_restore_space_check_counts_the_files_on_the_card() {
+    let file = |size| Existing::File { size, sha256: String::new(), modified_ms: None };
+    assert_eq!(existing_bytes(&[file(32_768), file(0), Existing::Absent]), 32_769);
+}

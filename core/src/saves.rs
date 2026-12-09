@@ -624,6 +624,12 @@ fn components(path: &str) -> Vec<String> {
     path.split('/').map(str::to_lowercase).collect()
 }
 
+/// Whether two card paths or names are the same apart from letter case. Every
+/// saves module compares paths this way, so non-ASCII names agree everywhere.
+pub(crate) fn same_path(a: &str, b: &str) -> bool {
+    a == b || a.to_lowercase() == b.to_lowercase()
+}
+
 fn overlaps(a: &str, b: &str) -> bool {
     components(a).iter().zip(components(b).iter()).all(|(a, b)| a == b)
 }
@@ -685,8 +691,8 @@ fn validate_custom(
         if rom_root.is_some_and(|roms| overlaps(roms, &mapping.root)) {
             return Err(format!("{label}: a save folder cannot overlap the ROM folder."));
         }
-        if rule_roots.iter().any(|root| components(root) == components(&mapping.root)) {
-            return Err(format!("{label}: the firmware rule already reads this folder."));
+        if rule_roots.iter().any(|root| overlaps(root, &mapping.root)) {
+            return Err(format!("{label}: the firmware rule already reads this folder or one around it."));
         }
         if let Some(other) = custom[..index].iter().find(|other| overlaps(&other.root, &mapping.root)) {
             return Err(format!("{label}: overlaps the custom save folder {}.", other.id));
@@ -1146,7 +1152,13 @@ impl Scan<'_> {
                     .and_then(|folder| crate::mapped_system(folder, &mappings))
             });
         let kind = pattern.kind;
-        let folder_key = tag.clone().or(rom_folder.clone()).or(content_folder.clone()).unwrap_or_default();
+        // Without a tag or ROM folder, the location keeps same-named files of two
+        // flat or per-core folders apart.
+        let folder_key = tag
+            .clone()
+            .or(rom_folder.clone())
+            .or(content_folder.clone())
+            .unwrap_or_else(|| location.id.clone());
         let group = format!(
             "{}|{:?}|{folder_key}|{}|{name}|{}",
             location.profile.as_deref().unwrap_or("-"),

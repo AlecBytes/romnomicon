@@ -471,7 +471,13 @@ pub fn history(library_root: &Path, library_id: &str, card_id: Option<&str>) -> 
     let mut result = History::default();
     let mut found = Vec::new();
     for gamer in &gamers {
-        let (sessions, issues) = load_sessions(library_root, &gamer.id)?;
+        let (sessions, issues) = match load_sessions(library_root, &gamer.id) {
+            Ok(loaded) => loaded,
+            Err(error) => {
+                result.issues.push(super::history::unreadable_gamer(&gamer.name, &error));
+                continue;
+            }
+        };
         result.issues.extend(issues);
         found.extend(
             sessions
@@ -767,6 +773,12 @@ pub(crate) fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|e| e.as_millis() as u64).unwrap_or_default()
 }
 
+/// A finish time after every recorded session, so a PC clock running behind
+/// the one that made earlier backups never sorts a new capture before them.
+fn finished_after(sessions: &[Session]) -> u64 {
+    now_ms().max(sessions.iter().map(|session| session.finished_ms + 1).max().unwrap_or_default())
+}
+
 pub(crate) fn entry(file: &SaveFile, outcome: EntryOutcome) -> SessionEntry {
     SessionEntry {
         path: file.path.clone(),
@@ -1020,7 +1032,7 @@ pub fn back_up_as(
         catalog_version: request.discovery.catalog_version.clone(),
         started_at,
         finished_at: crate::cards::now_utc(),
-        finished_ms: now_ms(),
+        finished_ms: finished_after(&sessions),
         status,
         interruption,
         counts,
@@ -1138,7 +1150,7 @@ pub(crate) fn back_up_before_restore(
         catalog_version: request.catalog_version.clone(),
         started_at,
         finished_at: crate::cards::now_utc(),
-        finished_ms: now_ms(),
+        finished_ms: finished_after(&sessions),
         status: SessionStatus::Complete,
         interruption: None,
         counts,

@@ -362,6 +362,10 @@ fn associations_apply_only_to_unverified_saves_and_never_change_detection() {
     assert_eq!(line(&scope, &save.id).unwrap().line.library_rom, Some(rom("gb", "Renamed.gb")), "SHA-1 first");
     let scope = Scope { roms: &[], ..library.scope() };
     assert_eq!(line(&scope, &save.id).unwrap().line.library_rom, None);
+    // A same-named ROM whose known SHA-1 differs is another dump, not this save's ROM.
+    let other_dump = [AvailableRom { rom: quest.clone(), sha1: Some("0".repeat(40)) }];
+    let scope = Scope { roms: &other_dump, ..library.scope() };
+    assert_eq!(line(&scope, &save.id).unwrap().line.library_rom, None);
 }
 
 #[test]
@@ -572,4 +576,24 @@ fn reads_create_nothing_and_need_the_libraries_own_catalog() {
     assert_eq!(json, serde_json::json!({
         "state": "noLibrary", "gamers": [], "cards": [], "lines": [], "sessions": [], "restores": [], "issues": []
     }));
+}
+
+#[test]
+fn one_unreadable_gamer_folder_does_not_hide_the_others() {
+    let library = Library::new();
+    let card = minui_card();
+    run(&library, &library.riley, card.path(), CARD_A, &[SAVE]);
+    // Sam's sessions folder is a file, so Sam's history cannot be listed.
+    let sessions = library.gamer_dir(&library.sam).join("sessions");
+    let _ = fs::remove_dir_all(&sessions);
+    fs::create_dir_all(library.gamer_dir(&library.sam)).unwrap();
+    fs::write(&sessions, b"not a folder").unwrap();
+    let overview = library.overview();
+    assert!(!find(&overview, &library.riley, CARD_A, SAVE).id.is_empty());
+    assert!(overview.issues.iter().any(|issue| issue.contains("Sam")), "{:#?}", overview.issues);
+    let storage = crate::saves::retention::storage_report(library.root(), LIBRARY).unwrap();
+    assert_eq!(storage.gamers.len(), 1);
+    assert!(storage.issues.iter().any(|issue| issue.contains("Sam")));
+    let listed = crate::saves::backup::history(library.root(), LIBRARY, None).unwrap();
+    assert_eq!(listed.sessions.len(), 1);
 }

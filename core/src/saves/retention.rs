@@ -707,7 +707,13 @@ pub fn plan_cleanup(
                 continue;
             }
         };
-        let pending = pending_journals(library_root, &gamer.id)?;
+        let pending = match pending_journals(library_root, &gamer.id) {
+            Ok(pending) => pending,
+            Err(error) => {
+                plan.issues.push(not_cleaned(error));
+                continue;
+            }
+        };
         if !pending.is_empty() {
             plan.issues.push(interrupted_message(&gamer.name));
         }
@@ -950,9 +956,18 @@ pub fn run_cleanup(
 pub fn storage_report(library_root: &Path, library_id: &str) -> Outcome<SaveStorageReport> {
     let mut report = SaveStorageReport::default();
     for gamer in catalog(library_root, library_id)? {
-        let history = history::load_gamer(library_root, &gamer.id, &mut report.issues)?;
-        let stored = list_blobs(library_root, &gamer.id, &mut report.issues)?;
-        if !pending_journals(library_root, &gamer.id)?.is_empty() {
+        let loaded = history::load_gamer(library_root, &gamer.id, &mut report.issues).and_then(|history| {
+            let stored = list_blobs(library_root, &gamer.id, &mut report.issues)?;
+            Ok((history, stored, pending_journals(library_root, &gamer.id)?))
+        });
+        let (history, stored, pending) = match loaded {
+            Ok(loaded) => loaded,
+            Err(error) => {
+                report.issues.push(history::unreadable_gamer(&gamer.name, &error));
+                continue;
+            }
+        };
+        if !pending.is_empty() {
             report.issues.push(interrupted_message(&gamer.name));
         }
         let referenced = session_shas(&history.sessions);
@@ -986,8 +1001,15 @@ pub fn verify_storage(
     let mut report = SaveIntegrityReport::default();
     let mut work = Vec::new();
     for gamer in catalog(library_root, library_id)? {
-        let history = history::load_gamer(library_root, &gamer.id, &mut report.issues)?;
-        let stored = list_blobs(library_root, &gamer.id, &mut report.issues)?;
+        let loaded = history::load_gamer(library_root, &gamer.id, &mut report.issues)
+            .and_then(|history| Ok((history, list_blobs(library_root, &gamer.id, &mut report.issues)?)));
+        let (history, stored) = match loaded {
+            Ok(loaded) => loaded,
+            Err(error) => {
+                report.issues.push(history::unreadable_gamer(&gamer.name, &error));
+                continue;
+            }
+        };
         let mut needed = BTreeMap::<String, BTreeSet<String>>::new();
         for line in history::derive(&gamer.id, &history.sessions, &history.edits, &[]) {
             for version in &line.visible {

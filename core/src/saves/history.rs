@@ -556,12 +556,14 @@ fn base_name(path: &str) -> &str {
 }
 
 /// The library ROM a verified identity names: by SHA-1 when known, else by
-/// system and reference name.
+/// system and reference name among ROMs whose SHA-1 is unknown.
 fn resolve_rom(identity: &RomIdentity, roms: &[AvailableRom]) -> Option<LibraryRom> {
     let same_system = || roms.iter().filter(|rom| rom.rom.system == identity.system);
     same_system()
         .find(|rom| rom.sha1.as_deref().is_some_and(|sha| sha.eq_ignore_ascii_case(&identity.sha1)))
-        .or_else(|| same_system().find(|rom| stem(&rom.rom.path) == identity.reference_name))
+        .or_else(|| {
+            same_system().find(|rom| rom.sha1.is_none() && stem(&rom.rom.path) == identity.reference_name)
+        })
         .map(|rom| rom.rom.clone())
 }
 
@@ -719,9 +721,15 @@ fn ready_gamers(library_root: &Path, library_id: &str) -> Outcome<Option<Vec<Gam
     }
 }
 
+#[derive(Default)]
 pub(crate) struct GamerHistory {
     pub(crate) sessions: Vec<Session>,
     pub(crate) edits: Vec<Edit>,
+}
+
+/// The message for a gamer whose save folders could not be listed at all.
+pub(crate) fn unreadable_gamer(name: &str, error: &str) -> String {
+    format!("{name}'s save history could not be read ({error}); it was skipped.")
 }
 
 /// One gamer's committed sessions and edits; unreadable files are added to `issues`.
@@ -764,7 +772,12 @@ pub fn overview(scope: &Scope<'_>) -> Outcome<SavesOverview> {
     let mut histories = Vec::new();
     let mut restores = Vec::new();
     for gamer in &catalog {
-        histories.push(load_gamer(scope.library_root, &gamer.id, &mut result.issues)?);
+        // One unreadable gamer folder must not hide everyone else's saves.
+        let history = load_gamer(scope.library_root, &gamer.id, &mut result.issues).unwrap_or_else(|error| {
+            result.issues.push(unreadable_gamer(&gamer.name, &error));
+            GamerHistory::default()
+        });
+        histories.push(history);
         let (found, issues) = super::restore::load_summaries(scope.library_root, scope.library_id, &gamer.id);
         restores.extend(found);
         result.issues.extend(issues);

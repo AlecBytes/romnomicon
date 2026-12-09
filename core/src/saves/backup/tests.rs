@@ -442,3 +442,20 @@ fn the_history_needs_the_libraries_own_catalog() {
     assert!(refused.is_err());
     assert_eq!(snapshot(library.root()), before);
 }
+
+#[test]
+fn a_clock_running_behind_still_records_the_newest_session_last() {
+    let library = Library::new();
+    let card = minui_card();
+    let found = discovered(card.path());
+    let first = run(&library, &library.riley, card.path(), CARD_A, &found, &select(&[SAVE]));
+    // The first backup was made on a PC whose clock ran a day ahead.
+    let path = library.root().join("Saves").join(&library.riley).join("sessions").join(format!("{}.json", first.id));
+    let mut record: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    record["finishedMs"] = serde_json::json!(first.finished_ms + 86_400_000);
+    fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
+    let next = run(&library, &library.riley, card.path(), CARD_A, &found, &select(&[SAVE]));
+    let sessions = library.sessions(&library.riley);
+    assert_eq!(sessions.last().unwrap().id, next.id);
+    assert!(next.finished_ms > first.finished_ms + 86_400_000);
+}
