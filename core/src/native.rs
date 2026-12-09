@@ -609,6 +609,33 @@ pub(crate) fn delete_open_file(file: &File) -> Outcome<()> {
     Ok(())
 }
 
+/// Writes `bytes` to a staged file, reads them back and calls `publish` only
+/// when they match `bytes`. A failed attempt deletes the staged file.
+#[cfg(windows)]
+pub(crate) fn publish_verified(
+    mut staged: File,
+    bytes: &[u8],
+    mismatch: &str,
+    publish: impl FnOnce(&File) -> Outcome<()>,
+) -> Outcome<()> {
+    use std::io::{Read, Seek, SeekFrom, Write};
+    let result = (|| {
+        staged.write_all(bytes).map_err(describe)?;
+        staged.sync_all().map_err(describe)?;
+        staged.seek(SeekFrom::Start(0)).map_err(describe)?;
+        let mut check = Vec::new();
+        (&mut staged).take(bytes.len() as u64 + 1).read_to_end(&mut check).map_err(describe)?;
+        if check != bytes {
+            return Err(mismatch.to_owned());
+        }
+        publish(&staged)
+    })();
+    if result.is_err() {
+        let _ = delete_open_file(&staged);
+    }
+    result
+}
+
 /// Deletes a staged file after `error`, which stays first in the message so a
 /// cleanup failure never hides why the write stopped.
 #[cfg(windows)]
@@ -698,6 +725,9 @@ pub(crate) enum Entry {
     Other,
 }
 
+/// The end of the message for a path refused because it is a link.
+pub(crate) const LINK_SKIPPED: &str = "a link or reparse point was skipped.";
+
 /// The entry at `relative` (`/`-separated) below `root`, or `None` when absent.
 /// Refuses unsafe paths and links or reparse points in every component, so a
 /// probe never leaves `root`. Read-only.
@@ -713,7 +743,7 @@ pub(crate) fn entry_under(root: &Path, relative: &str) -> Outcome<Option<Entry>>
             Err(error) => return Err(format!("{relative}: {}", describe(error))),
         };
         if is_link(&found) {
-            return Err(format!("{relative}: a link or reparse point was skipped."));
+            return Err(format!("{relative}: {LINK_SKIPPED}"));
         }
         meta = Some(found);
     }

@@ -23,7 +23,7 @@
 //! is written to it, including its last-sync time.
 //!
 //! Callers hold the library's cross-process writer lock for [`back_up`].
-use super::{check_root, denied, Discovery, LocationSource, LocationState, MatchConfidence, MatchStatus, RomIdentity, SaveFile, SaveKind};
+use super::{check_root, denied, Discovery, LocationSource, RuleSummary, LocationState, MatchConfidence, MatchStatus, RomIdentity, SaveFile, SaveKind};
 use crate::bios::Firmware;
 use crate::cards::CardSlot;
 use crate::gamers::{self, StoreState, SAVES_DIR};
@@ -33,7 +33,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
-    io::{Read, Seek, SeekFrom, Write},
+    io::{Read, Write},
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -87,6 +87,18 @@ pub struct SessionRule {
     pub verified_release: String,
     pub release_verified: bool,
     pub card_verified: bool,
+}
+
+impl From<&RuleSummary> for SessionRule {
+    fn from(rule: &RuleSummary) -> Self {
+        Self {
+            id: rule.id.clone(),
+            label: rule.label.clone(),
+            verified_release: rule.verified_release.clone(),
+            release_verified: rule.release_verified,
+            card_verified: rule.card_verified,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -184,6 +196,24 @@ pub struct SessionCounts {
     pub missing: usize,
     pub not_selected: usize,
     pub not_copied: usize,
+}
+
+impl SessionCounts {
+    fn tally(entries: &[SessionEntry]) -> Self {
+        let mut counts = Self::default();
+        for item in entries {
+            *match item.outcome {
+                EntryOutcome::New => &mut counts.new,
+                EntryOutcome::Changed => &mut counts.changed,
+                EntryOutcome::Unchanged => &mut counts.unchanged,
+                EntryOutcome::Failed => &mut counts.failed,
+                EntryOutcome::Missing => &mut counts.missing,
+                EntryOutcome::NotSelected => &mut counts.not_selected,
+                EntryOutcome::NotCopied => &mut counts.not_copied,
+            } += 1;
+        }
+        counts
+    }
 }
 
 /// Why a session was recorded.
@@ -353,57 +383,88 @@ pub(crate) fn gamer_dir(library_root: &Path, gamer_id: &str) -> PathBuf {
 /// Reads one gamer's committed sessions, oldest first. Unreadable, newer or
 /// misplaced manifests are reported and skipped; nothing is changed.
 pub(crate) fn load_sessions(library_root: &Path, gamer_id: &str) -> Outcome<(Vec<Session>, Vec<String>)> {
-    let gamer = gamer_dir(library_root, gamer_id);
-    let dir = gamer.join("sessions");
-    let mut sessions = Vec::new();
     let mut issues = Vec::new();
-    for (path, label) in [(&gamer, gamer_id.to_owned()), (&dir, format!("{gamer_id}/sessions"))] {
-        match fs::symlink_metadata(path) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok((sessions, issues)),
-            Err(error) => return Err(describe(error)),
-            Ok(meta) if native::is_link(&meta) || !meta.is_dir() => {
-                return Err(format!("Saves/{label} is a link or not a folder."))
-            }
-            Ok(_) => {}
-        }
-    }
-    let mut names = Vec::new();
-    for item in fs::read_dir(&dir).map_err(describe)? {
-        let item = item.map_err(describe)?;
-        names.push(item.file_name().to_string_lossy().into_owned());
-    }
-    names.sort();
+    let names = record_names(library_root, gamer_id, "sessions", &mut issues).map_err(|error| format!("{error}."))?;
+    let dir = gamer_dir(library_root, gamer_id).join("sessions");
+    let mut sessions = Vec::new();
     for name in names {
         let label = format!("Saves/{gamer_id}/sessions/{name}");
-        let Some(id) = name.strip_suffix(".json").filter(|id| canonical_uuid(id)) else {
+        let Some(id) = record_id(&name) else {
             issues.push(format!("{label} is not a ROMnomicon session and was ignored."));
             continue;
         };
-        let bytes = match read_record(&dir.join(&name), MAX_SESSION_BYTES) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                issues.push(format!("{label} could not be read ({error}); it was skipped."));
-                continue;
-            }
-        };
-        let version = serde_json::from_slice::<serde_json::Value>(&bytes)
-            .ok()
-            .and_then(|value| value.get("version").and_then(|v| v.as_u64()));
-        if version.is_some_and(|version| version > u64::from(MAX_SESSION_VERSION)) {
-            issues.push(format!("{label} was written by a newer ROMnomicon; it was preserved and skipped."));
-            continue;
-        }
-        match serde_json::from_slice::<Session>(&bytes)
-            .map_err(describe)
-            .and_then(|session| validate_session(&session).map(|()| session))
-        {
+        match read_versioned(&dir.join(&name), &label, MAX_SESSION_BYTES, MAX_SESSION_VERSION, validate_session) {
             Ok(session) if session.id == id && session.gamer_id == gamer_id => sessions.push(session),
             Ok(_) => issues.push(format!("{label} belongs to another session or gamer; it was skipped.")),
-            Err(error) => issues.push(format!("{label} is invalid ({error}); it was preserved and skipped.")),
+            Err(issue) => issues.push(issue),
         }
     }
     sessions.sort_by(|a, b| (a.finished_ms, &a.id).cmp(&(b.finished_ms, &b.id)));
     Ok((sessions, issues))
+}
+
+/// Names Windows, macOS and sync tools leave in folders. Record folders skip
+/// them silently, so they never block cleanup.
+fn folder_metadata(name: &str) -> bool {
+    name.eq_ignore_ascii_case("desktop.ini") || name.eq_ignore_ascii_case("thumbs.db") || name == ".DS_Store" || name.starts_with("._")
+}
+
+/// The sorted names in record folder `Saves/<gamer>/<folder>`, without folder
+/// metadata files. A missing folder lists nothing; entries that cannot be
+/// listed are added to `issues`. `Err` (without a final full stop) means the
+/// folder itself is unreadable, a link or not a folder.
+pub(crate) fn record_names(library_root: &Path, gamer_id: &str, folder: &str, issues: &mut Vec<String>) -> Outcome<Vec<String>> {
+    let gamer = gamer_dir(library_root, gamer_id);
+    let dir = gamer.join(folder);
+    for (path, label) in [(&gamer, gamer_id.to_owned()), (&dir, format!("{gamer_id}/{folder}"))] {
+        match fs::symlink_metadata(path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(format!("Saves/{label} could not be read ({})", describe(error))),
+            Ok(meta) if native::is_link(&meta) || !meta.is_dir() => return Err(format!("Saves/{label} is a link or not a folder")),
+            Ok(_) => {}
+        }
+    }
+    let items = fs::read_dir(&dir).map_err(|error| format!("Saves/{gamer_id}/{folder} could not be read ({})", describe(error)))?;
+    let mut names = Vec::new();
+    for item in items {
+        match item {
+            Ok(item) => names.push(item.file_name().to_string_lossy().into_owned()),
+            Err(error) => issues.push(format!("Saves/{gamer_id}/{folder} could not be listed ({}).", describe(error))),
+        }
+    }
+    names.retain(|name| !folder_metadata(name));
+    names.sort();
+    Ok(names)
+}
+
+/// The id of a record file named `<uuid>.json`.
+pub(crate) fn record_id(name: &str) -> Option<&str> {
+    name.strip_suffix(".json").filter(|id| canonical_uuid(id))
+}
+
+/// The `version` field of a JSON record, if it has one.
+pub(crate) fn version_of(bytes: &[u8]) -> Option<u64> {
+    serde_json::from_slice::<serde_json::Value>(bytes).ok().and_then(|value| value.get("version").and_then(|v| v.as_u64()))
+}
+
+/// Reads record `path` of at most `limit` bytes, written by a ROMnomicon no
+/// newer than `max_version` and accepted by `validate`. `Err` is the issue to
+/// report, naming the file as `label`.
+pub(crate) fn read_versioned<T: serde::de::DeserializeOwned>(
+    path: &Path,
+    label: &str,
+    limit: u64,
+    max_version: u32,
+    validate: impl FnOnce(&T) -> Outcome<()>,
+) -> Result<T, String> {
+    let bytes = read_record(path, limit).map_err(|error| format!("{label} could not be read ({error}); it was skipped."))?;
+    if version_of(&bytes).is_some_and(|version| version > u64::from(max_version)) {
+        return Err(format!("{label} was written by a newer ROMnomicon; it was preserved and skipped."));
+    }
+    serde_json::from_slice::<T>(&bytes)
+        .map_err(describe)
+        .and_then(|value| validate(&value).map(|()| value))
+        .map_err(|error| format!("{label} is invalid ({error}); it was preserved and skipped."))
 }
 
 /// Reads a small regular file (a manifest or edit) of at most `limit` bytes.
@@ -443,11 +504,12 @@ impl<'s> Latest<'s> {
     }
 }
 
-/// Requires the active library's ready catalog and returns the gamer, if listed.
-pub(crate) fn catalog_gamer(library_root: &Path, library_id: &str, gamer_id: &str) -> Outcome<Option<gamers::Gamer>> {
+/// The ready catalog's gamers; `None` without a catalog. A foreign, newer or
+/// damaged catalog is an error.
+pub(crate) fn ready_gamers(library_root: &Path, library_id: &str) -> Outcome<Option<Vec<gamers::Gamer>>> {
     let status = gamers::status(library_root, library_id)?;
     match status.state {
-        StoreState::Ready => Ok(status.gamers.into_iter().find(|gamer| gamer.id == gamer_id)),
+        StoreState::Ready => Ok(Some(status.gamers)),
         StoreState::Missing => Ok(None),
         StoreState::ForeignLibrary => {
             Err("The library's Saves catalog belongs to another library. Review it in Settings > Gamers.".into())
@@ -456,17 +518,16 @@ pub(crate) fn catalog_gamer(library_root: &Path, library_id: &str, gamer_id: &st
     }
 }
 
+/// Requires the active library's ready catalog and returns the gamer, if listed.
+pub(crate) fn catalog_gamer(library_root: &Path, library_id: &str, gamer_id: &str) -> Outcome<Option<gamers::Gamer>> {
+    Ok(ready_gamers(library_root, library_id)?.and_then(|gamers| gamers.into_iter().find(|gamer| gamer.id == gamer_id)))
+}
+
 /// Lists committed sessions of the given gamers (all catalog gamers when `None`),
 /// optionally for one source card, newest first. Read-only.
 pub fn history(library_root: &Path, library_id: &str, card_id: Option<&str>) -> Outcome<History> {
-    let status = gamers::status(library_root, library_id)?;
-    let gamers = match status.state {
-        StoreState::Ready => status.gamers,
-        StoreState::Missing => return Ok(History::default()),
-        StoreState::ForeignLibrary => {
-            return Err("The library's Saves catalog belongs to another library. Review it in Settings > Gamers.".into())
-        }
-        _ => return Err(status.error.unwrap_or_else(|| "The Saves catalog is unavailable.".into())),
+    let Some(gamers) = ready_gamers(library_root, library_id)? else {
+        return Ok(History::default());
     };
     let mut result = History::default();
     let mut found = Vec::new();
@@ -575,32 +636,49 @@ pub(crate) fn clear_staging(staging: &Path) -> Outcome<()> {
     Ok(())
 }
 
-struct Store {
-    blobs: PathBuf,
-    sessions: PathBuf,
-    staging: PathBuf,
+/// A gamer's Saves folders, held open while records and blobs are written.
+/// Opening them removes copies an interrupted write left in staging.
+pub(crate) struct GamerFolders {
+    gamer: PathBuf,
     _guards: Vec<File>,
 }
 
-impl Store {
-    /// Opens the gamer's folders and removes copies left by an interrupted backup.
-    fn open(library_root: &Path, gamer_id: &str) -> Outcome<Self> {
+impl GamerFolders {
+    /// Holds the gamer's folder, each of `folders` and its staging folder,
+    /// creating any that are missing.
+    pub(crate) fn open(library_root: &Path, gamer_id: &str, folders: &[&str]) -> Outcome<Self> {
         let mut guards = native::lock_path(&library_root.join(SAVES_DIR))?;
         let gamer = gamer_dir(library_root, gamer_id);
         guards.push(ensure_dir(&gamer)?);
-        let blobs = gamer.join("blobs");
-        let sessions = gamer.join("sessions");
-        let staging = gamer.join("staging");
-        for dir in [&blobs, &sessions, &staging] {
-            guards.push(ensure_dir(dir)?);
+        for folder in folders.iter().chain(&["staging"]) {
+            guards.push(ensure_dir(&gamer.join(folder))?);
         }
-        clear_staging(&staging)?;
-        Ok(Self { blobs, sessions, staging, _guards: guards })
+        clear_staging(&gamer.join("staging"))?;
+        Ok(Self { gamer, _guards: guards })
     }
 
-    fn stage(&self) -> Outcome<File> {
-        native::stage(&self.staging.join(format!("{}.part", Uuid::new_v4())))
+    pub(crate) fn path(&self, folder: &str) -> PathBuf {
+        self.gamer.join(folder)
     }
+
+    pub(crate) fn stage(&self) -> Outcome<File> {
+        native::stage(&self.path("staging").join(format!("{}.part", Uuid::new_v4())))
+    }
+
+    /// Stages, verifies and publishes one JSON record as `folder/name` without
+    /// replacing anything. `point` names the test fault fired before the write.
+    pub(crate) fn publish_record(&self, folder: &str, name: &str, value: &impl Serialize, point: &'static str, mismatch: &str) -> Outcome<()> {
+        let bytes = record_bytes(value)?;
+        fault(point)?;
+        native::publish_verified(self.stage()?, &bytes, mismatch, |staged| native::publish(staged, &self.path(folder).join(name)))
+    }
+}
+
+/// A record's stored form: pretty JSON ending in a newline.
+pub(crate) fn record_bytes(value: &impl Serialize) -> Outcome<Vec<u8>> {
+    let mut bytes = serde_json::to_vec_pretty(value).map_err(describe)?;
+    bytes.push(b'\n');
+    Ok(bytes)
 }
 
 pub(crate) fn hash_file(file: &mut File, check: &dyn Fn() -> Outcome<()>) -> Outcome<(String, u64)> {
@@ -624,12 +702,41 @@ struct Captured {
     message: Option<String>,
 }
 
+/// Blob totals of one session.
+#[derive(Default)]
+struct BlobTally {
+    bytes_copied: u64,
+    added: usize,
+    reused: usize,
+}
+
+/// Records a captured file in `item`, compared with the previous version of its
+/// line, and returns the capture's message.
+fn record_capture(item: &mut SessionEntry, previous: Option<&SessionEntry>, captured: Captured, tally: &mut BlobTally) -> Option<String> {
+    item.outcome = match previous {
+        None => EntryOutcome::New,
+        Some(before) if before.sha256.as_deref() == Some(captured.sha256.as_str()) => EntryOutcome::Unchanged,
+        Some(_) => EntryOutcome::Changed,
+    };
+    if captured.reused {
+        tally.reused += 1;
+    } else {
+        tally.added += 1;
+        tally.bytes_copied += captured.size;
+    }
+    item.blob_reused = captured.reused;
+    item.size = Some(captured.size);
+    item.modified_ms = captured.modified_ms;
+    item.sha256 = Some(captured.sha256);
+    captured.message
+}
+
 /// Copies one card file into the gamer's blobs, verifying the staged bytes
 /// and any stored copy it would reuse.
 fn capture(
     card_root: &Path,
     relative: &str,
-    store: &Store,
+    store: &GamerFolders,
     check: &dyn Fn() -> Outcome<()>,
 ) -> Result<Captured, Failure> {
     use Failure::{Fatal, File as Unreadable};
@@ -655,11 +762,7 @@ fn capture(
     if meta.len() > MAX_SAVE_BYTES {
         return Err(Unreadable(format!("The file is larger than {} MiB.", MAX_SAVE_BYTES >> 20)));
     }
-    let modified_ms = meta
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map(|elapsed| elapsed.as_millis() as u64);
+    let modified_ms = super::modified_ms(&meta);
     let mut staged = store.stage().map_err(Fatal)?;
     let result = (|| -> Result<Captured, Failure> {
         let mut hasher = Sha256::new();
@@ -685,7 +788,7 @@ fn capture(
         if check_sha != sha256 || check_size != size {
             return Err(Fatal("The copy did not verify on the library drive.".into()));
         }
-        let blob = store.blobs.join(&sha256);
+        let blob = store.path("blobs").join(&sha256);
         let (reused, message) = match fs::symlink_metadata(&blob) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 fault("blob-publish").map_err(Fatal)?;
@@ -720,28 +823,14 @@ fn capture(
 
 /// Stages, verifies and publishes a session manifest. It never replaces an
 /// existing file; the manifest's appearance is the commit point.
-fn commit(store: &Store, session: &Session) -> Outcome<()> {
+fn commit(store: &GamerFolders, session: &Session) -> Outcome<()> {
     validate_session(session)?;
-    let mut bytes = serde_json::to_vec_pretty(session).map_err(describe)?;
-    bytes.push(b'\n');
-    let mut staged = store.stage()?;
-    let result = (|| {
-        fault("manifest-write")?;
-        staged.write_all(&bytes).map_err(describe)?;
-        staged.sync_all().map_err(describe)?;
-        staged.seek(SeekFrom::Start(0)).map_err(describe)?;
-        let mut check = Vec::new();
-        (&mut staged).take(MAX_SESSION_BYTES + 1).read_to_end(&mut check).map_err(describe)?;
-        if check != bytes {
-            return Err("The backup record did not verify on the library drive.".to_owned());
-        }
+    let bytes = record_bytes(session)?;
+    fault("manifest-write")?;
+    native::publish_verified(store.stage()?, &bytes, "The backup record did not verify on the library drive.", |staged| {
         fault("manifest-publish")?;
-        native::publish(&staged, &store.sessions.join(format!("{}.json", session.id)))
-    })();
-    if result.is_err() {
-        let _ = native::delete_open_file(&staged);
-    }
-    result
+        native::publish(staged, &store.path("sessions").join(format!("{}.json", session.id)))
+    })
 }
 
 /// One manual backup of the selected files of a reviewed discovery.
@@ -871,7 +960,7 @@ pub fn back_up_as(
             return Err("The library drive does not have enough free space for this backup. Nothing was copied.".into());
         }
     }
-    let store = Store::open(request.library_root, request.gamer_id)?;
+    let store = GamerFolders::open(request.library_root, request.gamer_id, &["blobs", "sessions"])?;
     let (sessions, issues) = load_sessions(request.library_root, request.gamer_id)?;
     let latest = Latest::new(&sessions);
     let mut warnings = request.discovery.warnings.clone();
@@ -884,7 +973,7 @@ pub fn back_up_as(
     let included_paths = included.iter().map(|file| file.path.as_str()).collect::<BTreeSet<_>>();
     let mut entries = Vec::new();
     let mut interruption = None;
-    let (mut bytes_copied, mut blobs_added, mut blobs_reused) = (0u64, 0usize, 0usize);
+    let mut tally = BlobTally::default();
     let mut copied = 0usize;
     let total = included.len();
     for (index, file) in included.iter().enumerate() {
@@ -893,7 +982,7 @@ pub fn back_up_as(
             entries.push(item);
             continue;
         }
-        progress(&Progress { done: index, total, path: Some(file.path.clone()), bytes: bytes_copied });
+        progress(&Progress { done: index, total, path: Some(file.path.clone()), bytes: tally.bytes_copied });
         if let Err(error) = check() {
             interruption = Some(error);
             entries.push(item);
@@ -904,25 +993,10 @@ pub fn back_up_as(
         match capture(request.card_root, &file.path, &store, check) {
             Ok(captured) => {
                 copied += 1;
-                item.outcome = match previous {
-                    None => EntryOutcome::New,
-                    Some((before, _)) if before.sha256.as_deref() == Some(captured.sha256.as_str()) => EntryOutcome::Unchanged,
-                    Some(_) => EntryOutcome::Changed,
-                };
-                if captured.reused {
-                    blobs_reused += 1;
-                } else {
-                    blobs_added += 1;
-                    bytes_copied += captured.size;
-                }
-                item.blob_reused = captured.reused;
                 let changed_since_review = captured.size != file.size || captured.modified_ms != file.modified_ms;
-                item.message = captured.message.or_else(|| {
+                item.message = record_capture(&mut item, previous.map(|(before, _)| *before), captured, &mut tally).or_else(|| {
                     changed_since_review.then(|| "The file changed after the review; its current contents were backed up.".to_owned())
                 });
-                item.size = Some(captured.size);
-                item.modified_ms = captured.modified_ms;
-                item.sha256 = Some(captured.sha256);
             }
             Err(Failure::File(message)) => match check() {
                 Err(error) => interruption = Some(error),
@@ -935,66 +1009,14 @@ pub fn back_up_as(
         }
         entries.push(item);
     }
-    progress(&Progress { done: total, total, path: None, bytes: bytes_copied });
+    progress(&Progress { done: total, total, path: None, bytes: tally.bytes_copied });
     if copied == 0 {
         if let Some(error) = interruption {
             return Err(format!("{error} Nothing was backed up."));
         }
     }
-
-    // The rest of the card's inventory, so the session is a complete snapshot.
-    for file in request.discovery.files.iter().filter(|file| !included_paths.contains(file.path.as_str())) {
-        let mut item = entry(file, EntryOutcome::NotSelected);
-        item.previous_session = latest
-            .lines
-            .get(&lineage(card_id, file.profile.as_deref(), &file.path))
-            .map(|(_, session)| session.id.clone());
-        entries.push(item);
-    }
-    // Files captured before from this card that its readable save folders no longer hold.
-    if !request.discovery.truncated {
-        let scanned = request
-            .discovery
-            .locations
-            .iter()
-            .filter(|location| location.state == LocationState::Found)
-            .map(|location| location.id.as_str())
-            .collect::<BTreeSet<_>>();
-        let present = request
-            .discovery
-            .files
-            .iter()
-            .map(|file| lineage(card_id, file.profile.as_deref(), &file.path))
-            .collect::<BTreeSet<_>>();
-        for (line, (before, session)) in &latest.lines {
-            if session.card.card_id != card_id || present.contains(line) || !scanned.contains(before.location.as_str()) {
-                continue;
-            }
-            entries.push(SessionEntry {
-                size: None,
-                modified_ms: None,
-                sha256: None,
-                outcome: EntryOutcome::Missing,
-                blob_reused: false,
-                previous_session: Some(session.id.clone()),
-                message: Some("No longer on the card. Earlier versions are kept.".into()),
-                ..(*before).clone()
-            });
-        }
-    }
-
-    let mut counts = SessionCounts::default();
-    for item in &entries {
-        *match item.outcome {
-            EntryOutcome::New => &mut counts.new,
-            EntryOutcome::Changed => &mut counts.changed,
-            EntryOutcome::Unchanged => &mut counts.unchanged,
-            EntryOutcome::Failed => &mut counts.failed,
-            EntryOutcome::Missing => &mut counts.missing,
-            EntryOutcome::NotSelected => &mut counts.not_selected,
-            EntryOutcome::NotCopied => &mut counts.not_copied,
-        } += 1;
-    }
+    entries.extend(snapshot_entries(request.discovery, card_id, &latest, &included_paths));
+    let counts = SessionCounts::tally(&entries);
     let status = if interruption.is_some() {
         SessionStatus::Interrupted
     } else if counts.failed > 0 || request.discovery.truncated {
@@ -1010,13 +1032,7 @@ pub fn back_up_as(
         gamer_id: request.gamer_id.to_owned(),
         gamer_source: request.gamer_source,
         card: request.card.clone(),
-        rule: request.discovery.rule.as_ref().map(|rule| SessionRule {
-            id: rule.id.clone(),
-            label: rule.label.clone(),
-            verified_release: rule.verified_release.clone(),
-            release_verified: rule.release_verified,
-            card_verified: rule.card_verified,
-        }),
+        rule: request.discovery.rule.as_ref().map(SessionRule::from),
         catalog_version: request.discovery.catalog_version.clone(),
         started_at,
         finished_at: crate::cards::now_utc(),
@@ -1024,9 +1040,9 @@ pub fn back_up_as(
         status,
         interruption,
         counts,
-        bytes_copied,
-        blobs_added,
-        blobs_reused,
+        bytes_copied: tally.bytes_copied,
+        blobs_added: tally.added,
+        blobs_reused: tally.reused,
         warnings,
         entries,
         purpose,
@@ -1036,6 +1052,51 @@ pub fn back_up_as(
         format!("The backup record could not be saved ({error}). No session was recorded; copied contents are kept and reused by the next backup.")
     })?;
     Ok(session)
+}
+
+/// Session entries for the rest of the card, so a session is a complete
+/// snapshot: unselected files, and files captured before from this card that
+/// its readable save folders no longer hold.
+fn snapshot_entries(discovery: &Discovery, card_id: &str, latest: &Latest<'_>, included: &BTreeSet<&str>) -> Vec<SessionEntry> {
+    let mut entries = Vec::new();
+    for file in discovery.files.iter().filter(|file| !included.contains(file.path.as_str())) {
+        let mut item = entry(file, EntryOutcome::NotSelected);
+        item.previous_session = latest
+            .lines
+            .get(&lineage(card_id, file.profile.as_deref(), &file.path))
+            .map(|(_, session)| session.id.clone());
+        entries.push(item);
+    }
+    if discovery.truncated {
+        return entries;
+    }
+    let scanned = discovery
+        .locations
+        .iter()
+        .filter(|location| location.state == LocationState::Found)
+        .map(|location| location.id.as_str())
+        .collect::<BTreeSet<_>>();
+    let present = discovery
+        .files
+        .iter()
+        .map(|file| lineage(card_id, file.profile.as_deref(), &file.path))
+        .collect::<BTreeSet<_>>();
+    for (line, (before, session)) in &latest.lines {
+        if session.card.card_id != card_id || present.contains(line) || !scanned.contains(before.location.as_str()) {
+            continue;
+        }
+        entries.push(SessionEntry {
+            size: None,
+            modified_ms: None,
+            sha256: None,
+            outcome: EntryOutcome::Missing,
+            blob_reused: false,
+            previous_session: Some(session.id.clone()),
+            message: Some("No longer on the card. Earlier versions are kept.".into()),
+            ..(*before).clone()
+        });
+    }
+    entries
 }
 
 // ----- Pre-restore backups -----
@@ -1079,13 +1140,12 @@ pub(crate) fn back_up_before_restore(
         return Err("Nothing needs backing up before this restore.".into());
     }
     check_root(request.card_root)?;
-    let store = Store::open(request.library_root, request.gamer_id)?;
+    let store = GamerFolders::open(request.library_root, request.gamer_id, &["blobs", "sessions"])?;
     let (sessions, _) = load_sessions(request.library_root, request.gamer_id)?;
     let latest = Latest::new(&sessions);
     let card_id = request.card.card_id.as_str();
     let mut entries = Vec::new();
-    let mut counts = SessionCounts::default();
-    let (mut bytes_copied, mut blobs_added, mut blobs_reused) = (0u64, 0usize, 0usize);
+    let mut tally = BlobTally::default();
     for (index, file) in files.iter().enumerate() {
         progress(index, files.len(), &file.entry.path);
         check()?;
@@ -1101,27 +1161,7 @@ pub(crate) fn back_up_before_restore(
         if captured.sha256 != file.sha256 || captured.size != file.size {
             return Err(CARD_CHANGED.into());
         }
-        item.outcome = match previous {
-            None => EntryOutcome::New,
-            Some((before, _)) if before.sha256.as_deref() == Some(captured.sha256.as_str()) => EntryOutcome::Unchanged,
-            Some(_) => EntryOutcome::Changed,
-        };
-        match item.outcome {
-            EntryOutcome::New => counts.new += 1,
-            EntryOutcome::Changed => counts.changed += 1,
-            _ => counts.unchanged += 1,
-        }
-        if captured.reused {
-            blobs_reused += 1;
-        } else {
-            blobs_added += 1;
-            bytes_copied += captured.size;
-        }
-        item.blob_reused = captured.reused;
-        item.size = Some(captured.size);
-        item.modified_ms = captured.modified_ms;
-        item.sha256 = Some(captured.sha256);
-        item.message = captured.message;
+        item.message = record_capture(&mut item, previous.map(|(before, _)| *before), captured, &mut tally);
         entries.push(item);
     }
     progress(files.len(), files.len(), "");
@@ -1141,10 +1181,10 @@ pub(crate) fn back_up_before_restore(
         finished_ms: finished_after(&sessions),
         status: SessionStatus::Complete,
         interruption: None,
-        counts,
-        bytes_copied,
-        blobs_added,
-        blobs_reused,
+        counts: SessionCounts::tally(&entries),
+        bytes_copied: tally.bytes_copied,
+        blobs_added: tally.added,
+        blobs_reused: tally.reused,
         warnings: Vec::new(),
         entries,
         purpose: Some(SessionPurpose::PreRestore),

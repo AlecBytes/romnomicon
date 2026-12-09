@@ -4,7 +4,8 @@
 use super::*;
 use crate::bios::Firmware;
 use crate::cards::CardSlot;
-use crate::gamers::{create_gamer, GamerDraft};
+use crate::gamers::{create_gamer, GamerDraft, SAVES_DIR};
+use std::path::PathBuf;
 use crate::saves::backup::{
     back_up, back_up_as, back_up_before_restore, entry as session_entry, inject, load_sessions, BackupRequest,
     GamerSource, PreRestore, PreRestoreFile, SessionPurpose, SessionStatus, SourceCard,
@@ -633,6 +634,21 @@ fn unreadable_history_files_skip_that_gamer() {
     let plan = library.plan(policy(Some(1), None));
     assert!(plan.is_empty());
     assert!(plan.issues.iter().any(|issue| issue.contains("could not read")), "{:?}", plan.issues);
+}
+
+#[test]
+fn windows_folder_metadata_files_do_not_block_cleanup() {
+    let library = Library::new();
+    let riley = &library.riley;
+    versions(&library, riley, CARD_A, &[b"v1", b"v2"]);
+    let gamer = library.root().join(SAVES_DIR).join(riley);
+    fs::create_dir_all(gamer.join("edits")).unwrap();
+    for (folder, name) in [("sessions", "desktop.ini"), ("sessions", "Thumbs.db"), ("edits", ".DS_Store"), ("edits", "._notes.json")] {
+        fs::write(gamer.join(folder).join(name), b"folder metadata").unwrap();
+    }
+    let plan = library.plan(policy(Some(1), None));
+    assert!(plan.issues.is_empty(), "{:?}", plan.issues);
+    assert_eq!(plan.versions.len(), 1);
 }
 
 #[test]

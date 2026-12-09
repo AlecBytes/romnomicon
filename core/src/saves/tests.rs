@@ -124,6 +124,7 @@ fn patterns_match_names_and_bounded_slots_only() {
             slot: slot.map(str::to_owned),
             slots,
             auto: false,
+            compiled: Default::default(),
         })
     };
     let state = pattern("{name}.state{n}", Some([1, 999]), None).unwrap();

@@ -32,13 +32,13 @@
 //! still hold the bytes written) and the result is reported honestly. Callers
 //! hold the library's writer lock and keep the card from being ejected.
 use super::backup::{
-    self, back_up_before_restore, canonical_uuid, catalog_gamer, ensure_dir, gamer_dir, hash_file, read_record,
-    valid_sha, EntryOutcome, GamerSource, PreRestore, PreRestoreFile, SessionEntry, SessionRule, SourceCard,
+    self, back_up_before_restore, canonical_uuid, catalog_gamer, gamer_dir, GamerFolders, hash_file, read_versioned,
+    record_id, record_names, valid_sha, EntryOutcome, GamerSource, PreRestore, PreRestoreFile, SessionEntry, SessionRule, SourceCard,
     CARD_CHANGED,
 };
 use super::history::{version_source, Scope, VersionSource};
 use super::{
-    check_root, denied, discover_detailed, file_name, match_pattern, overlaps, recorded_patterns, rule_label, same_path,
+    check_root, denied, discover_detailed, file_name, match_pattern, modified_ms, overlaps, recorded_patterns, rule_label, same_path,
     stem, verified_roms, CardLayout, Discovery, DiscoveryRequest, Layout, LocationInfo, LocationState, MatchStatus,
     Naming, RomIdentity, SaveFamily, SaveKind, VerifiedRom,
 };
@@ -51,7 +51,6 @@ use std::{
     fs,
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    time::UNIX_EPOCH,
 };
 use uuid::Uuid;
 
@@ -405,51 +404,20 @@ fn validate_result(result: &RestoreResult, id: &str) -> Outcome<()> {
     crate::cards::validate_timestamp("restore end", &result.finished_at)
 }
 
-fn version_of(bytes: &[u8]) -> Option<u64> {
-    serde_json::from_slice::<serde_json::Value>(bytes).ok().and_then(|value| value.get("version").and_then(|v| v.as_u64()))
-}
-
 /// Reads one gamer's recorded restores. Unreadable, invalid, newer or stray
 /// files are reported and skipped; nothing is changed or created.
 pub(crate) fn load_summaries(library_root: &Path, library_id: &str, gamer_id: &str) -> (Vec<RestoreSummary>, Vec<String>) {
-    let gamer = gamer_dir(library_root, gamer_id);
-    let dir = gamer.join("restores");
     let mut found = Vec::new();
     let mut issues = Vec::new();
-    for (path, label) in [(&gamer, gamer_id.to_owned()), (&dir, format!("{gamer_id}/restores"))] {
-        match fs::symlink_metadata(path) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return (found, issues),
-            Err(error) => {
-                issues.push(format!("Saves/{label} could not be read ({}); its restores were skipped.", describe(error)));
-                return (found, issues);
-            }
-            Ok(meta) if native::is_link(&meta) || !meta.is_dir() => {
-                issues.push(format!("Saves/{label} is a link or not a folder; its restores were skipped."));
-                return (found, issues);
-            }
-            Ok(_) => {}
-        }
-    }
-    let mut names = BTreeSet::new();
-    match fs::read_dir(&dir) {
-        Ok(items) => {
-            // A record lost here would leave its pre-restore originals unprotected.
-            for item in items {
-                match item {
-                    Ok(item) => {
-                        names.insert(item.file_name().to_string_lossy().into_owned());
-                    }
-                    Err(error) => {
-                        issues.push(format!("Saves/{gamer_id}/restores could not be listed ({}).", describe(error)))
-                    }
-                }
-            }
-        }
+    // A record lost here would leave its pre-restore originals unprotected.
+    let names: BTreeSet<String> = match record_names(library_root, gamer_id, "restores", &mut issues) {
+        Ok(names) => names.into_iter().collect(),
         Err(error) => {
-            issues.push(format!("Saves/{gamer_id}/restores could not be read ({}).", describe(error)));
+            issues.push(format!("{error}; its restores were skipped."));
             return (found, issues);
         }
-    }
+    };
+    let dir = gamer_dir(library_root, gamer_id).join("restores");
     for name in &names {
         let label = format!("Saves/{gamer_id}/restores/{name}");
         if let Some(id) = name.strip_suffix(".result.json") {
@@ -458,32 +426,18 @@ pub(crate) fn load_summaries(library_root: &Path, library_id: &str, gamer_id: &s
             }
             continue;
         }
-        let Some(id) = name.strip_suffix(".json").filter(|id| canonical_uuid(id)) else {
+        let Some(id) = record_id(name) else {
             issues.push(format!("{label} is not a ROMnomicon restore record and was ignored."));
             continue;
         };
-        let bytes = match read_record(&dir.join(name), MAX_RECORD_BYTES) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                issues.push(format!("{label} could not be read ({error}); it was skipped."));
-                continue;
-            }
-        };
-        if version_of(&bytes).is_some_and(|version| version > u64::from(RECORD_VERSION)) {
-            issues.push(format!("{label} was written by a newer ROMnomicon; it was preserved and skipped."));
-            continue;
-        }
-        let record = match serde_json::from_slice::<RestoreRecord>(&bytes)
-            .map_err(describe)
-            .and_then(|record| validate_record(&record).map(|()| record))
-        {
+        let record = match read_versioned(&dir.join(name), &label, MAX_RECORD_BYTES, RECORD_VERSION, validate_record) {
             Ok(record) if record.id == id && record.gamer_id == gamer_id && record.library_id == library_id => record,
             Ok(_) => {
                 issues.push(format!("{label} belongs to another restore, gamer or library; it was skipped."));
                 continue;
             }
-            Err(error) => {
-                issues.push(format!("{label} is invalid ({error}); it was preserved and skipped."));
+            Err(issue) => {
+                issues.push(issue);
                 continue;
             }
         };
@@ -492,21 +446,12 @@ pub(crate) fn load_summaries(library_root: &Path, library_id: &str, gamer_id: &s
         let result_name = format!("{id}.result.json");
         if names.contains(&result_name) {
             let label = format!("Saves/{gamer_id}/restores/{result_name}");
-            match read_record(&dir.join(&result_name), MAX_RECORD_BYTES) {
-                Ok(bytes) if version_of(&bytes).is_some_and(|version| version > u64::from(RECORD_VERSION)) => {
-                    issues.push(format!("{label} was written by a newer ROMnomicon; it was preserved and skipped."))
+            match read_versioned(&dir.join(&result_name), &label, MAX_RECORD_BYTES, RECORD_VERSION, |result: &RestoreResult| validate_result(result, id)) {
+                Ok(result) => {
+                    status = result.status.into();
+                    finished_at = Some(result.finished_at);
                 }
-                Ok(bytes) => match serde_json::from_slice::<RestoreResult>(&bytes)
-                    .map_err(describe)
-                    .and_then(|result| validate_result(&result, id).map(|()| result))
-                {
-                    Ok(result) => {
-                        status = result.status.into();
-                        finished_at = Some(result.finished_at);
-                    }
-                    Err(error) => issues.push(format!("{label} is invalid ({error}); it was preserved and skipped.")),
-                },
-                Err(error) => issues.push(format!("{label} could not be read ({error}); it was skipped.")),
+                Err(issue) => issues.push(issue),
             }
         }
         found.push(RestoreSummary {
@@ -531,32 +476,7 @@ pub(crate) fn load_summaries(library_root: &Path, library_id: &str, gamer_id: &s
 
 /// Stages, verifies and publishes one immutable restore file without replacing anything.
 fn write_record(library_root: &Path, gamer_id: &str, name: &str, value: &impl Serialize, point: &'static str) -> Outcome<()> {
-    let mut bytes = serde_json::to_vec_pretty(value).map_err(describe)?;
-    bytes.push(b'\n');
-    let mut guards = native::lock_path(&library_root.join(SAVES_DIR))?;
-    let gamer = gamer_dir(library_root, gamer_id);
-    guards.push(ensure_dir(&gamer)?);
-    let restores = gamer.join("restores");
-    let staging = gamer.join("staging");
-    guards.push(ensure_dir(&restores)?);
-    guards.push(ensure_dir(&staging)?);
-    let mut staged = native::stage(&staging.join(format!("{}.part", Uuid::new_v4())))?;
-    let result = (|| {
-        backup::fault(point)?;
-        staged.write_all(&bytes).map_err(describe)?;
-        staged.sync_all().map_err(describe)?;
-        staged.seek(SeekFrom::Start(0)).map_err(describe)?;
-        let mut check = Vec::new();
-        (&mut staged).take(MAX_RECORD_BYTES + 1).read_to_end(&mut check).map_err(describe)?;
-        if check != bytes {
-            return Err("the record did not verify on the library drive".to_owned());
-        }
-        native::publish(&staged, &restores.join(name))
-    })();
-    if result.is_err() {
-        let _ = native::delete_open_file(&staged);
-    }
-    result
+    GamerFolders::open(library_root, gamer_id, &["restores"])?.publish_record("restores", name, value, point, "the record did not verify on the library drive")
 }
 
 // ----- Review -----
@@ -709,10 +629,6 @@ fn below<'t>(root: &str, target: &'t str) -> Option<&'t str> {
         return None;
     }
     root.split('/').zip(&parts[..count]).all(|(a, b)| same_path(a, b)).then_some(parts[count])
-}
-
-fn modified_ms(meta: &fs::Metadata) -> Option<u64> {
-    meta.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map(|elapsed| elapsed.as_millis() as u64)
 }
 
 /// Probes a destination path beneath a location root without writing. The
@@ -1301,13 +1217,7 @@ pub fn preview(request: &PreviewRequest<'_>, check: &dyn Fn() -> Outcome<()>) ->
         card_root: request.card_root.to_owned(),
         mode: preview.mode.unwrap_or(RestoreMode::SameLine),
         files: planned,
-        rule: discovery.rule.as_ref().map(|rule| SessionRule {
-            id: rule.id.clone(),
-            label: rule.label.clone(),
-            verified_release: rule.verified_release.clone(),
-            release_verified: rule.release_verified,
-            card_verified: rule.card_verified,
-        }),
+        rule: discovery.rule.as_ref().map(SessionRule::from),
         catalog_version: discovery.catalog_version.clone(),
     };
     preview.plan_id = Some(plan.id.clone());
@@ -1541,6 +1451,233 @@ fn report(
     }
 }
 
+/// Checks the stored copies and every card target against the review.
+fn revalidate(request: &RunRequest<'_>, check: &dyn Fn() -> Outcome<()>) -> Outcome<()> {
+    let plan = request.plan;
+    for file in &plan.files {
+        if !blob_intact(request.library_root, &plan.source_gamer_id, &file.sha256, file.size, check)? {
+            return Err(format!(
+                "The stored copy of {} is damaged or missing. Nothing was written to the card.",
+                file.source_path
+            ));
+        }
+    }
+    for file in &plan.files {
+        let found = probe(request.card_root, &file.location_root, &file.target, check)?;
+        let same = match (&found, &file.existing) {
+            (Ok(Existing::Absent), Existing::Absent) => true,
+            (Ok(Existing::File { size, sha256, .. }), Existing::File { size: was, sha256: was_sha, .. }) => {
+                size == was && sha256 == was_sha
+            }
+            _ => false,
+        };
+        if !same {
+            return Err(CARD_CHANGED.into());
+        }
+    }
+    Ok(())
+}
+
+/// Checks free space for the card writes and the pre-restore backup.
+#[cfg(windows)]
+fn check_space(request: &RunRequest<'_>, replaced: &[&PlannedFile]) -> Outcome<()> {
+    let plan = request.plan;
+    let needed = plan
+        .files
+        .iter()
+        .filter(|file| file.action != RestoreAction::Unchanged)
+        .map(|file| file.size)
+        .sum::<u64>();
+    if native::available_space(request.card_root)? < needed.saturating_add(CARD_MARGIN) {
+        return Err("The card does not have enough free space for this restore. Nothing was written.".into());
+    }
+    let backup_bytes = existing_bytes(replaced.iter().map(|file| &file.existing));
+    if native::available_space(request.library_root)? < backup_bytes.saturating_add(backup::SPACE_MARGIN) {
+        return Err(
+            "The library drive does not have enough free space for the pre-restore backup. Nothing was written to the card."
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// Backs up the card files a restore replaces into the destination gamer's
+/// history and returns the pre-restore session, if anything is replaced.
+fn back_up_replaced(
+    request: &RunRequest<'_>,
+    id: &str,
+    replaced: &[&PlannedFile],
+    check: &dyn Fn() -> Outcome<()>,
+    progress: &mut dyn FnMut(&RestoreProgress),
+) -> Outcome<Option<String>> {
+    let plan = request.plan;
+    if replaced.is_empty() {
+        return Ok(None);
+    }
+    let files = replaced
+        .iter()
+        .map(|file| {
+            let Existing::File { sha256, size, .. } = &file.existing else { unreachable!("replaced files exist") };
+            PreRestoreFile { entry: file.entry.clone(), sha256: sha256.clone(), size: *size }
+        })
+        .collect::<Vec<_>>();
+    let session = back_up_before_restore(
+        &PreRestore {
+            library_root: request.library_root,
+            library_id: request.library_id,
+            gamer_id: &plan.gamer_id,
+            gamer_source: plan.gamer_source,
+            card_root: request.card_root,
+            card: plan.card.clone(),
+            rule: plan.rule.clone(),
+            catalog_version: plan.catalog_version.clone(),
+            restore_id: id,
+        },
+        &files,
+        check,
+        &mut |done, total, path| {
+            progress(&RestoreProgress {
+                phase: RestorePhase::Backup,
+                done,
+                total,
+                path: (!path.is_empty()).then(|| path.to_owned()),
+            })
+        },
+    )
+    .map_err(|error| format!("{error} Nothing was written to the card."))?;
+    Ok(Some(session.id))
+}
+
+/// The pending record of restore `id`, published before the first card write.
+fn pending_record(request: &RunRequest<'_>, id: &str, started_at: String, started_ms: u64, pre_restore_session: Option<String>) -> RestoreRecord {
+    let plan = request.plan;
+    RestoreRecord {
+        format: RECORD_FORMAT.into(),
+        version: RECORD_VERSION,
+        id: id.to_owned(),
+        library_id: request.library_id.to_owned(),
+        gamer_id: plan.gamer_id.clone(),
+        gamer_source: plan.gamer_source,
+        source_gamer_id: plan.source_gamer_id.clone(),
+        line_id: plan.line_id.clone(),
+        session_id: plan.session_id.clone(),
+        title: plan.title.clone(),
+        card: plan.card.clone(),
+        mode: plan.mode,
+        started_at,
+        started_ms,
+        pre_restore_session,
+        targets: plan
+            .files
+            .iter()
+            .map(|file| {
+                let (existing_sha256, existing_size) = match &file.existing {
+                    Existing::Absent => (None, None),
+                    Existing::File { sha256, size, .. } => (Some(sha256.clone()), Some(*size)),
+                };
+                RecordTarget {
+                    target: file.target.clone(),
+                    role: file.role,
+                    kind: file.kind,
+                    source_path: file.source_path.clone(),
+                    action: file.action,
+                    sha256: file.sha256.clone(),
+                    size: file.size,
+                    existing_sha256,
+                    existing_size,
+                }
+            })
+            .collect(),
+    }
+}
+
+/// Puts back every file a stopped restore wrote, newest first, and removes the
+/// folders it created when nothing is left stuck. Runs without the job's
+/// check: a cancelled job must still undo.
+fn roll_back(
+    request: &RunRequest<'_>,
+    failure: String,
+    written: &[(usize, bool)],
+    created: &[String],
+    outcomes: &mut [(RestoreFileOutcome, Option<String>)],
+    pre_restore_session: Option<&String>,
+    progress: &mut dyn FnMut(&RestoreProgress),
+) -> (RestoreStatus, Option<String>) {
+    let plan = request.plan;
+    let blob = |gamer: &str, sha: &str| request.library_root.join(blob_path(gamer, sha));
+    let none = || Ok(());
+    let mut stuck = Vec::new();
+    for (step, (index, verified)) in written.iter().rev().enumerate() {
+        let file = &plan.files[*index];
+        progress(&RestoreProgress {
+            phase: RestorePhase::Rollback,
+            done: step,
+            total: written.len(),
+            path: Some(file.target.clone()),
+        });
+        let undone = match &file.existing {
+            Existing::File { sha256, size, .. } => write_file(
+                request.card_root,
+                &file.target,
+                Contents { blob: &blob(&plan.gamer_id, sha256), sha: sha256, size: *size },
+                Publish::Replace { expect: verified.then_some(file.sha256.as_str()) },
+                ROLLBACK_POINTS,
+                &none,
+            )
+            .map_err(|(_, error)| error),
+            Existing::Absent => {
+                backup::fault(ROLLBACK_POINTS.1).and_then(|()| {
+                    remove_added(request.card_root, &file.target, verified.then_some((file.sha256.as_str(), file.size)))
+                })
+            }
+        };
+        match undone {
+            Ok(()) => outcomes[*index].0 = RestoreFileOutcome::RolledBack,
+            Err(error) => {
+                let earlier = outcomes[*index].1.take();
+                outcomes[*index] = (
+                    RestoreFileOutcome::Failed,
+                    Some(match earlier {
+                        Some(earlier) => format!("{earlier}; it could not be put back ({error})"),
+                        None => format!("It could not be put back ({error})."),
+                    }),
+                );
+                stuck.push(file.target.clone());
+            }
+        }
+    }
+    progress(&RestoreProgress { phase: RestorePhase::Rollback, done: written.len(), total: written.len(), path: None });
+    if stuck.is_empty() {
+        for relative in created.iter().rev() {
+            if let Ok(path) = folder(request.card_root, relative) {
+                let _ = fs::remove_dir(path);
+            }
+        }
+        let message = if written.is_empty() {
+            format!("The restore stopped before changing the card ({failure}). Nothing on the card changed.")
+        } else {
+            format!("The restore stopped ({failure}). Every file it wrote was put back as it was.")
+        };
+        (RestoreStatus::RolledBack, Some(message))
+    } else {
+        stuck.reverse();
+        let originals = match pre_restore_session {
+            Some(session) => format!(
+                " The original files are kept in {}'s pre-restore backup session {session}.",
+                plan.gamer_name
+            ),
+            None => String::new(),
+        };
+        (
+            RestoreStatus::Failed,
+            Some(format!(
+                "The restore stopped ({failure}) and {} could not be put back.{originals}",
+                stuck.join(", ")
+            )),
+        )
+    }
+}
+
 /// Runs a reviewed restore. Every check happens before the first card write;
 /// errors before then (`Err`) leave the card untouched. Once writing starts,
 /// the outcome is reported in the returned report, including rollback.
@@ -1566,28 +1703,7 @@ pub fn run(
     check_root(request.card_root)?;
     check()?;
 
-    // Revalidate the source contents and every target against the review.
-    for file in &plan.files {
-        if !blob_intact(request.library_root, &plan.source_gamer_id, &file.sha256, file.size, check)? {
-            return Err(format!(
-                "The stored copy of {} is damaged or missing. Nothing was written to the card.",
-                file.source_path
-            ));
-        }
-    }
-    for file in &plan.files {
-        let found = probe(request.card_root, &file.location_root, &file.target, check)?;
-        let same = match (&found, &file.existing) {
-            (Ok(Existing::Absent), Existing::Absent) => true,
-            (Ok(Existing::File { size, sha256, .. }), Existing::File { size: was, sha256: was_sha, .. }) => {
-                size == was && sha256 == was_sha
-            }
-            _ => false,
-        };
-        if !same {
-            return Err(CARD_CHANGED.into());
-        }
-    }
+    revalidate(request, check)?;
     let id = Uuid::new_v4().to_string();
     let writes = plan.files.iter().filter(|file| file.action != RestoreAction::Unchanged).count();
     let mut outcomes = plan
@@ -1610,105 +1726,17 @@ pub fn run(
     }
     let replaced = plan.files.iter().filter(|file| file.action == RestoreAction::Replace).collect::<Vec<_>>();
     #[cfg(windows)]
-    {
-        let needed = plan
-            .files
-            .iter()
-            .filter(|file| file.action != RestoreAction::Unchanged)
-            .map(|file| file.size)
-            .sum::<u64>();
-        if native::available_space(request.card_root)? < needed.saturating_add(CARD_MARGIN) {
-            return Err("The card does not have enough free space for this restore. Nothing was written.".into());
-        }
-        let backup_bytes = existing_bytes(replaced.iter().map(|file| &file.existing));
-        if native::available_space(request.library_root)? < backup_bytes.saturating_add(backup::SPACE_MARGIN) {
-            return Err(
-                "The library drive does not have enough free space for the pre-restore backup. Nothing was written to the card."
-                    .into(),
-            );
-        }
-    }
+    check_space(request, &replaced)?;
     #[cfg(not(windows))]
     let _ = CARD_MARGIN;
 
     // Back up everything that will be replaced, into the destination gamer's history.
     let started_at = crate::cards::now_utc();
     let started_ms = backup::now_ms();
-    let mut pre_restore_session = None;
-    if !replaced.is_empty() {
-        let files = replaced
-            .iter()
-            .map(|file| {
-                let Existing::File { sha256, size, .. } = &file.existing else { unreachable!("replaced files exist") };
-                PreRestoreFile { entry: file.entry.clone(), sha256: sha256.clone(), size: *size }
-            })
-            .collect::<Vec<_>>();
-        let session = back_up_before_restore(
-            &PreRestore {
-                library_root: request.library_root,
-                library_id: request.library_id,
-                gamer_id: &plan.gamer_id,
-                gamer_source: plan.gamer_source,
-                card_root: request.card_root,
-                card: plan.card.clone(),
-                rule: plan.rule.clone(),
-                catalog_version: plan.catalog_version.clone(),
-                restore_id: &id,
-            },
-            &files,
-            check,
-            &mut |done, total, path| {
-                progress(&RestoreProgress {
-                    phase: RestorePhase::Backup,
-                    done,
-                    total,
-                    path: (!path.is_empty()).then(|| path.to_owned()),
-                })
-            },
-        )
-        .map_err(|error| format!("{error} Nothing was written to the card."))?;
-        pre_restore_session = Some(session.id);
-    }
+    let pre_restore_session = back_up_replaced(request, &id, &replaced, check, progress)?;
 
     // The pending record: published before the first card write.
-    let record = RestoreRecord {
-        format: RECORD_FORMAT.into(),
-        version: RECORD_VERSION,
-        id: id.clone(),
-        library_id: request.library_id.to_owned(),
-        gamer_id: plan.gamer_id.clone(),
-        gamer_source: plan.gamer_source,
-        source_gamer_id: plan.source_gamer_id.clone(),
-        line_id: plan.line_id.clone(),
-        session_id: plan.session_id.clone(),
-        title: plan.title.clone(),
-        card: plan.card.clone(),
-        mode: plan.mode,
-        started_at,
-        started_ms,
-        pre_restore_session: pre_restore_session.clone(),
-        targets: plan
-            .files
-            .iter()
-            .map(|file| {
-                let (existing_sha256, existing_size) = match &file.existing {
-                    Existing::Absent => (None, None),
-                    Existing::File { sha256, size, .. } => (Some(sha256.clone()), Some(*size)),
-                };
-                RecordTarget {
-                    target: file.target.clone(),
-                    role: file.role,
-                    kind: file.kind,
-                    source_path: file.source_path.clone(),
-                    action: file.action,
-                    sha256: file.sha256.clone(),
-                    size: file.size,
-                    existing_sha256,
-                    existing_size,
-                }
-            })
-            .collect(),
-    };
+    let record = pending_record(request, &id, started_at, started_ms, pre_restore_session.clone());
     validate_record(&record)?;
     if let Err(error) = write_record(request.library_root, &plan.gamer_id, &format!("{id}.json"), &record, "restore-record") {
         let kept = pre_restore_session
@@ -1771,88 +1799,13 @@ pub fn run(
         }
     }
 
-    let (status, message) = match failure {
+    let (status, mut message) = match failure {
         None => {
             progress(&RestoreProgress { phase: RestorePhase::Restore, done, total: writes, path: None });
             (RestoreStatus::Restored, None)
         }
-        Some(failure) => {
-            // Roll back in reverse order without the job's check: a cancelled job must still undo.
-            let none = || Ok(());
-            let mut stuck = Vec::new();
-            for (step, (index, verified)) in written.iter().rev().enumerate() {
-                let file = &plan.files[*index];
-                progress(&RestoreProgress {
-                    phase: RestorePhase::Rollback,
-                    done: step,
-                    total: written.len(),
-                    path: Some(file.target.clone()),
-                });
-                let undone = match &file.existing {
-                    Existing::File { sha256, size, .. } => write_file(
-                        request.card_root,
-                        &file.target,
-                        Contents { blob: &blob(&plan.gamer_id, sha256), sha: sha256, size: *size },
-                        Publish::Replace { expect: verified.then_some(file.sha256.as_str()) },
-                        ROLLBACK_POINTS,
-                        &none,
-                    )
-                    .map_err(|(_, error)| error),
-                    Existing::Absent => {
-                        backup::fault(ROLLBACK_POINTS.1).and_then(|()| {
-                            remove_added(request.card_root, &file.target, verified.then_some((file.sha256.as_str(), file.size)))
-                        })
-                    }
-                };
-                match undone {
-                    Ok(()) => outcomes[*index].0 = RestoreFileOutcome::RolledBack,
-                    Err(error) => {
-                        let earlier = outcomes[*index].1.take();
-                        outcomes[*index] = (
-                            RestoreFileOutcome::Failed,
-                            Some(match earlier {
-                                Some(earlier) => format!("{earlier}; it could not be put back ({error})"),
-                                None => format!("It could not be put back ({error})."),
-                            }),
-                        );
-                        stuck.push(file.target.clone());
-                    }
-                }
-            }
-            progress(&RestoreProgress { phase: RestorePhase::Rollback, done: written.len(), total: written.len(), path: None });
-            if stuck.is_empty() {
-                for relative in created.iter().rev() {
-                    if let Ok(path) = folder(request.card_root, relative) {
-                        let _ = fs::remove_dir(path);
-                    }
-                }
-                let message = if written.is_empty() {
-                    format!("The restore stopped before changing the card ({failure}). Nothing on the card changed.")
-                } else {
-                    format!("The restore stopped ({failure}). Every file it wrote was put back as it was.")
-                };
-                (RestoreStatus::RolledBack, Some(message))
-            } else {
-                stuck.reverse();
-                let originals = match &pre_restore_session {
-                    Some(session) => format!(
-                        " The original files are kept in {}'s pre-restore backup session {session}.",
-                        plan.gamer_name
-                    ),
-                    None => String::new(),
-                };
-                (
-                    RestoreStatus::Failed,
-                    Some(format!(
-                        "The restore stopped ({failure}) and {} could not be put back.{originals}",
-                        stuck.join(", ")
-                    )),
-                )
-            }
-        }
+        Some(failure) => roll_back(request, failure, &written, &created, &mut outcomes, pre_restore_session.as_ref(), progress),
     };
-
-    let mut message = message;
     let result = RestoreResult {
         format: RESULT_FORMAT.into(),
         version: RECORD_VERSION,

@@ -292,8 +292,6 @@ pub(crate) enum Next {
 
 #[derive(Debug)]
 pub(crate) struct Monitor {
-    /// The startup inventory was taken.
-    started: bool,
     library_id: Option<String>,
     connections: BTreeMap<String, Connection>,
     states: BTreeMap<String, CardState>,
@@ -308,7 +306,6 @@ pub(crate) struct Monitor {
 impl Monitor {
     pub(crate) const fn new() -> Self {
         Self {
-            started: false,
             library_id: None,
             connections: BTreeMap::new(),
             states: BTreeMap::new(),
@@ -376,7 +373,6 @@ impl Monitor {
             }
         }
         self.connections = current;
-        self.started = true;
         queued
     }
 
