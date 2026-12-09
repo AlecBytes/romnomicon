@@ -86,7 +86,7 @@ For a match, the scan result lists what it found: the firmware, its version and 
 
 ### Discover saves on a card
 
-Save discovery finds a card's progress files. [Back up a card's saves](#back-up-a-cards-saves) runs it during the review, and it is also available to the backend and the web demo on its own through `discover_card_saves`. The [Saves](#saves) page browses the backups and [restores](#restore-a-save) them. [Automatic backups](#automatic-backups) use it too.
+Save discovery finds a card's progress files. [Back up a card's saves](#back-up-a-cards-saves) runs it during the review. The [Saves](#saves) page browses the backups and [restores](#restore-a-save) them. [Automatic backups](#automatic-backups) use it too.
 
 - It works only on a registered, connected card. The card is found by its card ID and the accepted Windows volume identity, and its `card.json` must still carry that ID. The firmware, version, slot and ROM folder come from the card's saved details. It never runs **Scan Card**.
 - Rules exist for OnionOS, MinUI, TortOS and generic RetroArch (with an explicitly named `retroarch.cfg`). Allium, Adam and other firmware are reported as unsupported. Up to 32 custom card-relative save folders can be added to any request. Every rule is based on upstream sources and is still pending confirmation on a real card; results say so, and warn when the card's firmware version differs from the release a rule was checked against.

@@ -17,7 +17,6 @@ import { DemoSaveAutomation } from './demo-save-automation';
 import { DemoSaveBackups } from './demo-save-backups';
 import { DemoSavesLibrary } from './demo-saves-library';
 import { DemoSaveRestore } from './demo-save-restore';
-import { checkDemoSaveRequest, demoSaveDiscovery } from './demo-saves';
 import {
   DemoState, nameKey, nowIso, systemById, systemCatalogue, systemIds,
   type DemoCard, type DemoDirectory, type DemoEntry, type DemoFile,
@@ -551,27 +550,6 @@ export class DemoBackend extends Backend {
     },
     cancel_firmware_scan: ({ jobId }) => this.cancelJob('firmware', jobId),
     scan_folder_layout: ({ root, identity }) => this.layout(this.state.mountedCard(root, identity)),
-
-    // ----- Save discovery (read-only) -----
-    discover_card_saves: async ({ cardId, request, jobId }) => {
-      const card = this.state.cardById(cardId);
-      if (!card?.registered) fail('Register this card on this PC before looking for its saves.');
-      if (!card.mounted || !card.volume) fail('This card is not connected. Insert it and refresh the card list.');
-      checkDemoSaveRequest(request);
-      if (this.running('saves')) fail('Save discovery is already running.');
-      const { job, done } = this.startJob('saves', jobId);
-      try {
-        for (let step = 0; step < 4; step++) {
-          await this.pause(this.timing.stepMs);
-          if (job.cancelled) fail('Save discovery cancelled.');
-        }
-        const discovery = demoSaveDiscovery(card);
-        return { cardId, cardName: card.record?.name ?? '', volumeIdentity: card.volume.identity, root: card.volume.root, discovery };
-      } finally {
-        done();
-      }
-    },
-    cancel_save_discovery: ({ jobId }) => this.cancelJob('saves', jobId),
 
     // ----- Manual save backups (simulated history; nothing touches a disk) -----
     preview_save_backup: async ({ cardId, gamerId, request, jobId }) => {

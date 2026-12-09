@@ -175,8 +175,6 @@ fn main() {
             compare::compare_endpoints,
             compare::cancel_compare,
             compare::scan_directory_layout,
-            saves::discover_card_saves,
-            saves::cancel_save_discovery,
             saves::preview_save_backup,
             saves::run_save_backup,
             saves::cancel_save_backup,

@@ -14,19 +14,6 @@ use rom_curator_core::saves::backup::{
 };
 use rom_curator_core::saves::{discover, CardLayout, Discovery, DiscoveryRequest};
 
-/// The save discovery in progress, if any, with its cancellation flag.
-static DISCOVERY: JobSlot = JobSlot::new("Save discovery is unavailable.", "Save discovery is already running.");
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct CardSaveDiscovery {
-    card_id: String,
-    card_name: String,
-    volume_identity: String,
-    root: PathBuf,
-    discovery: Discovery,
-}
-
 /// The mounted root, volume identity and portable record of a registered card.
 pub(crate) fn registered_card(
     registry: &BTreeMap<String, CardBinding>,
@@ -61,47 +48,6 @@ pub(crate) fn card_layout(record: &core::CardRecord) -> CardLayout {
         slot: Some(record.slot),
         rom_root: Some(record.rom_root.clone()).filter(|root| !root.is_empty()),
     }
-}
-
-#[tauri::command]
-pub(crate) async fn discover_card_saves(
-    app: AppHandle,
-    card_id: String,
-    request: DiscoveryRequest,
-    job_id: u32,
-) -> Outcome<CardSaveDiscovery> {
-    let job = DISCOVERY.start(job_id)?;
-    let cancelled = job.cancelled();
-    let outcome = tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<State>();
-        let _access = state.card_access()?;
-        let settings = state.snapshot()?;
-        let (root, identity, record) =
-            registered_card(&settings.cards, &card_id, &native::mounted_drives(), core::cards::inspect)?;
-        let reference = request.verify_roms.then(managed::open_reference).and_then(Result::ok);
-        let check = || {
-            if cancelled.load(Ordering::Relaxed) {
-                return Err("Save discovery cancelled.".into());
-            }
-            check_card(&root, &identity)
-        };
-        let discovery = discover(&root, &card_layout(&record), &request, reference.as_ref(), &check)?;
-        check()?;
-        Ok(CardSaveDiscovery {
-            card_id,
-            card_name: record.name,
-            volume_identity: identity,
-            root,
-            discovery,
-        })
-    })
-    .await;
-    outcome.map_err(describe)?
-}
-
-#[tauri::command]
-pub(crate) fn cancel_save_discovery(job_id: u32) -> Outcome<bool> {
-    DISCOVERY.cancel(&job_id)
 }
 
 // ----- Manual save backups (see `core::saves::backup`) -----
@@ -539,10 +485,5 @@ mod tests {
     #[test]
     fn cancelling_an_unknown_backup_reports_false() {
         assert!(!cancel_save_backup(987_654).unwrap());
-    }
-
-    #[test]
-    fn cancelling_an_unknown_job_reports_false() {
-        assert!(!cancel_save_discovery(987_654).unwrap());
     }
 }
