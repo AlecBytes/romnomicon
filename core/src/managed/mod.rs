@@ -76,9 +76,8 @@ pub struct Record {
     pub evidence: String,
 }
 fn paths_overlap(a: &Path, b: &Path) -> Outcome<bool> {
-    let a = fold(a.to_str().ok_or("Invalid path")?);
-    let b = fold(b.to_str().ok_or("Invalid path")?);
-    Ok(Path::new(&a).starts_with(&b) || Path::new(&b).starts_with(&a))
+    let folded = |path: &Path| path.to_str().map(|path| PathBuf::from(fold(path))).ok_or("Invalid path");
+    Ok(nested(&folded(a)?, &folded(b)?))
 }
 fn existing_paths_overlap(a: &Path, b: &Path) -> Outcome<bool> {
     paths_overlap(
@@ -236,6 +235,7 @@ impl Library {
             && volume(&binding.root).ok().as_ref() == Some(&binding.volume)
             && read_manifest(&binding.root).is_ok_and(|m| m.id == binding.id)
     }
+    #[cfg(test)]
     pub fn create(root: &Path) -> Outcome<Self> {
         Self::initialize(root, false)
     }

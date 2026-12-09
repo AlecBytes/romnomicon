@@ -604,20 +604,8 @@ impl Store {
 }
 
 pub(crate) fn hash_file(file: &mut File, check: &dyn Fn() -> Outcome<()>) -> Outcome<(String, u64)> {
-    file.seek(SeekFrom::Start(0)).map_err(describe)?;
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0u8; BUFFER];
-    let mut total = 0u64;
-    loop {
-        check()?;
-        let read = file.read(&mut buffer).map_err(describe)?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..read]);
-        total += read as u64;
-    }
-    Ok((format!("{:x}", hasher.finalize()), total))
+    let (sha256, size) = crate::fingerprint::sha256_file(file, check)?;
+    Ok((format!("{sha256:x}"), size))
 }
 
 /// Why a file was not captured.

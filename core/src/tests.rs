@@ -23,6 +23,28 @@ fn guards_relative_rom_paths_and_descriptor_references() {
 pub(crate) mod windows {
     use super::*;
 
+    /// [`copy_missing_with`] without cancellation, progress or remembered destinations.
+    fn copy_missing(
+        library: &Path,
+        card: &Path,
+        items: &[ListItem],
+        selections: &[CopySelection],
+        check_card: impl Fn() -> Outcome<()>,
+    ) -> Outcome<CopyReport> {
+        copy_missing_with(
+            library,
+            card,
+            items,
+            selections,
+            check_card,
+            &CopyControl {
+                cancelled: &|| false,
+                progress: &|_| {},
+                destinations: &BTreeMap::new(),
+            },
+        )
+    }
+
     pub(crate) fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
         let parent = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()

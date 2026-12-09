@@ -602,7 +602,7 @@ static AUTOMATION: Automation = Automation {
 /// The latest cleanup review. Running it marks it used; it still approves its policy.
 static REVIEW: Mutex<Option<CleanupReview>> = Mutex::new(None);
 /// The cleanup or storage check in progress, if any.
-static MAINTENANCE: Mutex<Option<ActiveCopy>> = Mutex::new(None);
+static MAINTENANCE: JobSlot = JobSlot::new("Save maintenance is unavailable.", "A save cleanup or storage check is already running.");
 
 fn root_key(root: &Path) -> String {
     root.to_string_lossy().to_lowercase()
@@ -697,7 +697,7 @@ pub(crate) fn confirmed(card_id: &str) {
 fn busy(state: &State) -> bool {
     saves::backup_active()
         || saves_restore::restore_active()
-        || state.copying.lock().map_or(true, |copy| copy.is_some())
+        || state.copying.is_active()
         || state.card_write.try_lock().is_err()
         || state.card_access.try_read().is_err()
 }
@@ -837,17 +837,15 @@ fn attempt(state: &State, card_id: &str, cancel: &Arc<AtomicBool>) -> Option<Aut
         Err(reason) => return Some(AutoBackupAttempt::skipped(reason)),
     };
     // One job at a time: the backup slot, then the card-access gate (eject waits), then the library writer lock.
-    saves::start_backup(AUTO_JOB).ok()?;
-    let result = (|| {
+    let _backup = saves::start_backup(AUTO_JOB).ok()?;
+    (|| {
         if saves_restore::restore_active() || state.card_write.try_lock().is_err() {
             return None;
         }
         let _access = state.card_access().ok()?;
         let _writer = ready.library.writer().ok()?;
         Some(back_up_card(&settings, &ready, card_id, cancel))
-    })();
-    let _ = saves::finish_backup();
-    result
+    })()
 }
 
 fn back_up_card(settings: &Settings, ready: &Ready, card_id: &str, cancel: &AtomicBool) -> AutoBackupAttempt {
@@ -996,14 +994,6 @@ fn status(settings: &Settings) -> Outcome<SaveAutomationStatus> {
     })
 }
 
-async fn blocking<T: Send + 'static>(app: AppHandle, job: impl FnOnce(&State) -> Outcome<T> + Send + 'static) -> Outcome<T> {
-    tauri::async_runtime::spawn_blocking(move || job(&app.state::<State>())).await.map_err(describe)?
-}
-
-fn library_access(state: &State) -> Outcome<std::sync::RwLockReadGuard<'_, ()>> {
-    state.card_access.try_read().map_err(|_| "Finish the active library or card job, then try again.".into())
-}
-
 fn writer(library: &core::managed::Library) -> Outcome<std::fs::File> {
     library.writer().map_err(|_| "Another library job is running. Try again when it finishes.".into())
 }
@@ -1071,7 +1061,7 @@ pub(crate) fn set_retention_policy(
 #[tauri::command]
 pub(crate) async fn preview_save_cleanup(app: AppHandle, policy: RetentionPolicy) -> Outcome<SaveCleanupPreview> {
     blocking(app, move |state| {
-        let _access = library_access(state)?;
+        let _access = state.card_access()?;
         let lib = managed::active(&state.snapshot()?)?;
         let at = now_ms();
         let plan = retention::plan_cleanup(&lib.binding.root, &lib.binding.id, &policy, None, at)?;
@@ -1087,21 +1077,6 @@ pub(crate) async fn preview_save_cleanup(app: AppHandle, policy: RetentionPolicy
         Ok(plan.preview(token))
     })
     .await
-}
-
-fn start_maintenance(job_id: u32) -> Outcome<Arc<AtomicBool>> {
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let mut active = MAINTENANCE.lock().map_err(|_| "Save maintenance is unavailable.")?;
-    if active.is_some() {
-        return Err("A save cleanup or storage check is already running.".into());
-    }
-    *active = Some(ActiveCopy { id: job_id, cancelled: cancelled.clone() });
-    Ok(cancelled)
-}
-
-fn finish_maintenance() -> Outcome<()> {
-    *MAINTENANCE.lock().map_err(|_| "Save maintenance is unavailable.")? = None;
-    Ok(())
 }
 
 /// Takes the reviewed cleanup for one run when the token and library match.
@@ -1122,9 +1097,10 @@ pub(crate) async fn run_save_cleanup(
     job_id: u32,
     progress: Channel<SaveCleanupProgress>,
 ) -> Outcome<SaveCleanupReport> {
-    let cancelled = start_maintenance(job_id)?;
-    let outcome = blocking(app, move |state| {
-        let _access = library_access(state)?;
+    let job = MAINTENANCE.start(job_id)?;
+    let cancelled = job.cancelled();
+    blocking(app, move |state| {
+        let _access = state.card_access()?;
         let lib = managed::active(&state.snapshot()?)?;
         let review = take_review(&token, &lib.binding.id)?;
         let _writer = writer(&lib)?;
@@ -1141,15 +1117,13 @@ pub(crate) async fn run_save_cleanup(
             let _ = progress.send(update.clone());
         })
     })
-    .await;
-    finish_maintenance()?;
-    outcome
+    .await
 }
 
 #[tauri::command]
 pub(crate) async fn save_storage_report(app: AppHandle) -> Outcome<SaveStorageReport> {
     blocking(app, |state| {
-        let _access = library_access(state)?;
+        let _access = state.card_access()?;
         let lib = managed::active(&state.snapshot()?)?;
         retention::storage_report(&lib.binding.root, &lib.binding.id)
     })
@@ -1162,9 +1136,10 @@ pub(crate) async fn verify_save_storage(
     job_id: u32,
     progress: Channel<SaveIntegrityProgress>,
 ) -> Outcome<SaveIntegrityReport> {
-    let cancelled = start_maintenance(job_id)?;
-    let outcome = blocking(app, move |state| {
-        let _access = library_access(state)?;
+    let job = MAINTENANCE.start(job_id)?;
+    let cancelled = job.cancelled();
+    blocking(app, move |state| {
+        let _access = state.card_access()?;
         let lib = managed::active(&state.snapshot()?)?;
         // Holding the writer lock keeps backups and cleanups from changing contents mid-check.
         let _writer = writer(&lib)?;
@@ -1173,19 +1148,12 @@ pub(crate) async fn verify_save_storage(
             let _ = progress.send(update.clone());
         })
     })
-    .await;
-    finish_maintenance()?;
-    outcome
+    .await
 }
 
 #[tauri::command]
 pub(crate) fn cancel_save_maintenance(job_id: u32) -> Outcome<bool> {
-    let active = MAINTENANCE.lock().map_err(|_| "Save maintenance is unavailable.")?;
-    let Some(job) = active.as_ref().filter(|job| job.id == job_id) else {
-        return Ok(false);
-    };
-    job.cancelled.store(true, Ordering::Relaxed);
-    Ok(true)
+    MAINTENANCE.cancel(&job_id)
 }
 
 #[cfg(test)]

@@ -363,17 +363,7 @@ pub(crate) async fn open_card_in_explorer(
 
 #[cfg(windows)]
 fn open_folder(path: &Path) -> Outcome<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use std::ptr::{null, null_mut};
-    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
-
-    let verb: Vec<u16> = "open\0".encode_utf16().collect();
-    let target: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
-    // All strings are null-terminated and valid for the duration of the call.
-    let result = unsafe {
-        ShellExecuteW(null_mut(), verb.as_ptr(), target.as_ptr(), null(), null(), SW_SHOWNORMAL)
-    };
-    if result as isize > 32 {
+    if crate::shell::open(path.as_os_str()) {
         Ok(())
     } else {
         Err("Could not open the SD card in File Explorer.".into())
@@ -463,7 +453,7 @@ pub(crate) async fn forget_card(app: AppHandle, card_id: String) -> Outcome<()> 
 }
 
 /// The firmware scan in progress, if any, with its cancellation flag.
-static SCAN: Mutex<Option<ActiveCopy>> = Mutex::new(None);
+static SCAN: JobSlot = JobSlot::new("Card scan state unavailable.", "A card scan is already running.");
 
 /// Firmware scans are a registration aid. A card can be scanned while it has no
 /// ROMnomicon details, or has valid details but is not registered on this PC (for
@@ -489,17 +479,8 @@ pub(crate) async fn detect_card_firmware(
     identity: String,
     job_id: u32,
 ) -> Outcome<core::firmware::Detection> {
-    let cancelled = Arc::new(AtomicBool::new(false));
-    {
-        let mut scan = SCAN.lock().map_err(|_| "Card scan state unavailable.")?;
-        if scan.is_some() {
-            return Err("A card scan is already running.".into());
-        }
-        *scan = Some(ActiveCopy {
-            id: job_id,
-            cancelled: cancelled.clone(),
-        });
-    }
+    let job = SCAN.start(job_id)?;
+    let cancelled = job.cancelled();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
         let _access = state.card_access()?;
@@ -519,18 +500,12 @@ pub(crate) async fn detect_card_firmware(
         Ok(detection)
     })
     .await;
-    *SCAN.lock().map_err(|_| "Card scan state unavailable.")? = None;
     outcome.map_err(describe)?
 }
 
 #[tauri::command]
 pub(crate) fn cancel_firmware_scan(job_id: u32) -> Outcome<bool> {
-    let scan = SCAN.lock().map_err(|_| "Card scan state unavailable.")?;
-    let Some(job) = scan.as_ref().filter(|job| job.id == job_id) else {
-        return Ok(false);
-    };
-    job.cancelled.store(true, Ordering::Relaxed);
-    Ok(true)
+    SCAN.cancel(&job_id)
 }
 
 #[cfg(test)]
@@ -751,18 +726,7 @@ mod tests {
     fn binding_keeps_registration_time_and_default_lists() {
         let root = std::env::current_dir().unwrap().join("..").join("target").join(format!("cards-test-{}", Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
-        let state = State {
-            path: root.join("managed-settings.json"),
-            data: Mutex::new(Settings::default()),
-            mappings: Mutex::new(core::FolderMappings::default()),
-            mappings_path: root.join("folder-mappings.json"),
-            _instance: fs::File::create(root.join("instance.lock")).unwrap(),
-            copying: Mutex::new(None),
-            compare: Default::default(),
-            card_write: Mutex::new(()),
-            card_access: RwLock::new(()),
-            artwork: Mutex::new(ArtworkRegistry::default()),
-        };
+        let state = State::for_test(root.join("managed-settings.json"), Settings::default());
         let mut existing = binding("vol-old");
         existing.registered_at = Some("2026-11-01T00:00:00Z".into());
         existing.default_lists.insert(LIBRARY.into(), "keep".into());

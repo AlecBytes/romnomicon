@@ -61,17 +61,11 @@ async fn blocking<T: Send + 'static>(
     app: AppHandle,
     job: impl FnOnce(&Settings) -> Outcome<T> + Send + 'static,
 ) -> Outcome<T> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<State>();
-        let _access = state
-            .card_access
-            .try_read()
-            .map_err(|_| "Finish the active library or card job, then try again.")?;
-        let settings = state.snapshot()?;
-        job(&settings)
+    crate::blocking(app, move |state| {
+        let _access = state.card_access()?;
+        job(&state.snapshot()?)
     })
     .await
-    .map_err(describe)?
 }
 
 /// Opens the active library and calls `job` with its history scope.

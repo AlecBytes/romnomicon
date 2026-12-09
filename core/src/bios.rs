@@ -320,18 +320,10 @@ fn system_bios_folder(firmware: Firmware, root: &str, system: &str) -> String {
 pub fn check_local_folder(bios: &Path, roms: &Path) -> Outcome<()> {
     let _bios = native::lock_path(bios)?;
     let _roms = native::lock_path(roms)?;
-    let bios = canonical_folded(bios)?;
-    let roms = canonical_folded(roms)?;
-    if bios.starts_with(&roms) || roms.starts_with(&bios) {
+    if nested(&canonical_folded(bios)?, &canonical_folded(roms)?) {
         return Err("Choose a local BIOS folder separate from the ROM library.".into());
     }
     Ok(())
-}
-
-fn canonical_folded(path: &Path) -> Outcome<PathBuf> {
-    Ok(PathBuf::from(fold(
-        &fs::canonicalize(path).map_err(describe)?.to_string_lossy(),
-    )))
 }
 
 fn destination_folder(card: &Path, roms: &Path, options: &BiosOptions) -> Outcome<String> {
@@ -379,7 +371,7 @@ fn validate_destination_folder(card: &Path, roms: &Path, folder: &str) -> Outcom
             .split('/')
             .next()
             .is_some_and(|part| part.eq_ignore_ascii_case("bios"));
-    if !protected_in_root && (target.starts_with(&roms) || roms.starts_with(&target)) {
+    if !protected_in_root && nested(&target, &roms) {
         return Err("Choose a BIOS folder separate from the ROM folder on this card.".into());
     }
     Ok(folder.to_owned())

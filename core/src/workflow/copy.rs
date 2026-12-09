@@ -1,5 +1,4 @@
 use super::*;
-use sha2::{Digest, Sha256};
 use std::io::{Seek, Write};
 
 const CANCELLED: &str = "Copy cancelled.";
@@ -18,27 +17,6 @@ impl CopyControl<'_> {
             Ok(())
         }
     }
-}
-
-pub fn copy_missing(
-    library: &Path,
-    card: &Path,
-    items: &[ListItem],
-    selections: &[CopySelection],
-    check_card: impl Fn() -> Outcome<()>,
-) -> Outcome<CopyReport> {
-    copy_missing_with(
-        library,
-        card,
-        items,
-        selections,
-        check_card,
-        &CopyControl {
-            cancelled: &|| false,
-            progress: &|_| {},
-            destinations: &BTreeMap::new(),
-        },
-    )
 }
 
 pub fn copy_missing_with(
@@ -515,10 +493,7 @@ fn destination_directories(root: &Path, parent: &Path, create: bool) -> Outcome<
 }
 
 fn digest(file: &mut File, control: &CopyControl<'_>) -> Outcome<[u8; 32]> {
-    file.rewind().map_err(describe)?;
-    let mut hash = Sha256::new();
-    crate::fingerprint::transfer(file, &mut hash, &||control.check())?;
-    Ok(hash.finalize().into())
+    Ok(crate::fingerprint::sha256_file(file, &|| control.check())?.0.into())
 }
 
 fn checked_copy(

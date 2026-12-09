@@ -40,7 +40,7 @@ pub use workflow::{
 };
 #[cfg(windows)]
 pub use workflow::{
-    art_upload_targets, copy_missing, copy_missing_with, copy_with_bios, CopyControl,
+    art_upload_targets, copy_missing_with, copy_with_bios, CopyControl,
 };
 #[cfg(windows)]
 pub use workflow::{preview_removal, remove_unlisted};
@@ -194,6 +194,18 @@ pub fn relative(path: &str) -> Outcome<PathBuf> {
 
 fn fold(path: &str) -> String {
     path.to_uppercase()
+}
+
+/// The case-folded canonical form of an existing path, for overlap checks.
+pub(crate) fn canonical_folded(path: &Path) -> Outcome<PathBuf> {
+    Ok(PathBuf::from(fold(
+        &fs::canonicalize(path).map_err(describe)?.to_string_lossy(),
+    )))
+}
+
+/// Whether either folded path contains the other.
+pub(crate) fn nested(a: &Path, b: &Path) -> bool {
+    a.starts_with(b) || b.starts_with(a)
 }
 
 fn protected(part: &str) -> bool {

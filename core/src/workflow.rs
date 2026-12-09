@@ -9,7 +9,7 @@ mod remove;
 #[cfg(windows)]
 pub(crate) use copy::same_spelling;
 #[cfg(windows)]
-pub use copy::{art_upload_targets, copy_missing, copy_missing_with, copy_with_bios, CopyControl};
+pub use copy::{art_upload_targets, copy_missing_with, copy_with_bios, CopyControl};
 #[cfg(windows)]
 pub use remove::{preview_removal, remove_unlisted};
 
@@ -322,18 +322,16 @@ fn item_key(item: &ListItem) -> NameKey {
 #[cfg(windows)]
 fn check_separate_roots(library: &Path, card: &Path) -> Outcome<()> {
     let canonical = |path: &Path| {
-        let path = fs::canonicalize(path).map_err(describe)?;
+        let path = canonical_folded(path)?;
         if path
             .components()
             .any(|part| part.as_os_str().to_str().is_some_and(protected))
         {
             return Err("Choose a ROM folder outside protected directories.".to_owned());
         }
-        Ok(PathBuf::from(fold(&path.to_string_lossy())))
+        Ok(path)
     };
-    let library = canonical(library)?;
-    let card = canonical(card)?;
-    if library.starts_with(&card) || card.starts_with(&library) {
+    if nested(&canonical(library)?, &canonical(card)?) {
         return Err("Choose separate, non-overlapping ROM folders.".into());
     }
     Ok(())

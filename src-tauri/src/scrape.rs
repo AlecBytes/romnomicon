@@ -445,54 +445,27 @@ struct ChoiceView {
     region: Option<String>,
 }
 
-struct ActiveJob {
-    id: Uuid,
-    cancelled: Arc<AtomicBool>,
-}
-
-#[derive(Default)]
 pub(crate) struct ScrapeState {
-    active: Arc<Mutex<Option<ActiveJob>>>,
+    active: JobSlot<Uuid>,
     choices: Mutex<VecDeque<(Uuid, Choice)>>,
 }
 
-struct JobGuard(Arc<Mutex<Option<ActiveJob>>>);
-
-impl Drop for JobGuard {
-    fn drop(&mut self) {
-        if let Ok(mut active) = self.0.lock() {
-            *active = None;
+impl Default for ScrapeState {
+    fn default() -> Self {
+        Self {
+            active: JobSlot::new("Artwork scraper is unavailable.", "An artwork scrape is already running."),
+            choices: Mutex::default(),
         }
     }
 }
 
 impl ScrapeState {
-    fn start(&self, id: Uuid) -> Outcome<(JobGuard, Arc<AtomicBool>)> {
-        let mut active = self
-            .active
-            .lock()
-            .map_err(|_| "Artwork scraper is unavailable.")?;
-        if active.is_some() {
-            return Err("An artwork scrape is already running.".into());
-        }
-        let cancelled = Arc::new(AtomicBool::new(false));
-        *active = Some(ActiveJob {
-            id,
-            cancelled: cancelled.clone(),
-        });
-        Ok((JobGuard(self.active.clone()), cancelled))
+    fn start(&self, id: Uuid) -> Outcome<Job<'_, Uuid>> {
+        self.active.start(id)
     }
 
     fn cancel(&self, id: Uuid) -> Outcome<bool> {
-        let active = self
-            .active
-            .lock()
-            .map_err(|_| "Artwork scraper is unavailable.")?;
-        let Some(job) = active.as_ref().filter(|job| job.id == id) else {
-            return Ok(false);
-        };
-        job.cancelled.store(true, Ordering::Relaxed);
-        Ok(true)
+        self.active.cancel(&id)
     }
 
     fn choice(&self, id: Uuid) -> Outcome<Choice> {
@@ -859,12 +832,14 @@ pub(crate) async fn scrape_artwork(
     request: ScrapeRequest,
     progress: Channel<Progress>,
 ) -> Outcome<ScrapeReport> {
-    let (job, cancelled) = app.state::<ScrapeState>().start(request.job_id)?;
+    let scraper = app.state::<ScrapeState>();
+    let job = scraper.start(request.job_id)?;
+    let cancelled = job.cancelled();
+    let worker = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let _job = job;
         run(
-            &app.state::<State>(),
-            &app.state::<ScrapeState>(),
+            &worker.state::<State>(),
+            &worker.state::<ScrapeState>(),
             request,
             progress,
             cancelled,
@@ -904,23 +879,11 @@ pub(crate) fn update_scraper_settings(
 
 #[tauri::command]
 pub(crate) fn open_screenscraper_registration() -> Outcome<()> {
-    #[cfg(windows)]
-    {
-        use std::ptr::{null, null_mut};
-        use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
-
-        let url: Vec<u16> = "https://www.screenscraper.fr/membreinscription.php\0"
-            .encode_utf16()
-            .collect();
-        // All strings are null-terminated and valid for the duration of the call.
-        let result = unsafe {
-            ShellExecuteW(null_mut(), null(), url.as_ptr(), null(), null(), SW_SHOWNORMAL)
-        };
-        if result as isize > 32 {
-            return Ok(());
-        }
+    if crate::shell::open("https://www.screenscraper.fr/membreinscription.php".as_ref()) {
+        Ok(())
+    } else {
+        Err("Could not open the ScreenScraper sign-up page in your browser.".into())
     }
-    Err("Could not open the ScreenScraper sign-up page in your browser.".into())
 }
 
 #[tauri::command]
@@ -992,21 +955,13 @@ mod tests {
     }
 
     fn make_state(library: &Path, path: &Path) -> State {
-        State {
-            data: Mutex::new(Settings {
+        State::for_test(
+            path.join("settings.json"),
+            Settings {
                 left: Some(library.to_path_buf()),
                 ..Settings::default()
-            }),
-            path: path.join("settings.json"),
-            mappings: Mutex::new(core::FolderMappings::default()),
-            mappings_path: path.join("folder-mappings.json"),
-            _instance: fs::File::create(path.join("instance.lock")).unwrap(),
-            copying: Mutex::new(None),
-            compare: Default::default(),
-            card_write: Mutex::new(()),
-            card_access: RwLock::new(()),
-            artwork: Mutex::new(ArtworkRegistry::default()),
-        }
+            },
+        )
     }
 
     #[test]
@@ -1081,8 +1036,8 @@ mod tests {
                 .push(body.deserialize::<Value>().unwrap());
             Ok(())
         });
-        let (guard, cancelled) = scraper.start(request.job_id).unwrap();
-        let report = run(&state, &scraper, request, channel, cancelled, http).unwrap();
+        let guard = scraper.start(request.job_id).unwrap();
+        let report = run(&state, &scraper, request, channel, guard.cancelled(), http).unwrap();
         drop(guard);
         assert_eq!(report.progress.queued, 7);
         assert_eq!(report.progress.processed, 7);
@@ -1110,7 +1065,8 @@ mod tests {
     fn job_cancellation_is_scoped_and_releases_the_active_slot() {
         let scraper = ScrapeState::default();
         let id = Uuid::new_v4();
-        let (guard, flag) = scraper.start(id).unwrap();
+        let guard = scraper.start(id).unwrap();
+        let flag = guard.cancelled();
         assert!(scraper.start(Uuid::new_v4()).is_err());
         assert!(!scraper.cancel(Uuid::new_v4()).unwrap());
         assert!(!flag.load(Ordering::Relaxed));
@@ -1379,7 +1335,8 @@ mod tests {
                 replace: false,
                 choice_id,
             };
-            let (_guard, cancelled) = scraper.start(request.job_id).unwrap();
+            let guard = scraper.start(request.job_id).unwrap();
+            let cancelled = guard.cancelled();
             run(
                 &state,
                 &scraper,

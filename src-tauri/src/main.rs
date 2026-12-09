@@ -10,6 +10,7 @@ mod cards;
 mod compare;
 mod fsutil;
 mod gamers;
+mod jobs;
 mod library_display;
 mod managed;
 mod saves;
@@ -18,7 +19,10 @@ mod saves_page;
 mod saves_restore;
 #[cfg(windows)]
 mod scrape;
+#[cfg(windows)]
+mod shell;
 use artwork::{ArtworkRegistry, CompareResults, ListRow};
+use jobs::{Job, JobSlot};
 use core::bios::{self, BiosInputs, BiosInventory, BiosOptions, BiosPreview};
 use rom_curator_core as core;
 use serde::{Deserialize, Serialize};
@@ -223,16 +227,11 @@ struct State {
     mappings: Mutex<core::FolderMappings>,
     mappings_path: PathBuf,
     _instance: fs::File,
-    copying: Mutex<Option<ActiveCopy>>,
+    copying: JobSlot,
     compare: compare::CompareState,
     card_write: Mutex<()>,
     card_access: RwLock<()>,
     artwork: Mutex<ArtworkRegistry>,
-}
-
-struct ActiveCopy {
-    id: u32,
-    cancelled: Arc<AtomicBool>,
 }
 
 /// Runs a command body on a blocking worker so disk and database work never
@@ -247,10 +246,42 @@ pub(crate) async fn blocking<T: Send + 'static>(
 }
 
 impl State {
+    fn new(
+        path: PathBuf,
+        settings: Settings,
+        mappings_path: PathBuf,
+        mappings: core::FolderMappings,
+        instance: fs::File,
+    ) -> Self {
+        Self {
+            data: Mutex::new(settings),
+            path,
+            mappings: Mutex::new(mappings),
+            mappings_path,
+            _instance: instance,
+            copying: JobSlot::new("Copy state unavailable.", "A copy is already running."),
+            compare: Default::default(),
+            card_write: Mutex::new(()),
+            card_access: RwLock::new(()),
+            artwork: Mutex::new(ArtworkRegistry::default()),
+        }
+    }
+
+    /// State whose settings live at `path`, with the folder mappings and
+    /// instance lock beside them and no mappings.
+    #[cfg(test)]
+    fn for_test(path: PathBuf, settings: Settings) -> Self {
+        let instance = fs::File::create(path.with_file_name("instance.lock")).unwrap();
+        let mappings_path = path.with_file_name("folder-mappings.json");
+        Self::new(path, settings, mappings_path, core::FolderMappings::default(), instance)
+    }
+
+    /// Shared access for a library or card job. Eject and whole-library jobs
+    /// (import, maintenance, activation) hold it exclusively.
     fn card_access(&self) -> Outcome<std::sync::RwLockReadGuard<'_, ()>> {
         self.card_access
             .try_read()
-            .map_err(|_| "SD card access is unavailable during eject.".into())
+            .map_err(|_| "Finish the active library or card job, then try again.".into())
     }
 
     fn artworks(&self) -> Outcome<std::sync::MutexGuard<'_, ArtworkRegistry>> {
@@ -296,52 +327,6 @@ impl State {
         core::set_active_mappings(next.clone())?;
         *current = next.clone();
         Ok(next)
-    }
-
-    #[cfg(test)]
-    fn delete_profile(&self, id: &str) -> Outcome<()> {
-        use std::io::Write;
-        let mut archive = None;
-        let mut _directory_guards = None;
-        let result = self.update(|settings| {
-            let index = settings
-                .profiles
-                .iter()
-                .position(|profile| profile.id == id)
-                .ok_or("This ROM list no longer exists.")?;
-            let bytes = serde_json::to_vec_pretty(&settings.profiles[index]).map_err(describe)?;
-            let parent = self.path.parent().ok_or("Missing app data directory.")?;
-            let mut guards = native::lock_path(parent)?;
-            let directory = parent.join("deleted_lists");
-            match fs::create_dir(&directory) {
-                Ok(()) => (),
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => (),
-                Err(error) => return Err(describe(error)),
-            }
-            guards.push(native::lock_dir(&directory)?);
-            _directory_guards = Some(guards);
-            let path = directory.join(format!("{}.json", Uuid::new_v4()));
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-                .map_err(describe)?;
-            archive = Some(path);
-            file.write_all(&bytes)
-                .and_then(|_| file.sync_all())
-                .map_err(describe)?;
-            settings.profiles.remove(index);
-            Ok(())
-        });
-        if let Err(error) = result {
-            if let Some(path) = archive {
-                if let Err(cleanup) = fs::remove_file(&path) {
-                    return Err(format!("{error} The active ROM list was kept. Could not remove the archive at {}: {cleanup}", path.display()));
-                }
-            }
-            return Err(error);
-        }
-        Ok(())
     }
 }
 
@@ -1325,20 +1310,8 @@ async fn copy_roms(
     #[cfg(windows)]
     {
         let state = app.state::<State>();
-        let cancelled = Arc::new(AtomicBool::new(false));
-        {
-            let mut active = state
-                .copying
-                .lock()
-                .map_err(|_| "Copy state unavailable.")?;
-            if active.is_some() {
-                return Err("A copy is already running.".into());
-            }
-            *active = Some(ActiveCopy {
-                id: job_id,
-                cancelled: cancelled.clone(),
-            });
-        }
+        let job = state.copying.start(job_id)?;
+        let cancelled = job.cancelled();
         let worker_app = app.clone();
         let outcome = tauri::async_runtime::spawn_blocking(move || {
             let state = worker_app.state::<State>();
@@ -1462,25 +1435,13 @@ async fn copy_roms(
             Ok(CopyResponse { report, card_warning })
         })
         .await;
-        *state
-            .copying
-            .lock()
-            .map_err(|_| "Copy state unavailable.")? = None;
         outcome.map_err(describe)?
     }
 }
 
 #[tauri::command]
 fn cancel_copy(state: tauri::State<'_, State>, job_id: u32) -> Outcome<bool> {
-    let active = state
-        .copying
-        .lock()
-        .map_err(|_| "Copy state unavailable.")?;
-    let Some(job) = active.as_ref().filter(|job| job.id == job_id) else {
-        return Ok(false);
-    };
-    job.cancelled.store(true, Ordering::Relaxed);
-    Ok(true)
+    state.copying.cancel(&job_id)
 }
 
 #[derive(Deserialize)]
@@ -1722,18 +1683,7 @@ mod tests {
             .join(format!("appearance-settings-test-{}", Uuid::new_v4()));
         fs::create_dir(&directory).unwrap();
         let instance = directory.join("instance.lock");
-        let state = State {
-            data: Mutex::new(Settings::default()),
-            path: directory.join("compare-settings.json"),
-            mappings: Mutex::new(core::FolderMappings::default()),
-            mappings_path: directory.join("folder-mappings.json"),
-            _instance: fs::File::create(&instance).unwrap(),
-            copying: Mutex::new(None),
-            compare: Default::default(),
-            card_write: Mutex::new(()),
-            card_access: RwLock::new(()),
-            artwork: Mutex::new(ArtworkRegistry::default()),
-        };
+        let state = State::for_test(directory.join("compare-settings.json"), Settings::default());
 
         for (menu_position, theme) in [
             (MenuPosition::Top, Theme::RetroVibes),
@@ -1782,18 +1732,7 @@ mod tests {
         let folder = directory.join("BIOS");
         fs::create_dir_all(&folder).unwrap();
         let instance = directory.join("instance.lock");
-        let state = State {
-            data: Mutex::new(Settings::default()),
-            path: directory.join("compare-settings.json"),
-            mappings: Mutex::new(core::FolderMappings::default()),
-            mappings_path: directory.join("folder-mappings.json"),
-            _instance: fs::File::create(&instance).unwrap(),
-            copying: Mutex::new(None),
-            compare: Default::default(),
-            card_write: Mutex::new(()),
-            card_access: RwLock::new(()),
-            artwork: Mutex::new(ArtworkRegistry::default()),
-        };
+        let state = State::for_test(directory.join("compare-settings.json"), Settings::default());
         let first_file = folder.join("unknown.bin");
         fs::write(&first_file, b"synthetic BIOS fixture").unwrap();
         let first = scan_bios_folder(&state, Some(folder.clone())).unwrap();
@@ -1819,75 +1758,6 @@ mod tests {
         drop(state);
         fs::remove_file(instance).unwrap();
         fs::remove_dir(folder).unwrap();
-        fs::remove_dir(directory).unwrap();
-    }
-
-    #[test]
-    fn archives_lists_and_rolls_back_when_settings_cannot_be_saved() {
-        let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .join("target")
-            .join(format!("list-archive-test-{}", Uuid::new_v4()));
-        fs::create_dir(&directory).unwrap();
-        let instance = directory.join("instance.lock");
-        let profile = Profile {
-            schema_version: 2,
-            id: Uuid::new_v4().to_string(),
-            name: "Weekend picks".into(),
-            artwork_type: None,
-            entries: vec![],
-            items: vec![ListItem::from_library("gb/Game.gb").unwrap()],
-        };
-        let make_state = |path: PathBuf| State {
-            mappings_path: path.with_file_name("folder-mappings.json"),
-            path,
-            data: Mutex::new(Settings {
-                profiles: vec![profile.clone()],
-                ..Settings::default()
-            }),
-            mappings: Mutex::new(core::FolderMappings::default()),
-            _instance: fs::File::create(&instance).unwrap(),
-            copying: Mutex::new(None),
-            compare: Default::default(),
-            card_write: Mutex::new(()),
-            card_access: RwLock::new(()),
-            artwork: Mutex::new(ArtworkRegistry::default()),
-        };
-        let invalid = directory.join("blocked-settings.json");
-        fs::create_dir(&invalid).unwrap();
-        let archives = directory.join("deleted_lists");
-        let state = make_state(invalid.clone());
-        assert!(state.delete_profile(&profile.id).is_err());
-        assert_eq!(state.snapshot().unwrap().profiles.len(), 1);
-        assert_eq!(fs::read_dir(&archives).unwrap().count(), 0);
-        drop(state);
-        fs::remove_dir(invalid).unwrap();
-
-        let state = make_state(directory.join("compare-settings.json"));
-        state.delete_profile(&profile.id).unwrap();
-        assert!(state.snapshot().unwrap().profiles.is_empty());
-        assert!(read_settings(&state.path)
-            .unwrap()
-            .unwrap()
-            .profiles
-            .is_empty());
-        assert!(state.delete_profile(&profile.id).is_err());
-        let [entry]: [_; 1] = fs::read_dir(&archives)
-            .unwrap()
-            .collect::<Vec<_>>()
-            .try_into()
-            .unwrap();
-        let archive = entry.unwrap().path();
-        let restored: Profile = serde_json::from_slice(&fs::read(&archive).unwrap()).unwrap();
-        assert_eq!(restored.id, profile.id);
-        assert_eq!(restored.name, profile.name);
-        assert_eq!(restored.items, profile.items);
-        fs::remove_file(archive).unwrap();
-        fs::remove_dir(archives).unwrap();
-        fs::remove_file(&state.path).unwrap();
-        drop(state);
-        fs::remove_file(instance).unwrap();
         fs::remove_dir(directory).unwrap();
     }
 }
@@ -1929,18 +1799,7 @@ fn main() {
             #[cfg(windows)]
             app.manage(scrape::ScrapeState::default());
             app.manage(managed::Jobs::default());
-            app.manage(State {
-                data: Mutex::new(settings),
-                path,
-                mappings: Mutex::new(mappings),
-                mappings_path,
-                _instance: instance,
-                copying: Mutex::new(None),
-                compare: Default::default(),
-                card_write: Mutex::new(()),
-                card_access: RwLock::new(()),
-                artwork: Mutex::new(ArtworkRegistry::default()),
-            });
+            app.manage(State::new(path, settings, mappings_path, mappings, instance));
             saves_automation::start(app.handle().clone());
             Ok(())
         })

@@ -74,10 +74,18 @@ impl Session {
     }
 }
 
-#[derive(Default)]
 pub(crate) struct CompareState {
     session: Mutex<Option<Session>>,
-    running: Mutex<Option<ActiveCopy>>,
+    running: JobSlot,
+}
+
+impl Default for CompareState {
+    fn default() -> Self {
+        Self {
+            session: Mutex::new(None),
+            running: JobSlot::new("Comparison state unavailable.", "A comparison is already running."),
+        }
+    }
 }
 
 impl CompareState {
@@ -554,23 +562,10 @@ pub(crate) async fn compare_endpoints(
     transfer_artwork: Option<core::TransferArtwork>,
     progress: Channel<ComparisonProgress>,
 ) -> Outcome<CompareResponse> {
-    let cancelled = Arc::new(AtomicBool::new(false));
-    {
-        let state = app.state::<State>();
-        let mut running = state
-            .compare
-            .running
-            .lock()
-            .map_err(|_| "Comparison state unavailable.")?;
-        if running.is_some() {
-            return Err("A comparison is already running.".into());
-        }
-        *running = Some(ActiveCopy {
-            id: job_id,
-            cancelled: cancelled.clone(),
-        });
-        state.compare.replace(None)?;
-    }
+    let state = app.state::<State>();
+    let job = state.compare.running.start(job_id)?;
+    let cancelled = job.cancelled();
+    state.compare.replace(None)?;
     let worker = app.clone();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let state = worker.state::<State>();
@@ -593,26 +588,12 @@ pub(crate) async fn compare_endpoints(
         )
     })
     .await;
-    *app.state::<State>()
-        .compare
-        .running
-        .lock()
-        .map_err(|_| "Comparison state unavailable.")? = None;
     outcome.map_err(describe)?
 }
 
 #[tauri::command]
 pub(crate) fn cancel_compare(state: tauri::State<'_, State>, job_id: u32) -> Outcome<bool> {
-    let running = state
-        .compare
-        .running
-        .lock()
-        .map_err(|_| "Comparison state unavailable.")?;
-    let Some(job) = running.as_ref().filter(|job| job.id == job_id) else {
-        return Ok(false);
-    };
-    job.cancelled.store(true, Ordering::Relaxed);
-    Ok(true)
+    state.compare.running.cancel(&job_id)
 }
 
 #[cfg(all(test, windows))]
@@ -635,18 +616,7 @@ mod tests {
     }
 
     fn state(root: &Path) -> State {
-        State {
-            path: root.join("managed-settings.json"),
-            data: Mutex::new(Settings::default()),
-            mappings: Mutex::new(core::FolderMappings::default()),
-            mappings_path: root.join("folder-mappings.json"),
-            _instance: fs::File::create(root.join("instance.lock")).unwrap(),
-            copying: Mutex::new(None),
-            compare: CompareState::default(),
-            card_write: Mutex::new(()),
-            card_access: RwLock::new(()),
-            artwork: Mutex::new(ArtworkRegistry::default()),
-        }
+        State::for_test(root.join("managed-settings.json"), Settings::default())
     }
 
     fn directory(path: &Path) -> Endpoint {
