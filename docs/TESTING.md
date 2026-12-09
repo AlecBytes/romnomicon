@@ -263,3 +263,20 @@ Interactive checklist: [firmware-detection-manual-tests.html](../testing/UI/firm
 - Insert a card and open SD Cards: no scan starts. **Manage** on a registered card shows no scan option. **Forget…** a registered card, choose **Register**, and check **Scan Card** is offered with its saved details; registering it unchanged must not modify `card.json`.
 - Register a card with **Manual Registration** and check that no scan ran. Register another with **Scan Card**: OnionOS, MinUI and TortOS cards, if available, fill in the firmware, version and ROM folder, and a ROM-only card fills in nothing.
 - Edit a detected field before registering and check the saved `card.json` (schema version 2) holds your value. Cancel a scan and close the dialog and check no `.romnomicon` folder was created.
+
+## MinUI card setup
+
+`cargo test -p rom-curator-core minui` covers the bundled layout and device table, display-name folder matching, collection normalization and path rewriting, loose pairing of collection images, and `minarch.cfg` merging (conflicts set to `NONE`, CRLF preserved, repeat runs stable). It also covers boot logo rendering: the Mini Plus JPEG is upside down, the Mini Flip bitmap is portrait with the stock header, letterboxing works, and detailed images over the gzip limit are refused. Kit tests import a synthetic owner folder (a generated `MinUI.zip` with stock pak `launch.sh` files, extras, collections with a BOM and CRLF, images) and a synthetic reference card. They check that other devices' folders and the release `Roms` are skipped, that cores and stock tools are recorded, that a repeat import leaves no staging folders, and that the card import refuses to run before a release import and never changes the card. Plan tests run on synthetic cards under `target/test-fixtures` and check that:
+
+- a preview writes nothing;
+- an install adds MinUI, the device's boot folder only, the layout ROM folders, `map.txt` files, images and rewritten collections, and adds tools outside the keep list as `.pak.disabled`; a second preview adds nothing;
+- existing files, existing differently named folders and owner-enabled tools are kept;
+- an installed card gets `MinUI.zip` only for a different version;
+- tools are renamed both ways with Bootlogo untouched;
+- shortcuts follow the card's folder tag and replace only a file whose bytes are unchanged;
+- the boot logo enables a disabled Bootlogo pak and replaces the Mini Flip stock bitmap only through a reviewed replacement;
+- a failed card check or a file that appeared since the preview stops the apply without writing.
+
+`src/demo/demo-minui.spec.ts` and `e2e/minui.spec.ts` cover the demo kit, logos, previews, applying, and the stale-plan error.
+
+The owner checklist is [minui-page-manual-tests.html](../testing/UI/minui-page-manual-tests.html). It imports from `D:\RetroGames\OS\MinUI` and the example card, reviews the example card without writing, and sets up a blank card. On-device checks cover booting, the Tools list, flashing the boot logo, and the Y/X fast-forward buttons. It also checks whether minarch accepts a `minarch.cfg` that holds only the two bind lines, which has not been verified on a device yet.

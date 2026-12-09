@@ -235,6 +235,34 @@ Choose **MinUI** for its case-sensitive `/Bios/` layout. The profile uses `GB/gb
 
 Initial placement rules cover PlayStation, GB, GBC, GBA, Sega CD, and PC Engine CD for OnionOS, Allium, Adam Image’s external content card, and Generic RetroArch. TortOS covers PC Engine CD and optional GBA. Choose the profile that matches your firmware’s default layout. A conflict is preserved for manual review. The app copies verified files from your library under the firmware’s expected names, offline. Your local BIOS files and folders stay in place.
 
+## MinUI card setup
+
+Open **MinUI** to set up a registered card for the **Miyoo Mini Plus** or **Miyoo Mini Flip**. The device is preselected from the card's registered device when its name says which one it is.
+
+**MinUI kit.** The page works from a kit that ROMnomicon keeps in its app data folder, so later setups do not depend on where the originals are:
+
+- **Import MinUI folder…** reads a folder laid out like `D:\RetroGames\OS\MinUI`: the newest unzipped `MinUI-<version>-base` with its `-extras`, plus optional `Collections` and `images`. It copies `MinUI.zip`, the `miyoo354` and `miyoo285` boot folders, `Bios`, `Saves`, and the extras emulators and tools for the two devices. It records each emulator's core from its `launch.sh`. Collection files are normalized to UTF-8 without a byte order mark and with LF line endings. Collection images are paired with collections whose names differ only by case or spacing, such as `FinalFantasies.txt.png` and `Final Fantasies.txt`. It also imports `Collections.png`, the `<platform>.png` Tools image and the generic `<tag>@396.png` system images.
+- **Import from selected card** only reads a reference card. It takes each ROM folder's `map.txt` and `Roms/.res` system image, keyed by the folder's display name without its sort prefix and `(TAG)`, the `.res` menu images, the `Tools/.res` image, and tools the release does not include, such as `MinPoke.pak`.
+- **Boot logos** come from **Add images…** (PNG, JPEG or WebP). Each is shown upright; **Rotate** turns it until it is. ROMnomicon fits it on black and turns it for each screen. The Mini Plus gets a 752×560 `logo.jpg`, stored upside down like MinUI's own `image1.jpg`. The Mini Flip gets a 32-bit `bootlogo.bmp` in portrait, turned 90° anticlockwise like the stock file. The Mini Flip's Bootlogo tool refuses images that compress to more than 62,234 bytes, so a detailed picture is marked unusable for that device with the reason.
+
+Importing again replaces that part of the kit. A failed import leaves the previous kit unchanged.
+
+**Steps.** Each step opens a review listing what it will add, replace and rename, and what is already on the card. Nothing is written until you apply it. Applying stops and asks for a new review if the card, its details, the kit or any listed file changed since the review. Steps can be run again and only fill in what is missing. Nothing is deleted from the card.
+
+1. **Install MinUI** adds:
+   - on a card without MinUI, `MinUI.zip` and the device's boot folder. A card that already has `.system/version.txt` gets `MinUI.zip` only when its version differs, which makes MinUI update itself on the next boot;
+   - `Bios`, `Saves`, the extras emulators and the tools. A tool not in your list is added as `<Name>.pak.disabled`; a tool already on the card keeps its state;
+   - the ROM folders from the bundled layout, `01) Game Boy (GB)` to `08) Sony Playstation 1 (PS)`, each with its `map.txt` (only where the folder has none) and `Roms/.res` image;
+   - your collections, with `/Roms/<folder>/` paths rewritten to the card's folder of the same display name, and their images;
+   - the menu and Tools images, and `.userdata/miyoomini/enable-rtc` on the Mini Plus.
+
+   A card folder with the same display name but a different name, such as `01) Game Boy (MGBA)`, is used as it is and reported, not renamed. Existing files are kept even when they differ.
+2. **Tools** renames each `Tools/<platform>` tool to `.pak.disabled` or back so only the tools you tick stay enabled. The default list is Clock, Input, MinPoke and Toggle 560p. Bootlogo is left alone.
+3. **Boot logo** puts the chosen logo into the Bootlogo tool and, if that tool is disabled, renames it back to `Bootlogo.pak`. Replacing the Mini Flip's stock `bootlogo.bmp` or an earlier `logo.jpg` is listed as a replacement. Run **Tools > Bootlogo** on the device to flash it; the tool disables itself afterwards.
+4. **Fast-forward shortcuts** sets `bind Hold FF = Y` and `bind Toggle FF = X` in `.userdata/<platform>/<TAG>-<core>/minarch.cfg` for the Game Boy, Game Boy Color and Game Boy Advance folders, using the tag of the card's own folder. For example, `01) Game Boy (MGBA)` uses `MGBA-mgba`. Other lines are kept, and another action bound to X or Y is set to `NONE` and listed. A missing file is created with only the two binds.
+
+ROM files are never renamed. `map.txt` files are copied as they are, and the app's own naming is unchanged.
+
 ## Settings
 
 Open **Settings** to choose the navigation position (**Top**, **Left**, or **Right**), edit the app window width and height, and select a theme (**Retro Vibes**, **Retro Emo**, **Dark Mode**, **Nintendo Purple**, or **Matrix**). Retro Vibes is the light default. The navigation shows the ROMnomicon logo in a matching variant for each theme: Arcade for Retro Vibes, Synthwave for Retro Emo, Acid for Dark Mode, and its own variant for Nintendo Purple and Matrix. Every theme uses colors and tints from GrafxKid’s Sweetie 16 palette and shares the bundled Silkscreen and NES.css-derived controls. Appearance changes save immediately. Window resizing is saved 10 seconds after it stops. Use **Save Size** to save the current dimensions immediately, **Apply size** to apply and save entered dimensions, or **Reset to default** to restore 1050 × 760. Width and height are in logical pixels and are limited to 760–7680 and 560–4320 respectively. The navigation stays in view while the page scrolls: the top bar is pinned to the top of the window and a side menu stays at full height. On narrow windows, the navigation returns to the top to preserve space for the app content. [Sweetie 16 on Lospec](https://lospec.com/palette-list/sweetie-16)

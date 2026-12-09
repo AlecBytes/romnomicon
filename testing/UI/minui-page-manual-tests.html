@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MinUI Page Tests</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #66645e; --line: #dedbd2;
+  --accent: #5b3fd0; --accent-ink: #ffffff; --code: #f0eee8;
+  --pass: #1f7a3f; --pass-bg: #e3f3e8; --fail: #b3261e; --fail-bg: #fbe6e4;
+  --block: #9a5b00; --block-bg: #fdf0db; --skip: #5c5c5c; --skip-bg: #ececec;
+  --note: #f4f1ff; --note-line: #c9bdf5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a3a199; --line: #34332f;
+    --accent: #a694ff; --accent-ink: #151514; --code: #2a2a27;
+    --pass: #6fd08f; --pass-bg: #1d3325; --fail: #ff8a80; --fail-bg: #3a2120;
+    --block: #f0b45a; --block-bg: #3a2c16; --skip: #b5b5b5; --skip-bg: #2c2c2c;
+    --note: #25213a; --note-line: #4b3f88;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a3a199; --line: #34332f;
+  --accent: #a694ff; --accent-ink: #151514; --code: #2a2a27;
+  --pass: #6fd08f; --pass-bg: #1d3325; --fail: #ff8a80; --fail-bg: #3a2120;
+  --block: #f0b45a; --block-bg: #3a2c16; --skip: #b5b5b5; --skip-bg: #2c2c2c;
+  --note: #25213a; --note-line: #4b3f88;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 0 16px 80px; }
+header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+.top-inner { max-width: 980px; margin: 0 auto; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+h1 { font-size: 20px; margin: 0; flex: 1 1 auto; }
+h2 { font-size: 17px; margin: 0; }
+.bar { flex: 1 1 100%; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; display: flex; }
+.bar span { display: block; height: 100%; }
+.counts { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.chip { padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; }
+button, select { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.intro { margin: 20px 0; color: var(--muted); }
+.intro p { margin: 6px 0; }
+section.group { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin: 14px 0; }
+section.group > details > summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+section.group > details > summary::-webkit-details-marker { display: none; }
+section.group > details > summary::before { content: "\25B8"; color: var(--muted); transition: transform .15s; }
+section.group > details[open] > summary::before { transform: rotate(90deg); }
+.group-meta { color: var(--muted); font-size: 13px; margin-left: auto; }
+.group-body { padding: 0 16px 8px; }
+.group-desc { color: var(--muted); margin: 0 0 8px; }
+article.test { border-top: 1px solid var(--line); padding: 14px 0; }
+article.test.hidden { display: none; }
+.test-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.test-id { font-family: Consolas, monospace; font-size: 12px; color: var(--muted); }
+.test-title { font-weight: 600; flex: 1 1 260px; }
+.tag { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border: 1px dashed var(--line); border-radius: 4px; padding: 0 5px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; margin-top: 6px; }
+@media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
+.cols h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 6px 0 2px; }
+.cols ol, .cols ul { margin: 0; padding-left: 20px; }
+.cols li { margin: 2px 0; }
+.known { margin-top: 8px; background: var(--note); border-left: 3px solid var(--note-line); padding: 6px 10px; border-radius: 4px; font-size: 14px; }
+code, .cmd { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; background: var(--code); border-radius: 4px; padding: 1px 4px; overflow-wrap: anywhere; }
+.cmdrow { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0; }
+.cmdrow .cmd { flex: 1; padding: 6px 8px; display: block; white-space: pre-wrap; }
+.status { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+.status button[aria-pressed="true"][data-s="pass"] { background: var(--pass-bg); color: var(--pass); border-color: var(--pass); }
+.status button[aria-pressed="true"][data-s="fail"] { background: var(--fail-bg); color: var(--fail); border-color: var(--fail); }
+.status button[aria-pressed="true"][data-s="blocked"] { background: var(--block-bg); color: var(--block); border-color: var(--block); }
+.status button[aria-pressed="true"][data-s="skip"] { background: var(--skip-bg); color: var(--skip); border-color: var(--skip); }
+textarea { width: 100%; min-height: 38px; margin-top: 8px; font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; resize: vertical; }
+.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <h1>MinUI page manual tests</h1>
+    <div class="tools">
+      <select id="filter" aria-label="Show tests">
+        <option value="all">All tests</option>
+        <option value="todo">Not yet run</option>
+        <option value="fail">Failed or blocked</option>
+      </select>
+      <button id="expand">Expand all</button>
+      <button id="copy" class="primary">Copy results</button>
+      <button id="download">Download .md</button>
+      <button id="reset">Reset</button>
+      <button id="theme" aria-label="Toggle theme">Theme</button>
+    </div>
+    <div class="counts" id="counts" aria-live="polite"></div>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+  </div>
+</header>
+<main>
+  <div class="intro">
+    <p>Checks for the new <b>MinUI</b> page on <code>feat/minui-page</code>: importing your MinUI kit, adding boot logos, and setting up a Miyoo Mini Plus or Mini Flip card. Run the sections in order with the release executable.</p>
+    <p><strong>Safety:</strong> section 2 only reads <code>H:\</code>. Sections 3 and 4 write, so use a <b>blank or disposable card</b>, registered on SD Cards first. Do not apply anything to <code>H:\</code> unless a test says so. Every write step shows a review first; nothing is written until you press the apply button in that review.</p>
+    <p>Results and notes save in this browser as you go. When you finish or get stuck, click <strong>Copy results</strong> and paste the Markdown into the chat.</p>
+  </div>
+  <div id="groups"></div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const EXE = String.raw`D:\RetroGames\Tools\ROMnomicon\target\x86_64-pc-windows-msvc\release\ROMnomicon.exe`;
+const KIT = String.raw`%APPDATA%\local.romcurator.desktop\minui-kit`;
+const MINUI = String.raw`D:\RetroGames\OS\MinUI`;
+const LOGOS = String.raw`D:\RetroGames\OS\MinUI\images\boot logos`;
+const c = s => `<code>${s}</code>`;
+
+const GROUPS = [
+{ id: 's1', title: '1. Kit import', desc: 'Fills the app\'s MinUI kit. Your D: folders are only read.', tests: [
+  { id: '1.1', title: 'Open the page', cmds: [EXE],
+    steps: ['Start the executable and choose <b>MinUI</b> in the navigation.'],
+    expect: ['The page shows Card, MinUI kit, Boot logos and Set up the card.', 'Release, collections and reference card all say <b>Not imported</b> on a first run. The Review buttons are disabled.'] },
+  { id: '1.2', title: 'Import your MinUI folder', cmds: [MINUI, KIT],
+    steps: [`Choose <b>Import MinUI folder…</b> and pick ${c(MINUI)}.`, 'Optionally open the kit folder in Explorer.'],
+    expect: ['A notice says <b>MinUI release MinUI-20251127-1</b> and <b>7 collections, 6 collection images, 2 menu images, 72 generic system images</b>.', `Skipped lists <b>Working Ports.txt is empty</b>.`, `The kit folder has ${c('release')} with ${c('MinUI.zip')}, ${c('miyoo354')}, ${c('miyoo285')}, ${c('Emus')} and ${c('Tools')} for ${c('miyoomini')} and ${c('my282')} only.`] },
+  { id: '1.3', title: 'A wrong folder is refused',
+    steps: ['Choose <b>Import MinUI folder…</b> and pick a folder without MinUI releases, such as your Documents folder.'],
+    expect: ['An error explains that no MinUI-&lt;version&gt;-base folder was found. The kit summary is unchanged.'] },
+]},
+{ id: 's2', title: '2. Reference card H:\\ (read-only)', desc: 'Insert your example Miyoo Mini Plus card as H:\\. It must be registered on SD Cards. Nothing here writes to it.', tests: [
+  { id: '2.1', title: 'Card and device are preselected',
+    steps: ['Choose <b>Refresh</b> on the MinUI page and pick the H:\\ card in <b>SD card</b>.'],
+    expect: ['<b>Device</b> switches to Miyoo Mini Plus (from the card\'s registered device name).'] },
+  { id: '2.2', title: 'Import from the card',
+    steps: ['Choose <b>Import from selected card</b>.'],
+    expect: ['The notice says <b>3 map.txt files, 9 system images, 3 menu images, 1 extra tools</b>.', 'The reference card row lists <b>MinPoke (miyoomini)</b>.', 'Nothing on H:\\ changed (for example, MinPoke is still in its current state).'] },
+  { id: '2.3', title: 'Install review on H:\\ (cancel)', tag: 'review only',
+    steps: ['Choose <b>Review install…</b>, read it, tick <b>Show items already on the card</b>, then press <b>Cancel</b>.'],
+    expect: ['It says <b>MinUI-20251127-1 is installed</b> and does not add MinUI.zip or miyoo354.', 'Your <b>(MGBA)</b> and <b>SNES (SUPA)</b> folders are reported as used, not renamed.', 'The only additions are small, such as <b>Collections/.res/Final Fantasies.txt.png</b> and <b>enable-rtc</b>.'] },
+  { id: '2.4', title: 'Tools and shortcuts reviews on H:\\ (cancel)', tag: 'review only',
+    steps: ['Choose <b>Review tools…</b>, then Cancel. Choose <b>Review shortcuts…</b>, then Cancel.'],
+    expect: ['Tools would rename only <b>IP.pak → IP.pak.disabled</b>, and Bootlogo is left alone.', `Shortcuts would replace ${c('.userdata/miyoomini/MGBA-mgba/minarch.cfg')} and say <b>Set to NONE: Save State (was Y)</b>.`] },
+]},
+{ id: 's3', title: '3. Boot logos', desc: 'Only changes the app\'s kit.', tests: [
+  { id: '3.1', title: 'Add your logos', cmds: [LOGOS],
+    steps: [`Choose <b>Add images…</b> and select all six images in ${c(LOGOS)}.`],
+    expect: ['Six logos appear. Your logos are stored upside down, so the previews are upside down at first.', 'With Device = Miyoo Mini Flip, each logo says it is too detailed for that device (the Mini Flip tool accepts about 62 KB compressed). With Miyoo Mini Plus there is no warning.'] },
+  { id: '3.2', title: 'Rotate until upright',
+    steps: ['Press <b>Rotate</b> twice on one logo.'],
+    expect: ['The preview turns 90° each time and ends up upright.'] },
+  { id: '3.3', title: 'Remove a logo',
+    steps: ['Remove a logo you do not need.'],
+    expect: ['It disappears from the list and does not come back after Refresh.'] },
+]},
+{ id: 's4', title: '4. Set up a blank card', desc: 'Use a blank or disposable card, formatted FAT32, registered on SD Cards (firmware can be left unset).', tests: [
+  { id: '4.1', title: 'Install MinUI', tag: 'writes to card',
+    steps: ['Select the blank card and the right device.', 'Choose <b>Review install…</b>, read the list, then press <b>Install</b>.'],
+    expect: ['The review lists MinUI.zip, the miyoo354 (Mini Plus) or miyoo285 (Mini Flip) folder, Bios, Saves, emulators, tools, eight ROM folders, map.txt files, images and collections.', 'Tools not in the list (ADBD, Files, IP, Remove Loading, Bootlogo) are added as <b>.pak.disabled</b>.', 'Progress shows while it writes and it ends with <b>Done:</b>.'] },
+  { id: '4.2', title: 'Check the card in Explorer',
+    steps: ['Open the card in Explorer.'],
+    expect: [`${c('Roms')} has ${c('01) Game Boy (GB)')} to ${c('08) Sony Playstation 1 (PS)')}; ${c('06) NES (FC)')}, ${c('07) SNES (SFC)')} and ${c('08) Sony Playstation 1 (PS)')} have your map.txt.`, `${c('Roms\\.res')} has one image per folder, named exactly like the folder.`, `${c('Collections\\Marios.txt')} opens in Notepad with paths like ${c('/Roms/01) Game Boy (GB)/…')} and no odd character at the start.`, `${c('Collections\\.res\\Final Fantasies.txt.png')} and ${c('Zeldas.txt.png')} exist.`, `No ${c('.romnomicon-*.part')} files are left anywhere.`] },
+  { id: '4.3', title: 'Running install again adds nothing',
+    steps: ['Choose <b>Review install…</b> again.'],
+    expect: ['It shows <b>0 to add</b> and has no Install button.'] },
+  { id: '4.4', title: 'Tools', tag: 'writes to card',
+    steps: ['Untick <b>Toggle 560p</b>, tick <b>Files</b>, choose <b>Review tools…</b> and apply.', 'Set the ticks back to Clock, Input, MinPoke and Toggle 560p and apply again.'],
+    expect: ['The first review renames Files to Files.pak and Toggle 560p to .pak.disabled; the second puts them back.'] },
+  { id: '4.5', title: 'Boot logo', tag: 'writes to card',
+    steps: ['Select an upright logo and choose <b>Review boot logo…</b>, then apply.'],
+    expect: ['The review renames <b>Bootlogo.pak.disabled → Bootlogo.pak</b> and adds logo.jpg (Mini Plus) or replaces bootlogo.bmp (Mini Flip).', `${c('Tools\\miyoomini\\Bootlogo.pak\\logo.jpg')} is 752×560 and looks upside down in Windows Photos, like MinUI's own image.`] },
+  { id: '4.6', title: 'Fast-forward shortcuts', tag: 'writes to card',
+    steps: ['Choose <b>Review shortcuts…</b> and apply.'],
+    expect: [`${c('.userdata\\miyoomini\\GB-gambatte\\minarch.cfg')}, ${c('GBC-gambatte')} and ${c('GBA-gpsp')} contain ${c('bind Hold FF = Y')} and ${c('bind Toggle FF = X')}.`] },
+  { id: '4.7', title: 'A changed card asks for a new review',
+    steps: ['Open <b>Review install…</b> on a card where something is still missing (or delete one map.txt first), leave the review open, remove the card, then press <b>Install</b>.'],
+    expect: ['An error says the card changed or is not connected, and asks you to preview again. Nothing is written.'] },
+]},
+{ id: 's5', title: '5. On the device', desc: 'Put the card from section 4 in the handheld.', tests: [
+  { id: '5.1', title: 'MinUI installs and boots',
+    steps: ['Boot the handheld with the card.'],
+    expect: ['MinUI installs on first boot and shows your system folders with their images, Collections and Tools.'] },
+  { id: '5.2', title: 'Tools menu',
+    steps: ['Open <b>Tools</b>.'],
+    expect: ['Only Clock, Input, MinPoke (if imported), Toggle 560p and Bootlogo are listed.'] },
+  { id: '5.3', title: 'Flash the boot logo',
+    steps: ['Run <b>Tools > Bootlogo</b>, then restart.'],
+    expect: ['The logo shows upright at boot, and Bootlogo disappears from Tools afterwards.'] },
+  { id: '5.4', title: 'Fast-forward buttons',
+    steps: ['Start a Game Boy, Game Boy Color and Game Boy Advance game. Hold Y, then press X.'],
+    expect: ['Holding Y fast-forwards while held; X toggles fast-forward on and off.', 'If minarch ignores the shortcuts or resets other settings, note it: the new files contain only the two bind lines.'] },
+  { id: '5.5', title: 'Display names and collections',
+    steps: ['Open the NES, SNES and PlayStation folders and Collections.'],
+    expect: ['Games show the names from your map.txt files. Collection entries for games on the card open them.'] },
+]},
+];
+
+const KEY = 'romnomicon-minui-page-v1';
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { state = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable */ } };
+const all = GROUPS.flatMap(g => g.tests);
+const LABELS = { pass: 'Pass', fail: 'Fail', blocked: 'Blocked', skip: 'Skip' };
+const COLORS = { pass: 'var(--pass)', fail: 'var(--fail)', blocked: 'var(--block)', skip: 'var(--skip)' };
+
+function render() {
+  const host = document.getElementById('groups');
+  host.innerHTML = GROUPS.map(g => `
+    <section class="group" id="${g.id}"><details open><summary><h2>${g.title}</h2><span class="group-meta" data-gm="${g.id}"></span></summary>
+    <div class="group-body"><p class="group-desc">${g.desc}</p>
+    ${g.tests.map(t => `
+      <article class="test" data-id="${t.id}">
+        <div class="test-head"><span class="test-id">${t.id}</span><span class="test-title">${t.title}</span>${t.tag ? `<span class="tag">${t.tag}</span>` : ''}</div>
+        ${(t.cmds || []).map(x => `<div class="cmdrow"><span class="cmd">${esc(x)}</span><button data-copy="${esc(x)}">Copy</button></div>`).join('')}
+        <div class="cols">
+          <div><h3>Steps</h3><ol>${t.steps.map(s => `<li>${s}</li>`).join('')}</ol></div>
+          <div><h3>Expected</h3><ul>${t.expect.map(s => `<li>${s}</li>`).join('')}</ul></div>
+        </div>
+        ${t.known ? `<div class="known"><b>Known behavior:</b> ${t.known}</div>` : ''}
+        <div class="status" role="group" aria-label="Result for ${t.id}">
+          ${Object.keys(LABELS).map(s => `<button data-s="${s}" data-t="${t.id}" aria-pressed="${state[t.id]?.s === s}">${LABELS[s]}</button>`).join('')}
+        </div>
+        <textarea data-n="${t.id}" placeholder="Notes: what you saw, error text, screenshots taken…" aria-label="Notes for ${t.id}">${esc(state[t.id]?.n || '')}</textarea>
+      </article>`).join('')}
+    </div></details></section>`).join('');
+  update();
+}
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function update() {
+  const tally = { pass: 0, fail: 0, blocked: 0, skip: 0 };
+  all.forEach(t => { const s = state[t.id]?.s; if (s) tally[s]++; });
+  const done = Object.values(tally).reduce((a, b) => a + b, 0);
+  document.getElementById('counts').innerHTML =
+    `<span class="chip">${done}/${all.length} run</span>` + Object.keys(LABELS).map(s => `<span class="chip" style="color:${COLORS[s]}">${LABELS[s]} ${tally[s]}</span>`).join('');
+  document.getElementById('bar').innerHTML = Object.keys(LABELS).map(s => `<span style="width:${tally[s] * 100 / all.length}%;background:${COLORS[s]}"></span>`).join('');
+  GROUPS.forEach(g => {
+    const n = g.tests.filter(t => state[t.id]?.s).length;
+    const bad = g.tests.filter(t => ['fail', 'blocked'].includes(state[t.id]?.s)).length;
+    document.querySelector(`[data-gm="${g.id}"]`).textContent = `${n}/${g.tests.length} run${bad ? ` · ${bad} need attention` : ''}`;
+  });
+  const f = document.getElementById('filter').value;
+  document.querySelectorAll('article.test').forEach(a => {
+    const s = state[a.dataset.id]?.s;
+    a.classList.toggle('hidden', (f === 'todo' && !!s) || (f === 'fail' && !['fail', 'blocked'].includes(s)));
+  });
+}
+function markdown() {
+  const strip = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
+  let md = `# ROMnomicon MinUI page test results\n\nRun on ${new Date().toLocaleString()}\n\n`;
+  GROUPS.forEach(g => {
+    md += `## ${g.title}\n\n`;
+    g.tests.forEach(t => {
+      const r = state[t.id] || {};
+      md += `- **${t.id} ${t.title}**: ${r.s ? LABELS[r.s].toUpperCase() : 'not run'}`;
+      if (r.n && r.n.trim()) md += `\n  - Notes: ${r.n.trim().replace(/\n/g, '\n    ')}`;
+      if (['fail', 'blocked'].includes(r.s)) md += `\n  - Expected: ${t.expect.map(strip).join(' / ')}`;
+      md += '\n';
+    });
+    md += '\n';
+  });
+  return md;
+}
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800); }
+async function copyText(text, msg) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast(msg);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.s) {
+    const id = b.dataset.t; state[id] = state[id] || {};
+    state[id].s = state[id].s === b.dataset.s ? undefined : b.dataset.s;
+    b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(state[id].s === x.dataset.s)));
+    save(); update();
+  } else if (b.dataset.copy !== undefined) copyText(b.dataset.copy, 'Command copied');
+});
+document.addEventListener('input', e => {
+  const id = e.target.dataset?.n; if (!id) return;
+  state[id] = state[id] || {}; state[id].n = e.target.value; save();
+});
+document.getElementById('filter').addEventListener('change', update);
+document.getElementById('copy').addEventListener('click', () => copyText(markdown(), 'Results copied as Markdown'));
+document.getElementById('download').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([markdown()], { type: 'text/markdown' }));
+  a.download = `romnomicon-minui-test-results-${new Date().toISOString().slice(0, 10)}.md`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+document.getElementById('reset').addEventListener('click', () => {
+  if (!confirm('Clear all results and notes on this page?')) return;
+  state = {}; save(); render();
+});
+document.getElementById('expand').addEventListener('click', e => {
+  const ds = [...document.querySelectorAll('section.group > details')];
+  const open = !ds.every(d => d.open);
+  ds.forEach(d => d.open = open);
+  e.target.textContent = open ? 'Collapse all' : 'Expand all';
+});
+document.getElementById('theme').addEventListener('click', () => {
+  const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  r.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem(KEY + '-theme', r.dataset.theme); } catch {}
+});
+try { const t = localStorage.getItem(KEY + '-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+render();
+document.getElementById('expand').textContent = 'Collapse all';
+</script>
+</body>
+</html>

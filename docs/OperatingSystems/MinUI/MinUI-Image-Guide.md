@@ -60,9 +60,24 @@ SD Card/
 | Individual collection | `Collections/.res/Favorites.txt.png` |
 | System menu | `Roms/.res/Game Boy Advance (GBA).png` |
 | Individual ROM | `Roms/Game Boy Advance (GBA)/.res/Pokemon FireRed.gba.png` |
+| Tools menu | `Tools/.res/miyoomini.png` (the platform name) |
+| Individual tool | `Tools/miyoomini/.res/Clock.pak.png` |
 
 Match the actual file or folder name, including the original file extension for ROMs and collection text files, then append `.png`. Recently Played is a virtual menu; no separate Recently Played directory is required. Games in Collections and Recently Played can reuse their original ROM artwork.
 
 The paths above follow the previously reviewed MinUI artwork lookup; forks or different builds may behave differently. The Collections and Recently Played paths have not been tested on the installed device.
+
+The two Tools paths come from MinUI's own log on the owner's Miyoo Mini Plus card (`.userdata/miyoomini/logs/minui.txt`, 2026-12-09), which lists the `res_path` values it looks up.
+
+## Boot logos
+
+The boot logo is flashed into the device by the extras **Bootlogo** tool; nothing on the card is read at boot. ROMnomicon's MinUI page prepares these files:
+
+| Device | File in the Bootlogo tool | Format |
+| --- | --- | --- |
+| Miyoo Mini Plus (`miyoomini`) | `Tools/miyoomini/Bootlogo.pak/logo.jpg` | 752×560 JPEG, upside down like the stock `.system/miyoomini/dat/image1.jpg`; the tool falls back to that image when `logo.jpg` is missing |
+| Miyoo Mini Flip (`my282`) | `Tools/my282/Bootlogo.pak/bootlogo.bmp` | 480×640 32-bit BI_BITFIELDS bitmap, the landscape image turned 90° anticlockwise like the stock file; the tool refuses it when the gzip-compressed file exceeds 62,234 bytes |
+
+Both tools rename themselves to `Bootlogo.pak.disabled` after flashing.
 
 Source: [MinUI source code](https://github.com/shauninman/MinUI/blob/main/workspace/all/minui/minui.c)

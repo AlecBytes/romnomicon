@@ -7,7 +7,7 @@ The workspace-level [instructions](../../AGENTS.md) apply. Read this file first,
 - ROMnomicon is a local Windows desktop app for a portable managed ROM collection, reusable game lists, and reviewed SD card uploads.
 - Stack: Angular 21 / TypeScript, Tauri 2, Rust, bundled SQLite through `rusqlite`, and Windows native integration. Exact dependency versions belong in [package.json](package.json), the [core manifest](core/Cargo.toml), the [desktop manifest](src-tauri/Cargo.toml), and their lockfiles.
 - Angular owns presentation; Tauri owns desktop integration, native dialogs, IPC, and local preferences; the Rust core owns inventory, identification, comparison, transfer policy, and managed-library data.
-- **Setup** owns library location and reviewed copy-only imports. **Library** browses the collection and runs maintenance. **ROM Lists** selects managed entries. **SD Cards** registers, configures, remembers and ejects cards and hands a card to Compare. **Compare** compares a list, the library, a directory or a card with another endpoint and additively copies to a card or directory. **Art**, **BIOS**, and **Settings** provide their respective workflows.
+- **Setup** owns library location and reviewed copy-only imports. **MinUI** installs MinUI and the owner's customizations on a registered Miyoo Mini Plus or Mini Flip card through previewed plans. **Library** browses the collection and runs maintenance. **ROM Lists** selects managed entries. **SD Cards** registers, configures, remembers and ejects cards and hands a card to Compare. **Compare** compares a list, the library, a directory or a card with another endpoint and additively copies to a card or directory. **Art**, **BIOS**, and **Settings** provide their respective workflows.
 - Code lives in `src/`, `src-tauri/`, and `core/`. Internal `rom-curator` names and the `local.romcurator.desktop` identifier remain intentional; see the [project layout](docs/DEVELOPMENT.md#project-layout).
 
 ## Essential constraints
@@ -44,6 +44,7 @@ The workspace-level [instructions](../../AGENTS.md) apply. Read this file first,
 | BIOS policy / catalog | [Current behavior](docs/FEATURES.md#manage-bios-files) and [BIOS architecture and source references](docs/ARCHITECTURE.md#bios) |
 | Reference database updates | [Reference-data workflow](docs/REFERENCE_DATA.md), [notice](reference/NOTICE.md), and generated [build report](reference/BUILD_REPORT.md) |
 | Appearance / settings | [Settings behavior](docs/FEATURES.md#settings), [presentation architecture](docs/ARCHITECTURE.md#presentation-and-appearance), and [settings specification](docs/SETTINGS_PLAN.md) |
+| MinUI page / kit / card setup plans | [MinUI card setup](docs/FEATURES.md#minui-card-setup), [architecture](docs/ARCHITECTURE.md#minui-card-setup) and the image guide below; defaults live in `core/src/minui-layout.json`, code in `core/src/minui/` and `src-tauri/src/minui.rs` |
 | MinUI-specific layouts | Applicable [image guide](docs/OperatingSystems/MinUI/MinUI-Image-Guide.md) or [map.txt reference](docs/OperatingSystems/MinUI/MinUI-ROM-Map-Reference.md); these are firmware references, not permission to restore custom naming |
 
 ## Validation and documentation
