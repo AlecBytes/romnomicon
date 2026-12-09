@@ -10,7 +10,8 @@ For app behavior, read the [feature reference](FEATURES.md). See the [architectu
 - `src/backend/`: the typed backend contracts the UI injects, plus the Tauri adapters (`tauri-*.ts`), the only frontend files allowed to import Tauri ([boundary](ARCHITECTURE.md#frontend-backend-boundary)).
 - `src/demo/`: the browser-only demo backend, its JSON seed data and its unit tests ([web demo data](DEMO_DATA.md)).
 - `tools/demo-seed/`: exporter that builds the demo library seed from a library browse snapshot.
-- `src-tauri/`: desktop integration, native dialogs, persistence, and artwork provider clients.
+- `src-tauri/`: desktop integration, native dialogs, persistence, and artwork provider clients. `main.rs` only sets up the app and registers commands; commands live by subsystem in `settings.rs` (settings, shared `State`, appearance and window), `cards.rs`, `transfer.rs` (copy previews, copies and unlisted ROM removal), `lists.rs`, `mappings.rs`, `bios_commands.rs`, `managed.rs`, `compare.rs`, `gamers.rs` and the `saves*.rs` modules. Shared helpers: `blocking` in `main.rs` runs a command body off the window thread, `jobs.rs` holds the self-clearing single-job slot used for cancellable jobs, `fsutil.rs` writes settings files atomically, and `shell.rs` opens folders and links.
+- Shared frontend helpers: `src/ui-shared.ts` (error text, decimal byte sizes, path names, system labels), `src/cards-shared.ts` (card types and labels), `src/saves-shared.ts` (save labels) and `src/library-shared.ts`. Use these instead of local copies.
 - `core/`: Rust inventory, comparison, transfer guards, BIOS policy, and bundled reference catalogs.
 - `tools/reference-builder/`: developer utility that regenerates the bundled ROM reference database from No-Intro and Redump DATs ([reference data](REFERENCE_DATA.md)).
 - `reference/`: system mapping, generated reference database, build report and notice.
@@ -18,6 +19,8 @@ For app behavior, read the [feature reference](FEATURES.md). See the [architectu
 - `docs/`: current feature reference, architecture, testing, and supporting specifications.
 
 Some internal package names, output paths, and the application data identifier still use `rom-curator`; the desktop app and executable are named ROMnomicon.
+
+The Rust sources are hand-formatted, not rustfmt-formatted. Do not run `cargo fmt` over a crate: it rewrites dozens of unrelated files. Match the surrounding style instead.
 
 ## Prerequisites
 
