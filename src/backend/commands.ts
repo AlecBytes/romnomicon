@@ -17,6 +17,9 @@ import type {
   LibraryArtworkRow, LibraryLocation, ListArt, ListItem, MaintenanceAction, MenuPosition, RemovalPreview, RemovalReport,
   ReferenceStatus, Settings, Systems, Theme, TransferArtwork, TransferRequest,
 } from './contracts';
+import type {
+  MinuiApplyProgress, MinuiApplyReport, MinuiKitUpdate, MinuiPlanRequest, MinuiPreview,
+} from './minui';
 import type { SaveBackupHistory, SaveBackupPreview, SaveBackupProgress, SaveBackupSession } from './save-backup';
 import type { SaveDiscoveryRequest } from './save-discovery';
 import type { SaveRestorePreview, SaveRestoreProgress, SaveRestoreReport } from './save-restore';
@@ -163,6 +166,16 @@ export interface BackendCommands {
   save_scraper_account: Command<{ credentials: { username?: string; password?: string } }, ScraperAccount>;
   test_scraper_account: Command<void, ScraperAccount>;
   disconnect_scraper_account: Command<void, ScraperAccount>;
+
+  // MinUI card setup
+  minui_kit_status: Command<void, MinuiKitUpdate>;
+  import_minui_kit: Command<{ folder: string }, MinuiKitUpdate>;
+  import_minui_from_card: Command<{ cardId: string }, MinuiKitUpdate>;
+  add_minui_boot_logos: Command<{ paths: string[] }, MinuiKitUpdate>;
+  rotate_minui_boot_logo: Command<{ id: string }, MinuiKitUpdate>;
+  remove_minui_boot_logo: Command<{ id: string }, MinuiKitUpdate>;
+  preview_minui_plan: Command<{ cardId: string; request: MinuiPlanRequest }, MinuiPreview>;
+  apply_minui_plan: Command<{ planId: string; progress: ProgressSink<MinuiApplyProgress> }, MinuiApplyReport>;
 }
 
 export type CommandName = keyof BackendCommands;

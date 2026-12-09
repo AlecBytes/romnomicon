@@ -2022,3 +2022,38 @@ save-backup-settings { display: block; min-width: 0; }
   .cleanup-version { grid-template-columns: minmax(0, 1fr); }
   .cleanup-version .badge { justify-self: start; }
 }
+
+/* MinUI page */
+.minui-panel { margin-bottom: 16px; }
+.minui-fields { display: flex; flex-wrap: wrap; gap: 16px; }
+.minui-fields .field { min-width: 240px; }
+.minui-kit { display: grid; gap: 6px; margin: 0 0 12px; }
+.minui-kit > div { display: grid; grid-template-columns: 200px 1fr; gap: 12px; }
+.minui-kit dt { font-weight: 600; }
+.minui-kit dd { margin: 0; overflow-wrap: anywhere; }
+.minui-hint { margin-top: 8px; font-size: 12px; }
+.minui-summary ul { margin: 4px 0 0; }
+.minui-logos { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; list-style: none; padding: 0; margin: 0; }
+.minui-logos li { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: grid; gap: 6px; }
+.minui-logos li.selected { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue-soft); }
+.minui-logos li.unusable img { opacity: 0.55; }
+.minui-logos label { display: grid; gap: 6px; cursor: pointer; }
+.minui-logos img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: contain; background: #000; border-radius: 4px; }
+.minui-logo-name { font-weight: 600; overflow-wrap: anywhere; }
+.minui-logo-issue { color: var(--amber); }
+.minui-logo-actions { display: flex; gap: 6px; }
+.minui-steps { display: grid; gap: 14px; padding-left: 20px; margin: 0; }
+.minui-steps h3 { margin: 0 0 4px; }
+.minui-steps p { margin: 0 0 8px; }
+.minui-tools { display: flex; flex-wrap: wrap; gap: 6px 16px; border: 0; padding: 0; margin: 0 0 6px; }
+.minui-tools legend { padding: 0; margin-bottom: 4px; }
+.minui-dialog { max-width: min(860px, calc(100vw - 32px)); }
+.minui-rows li { justify-content: flex-start; align-items: baseline; }
+.minui-rows .file-name { flex: 1; }
+.minui-rows small { flex-shrink: 1; max-width: 45%; }
+.minui-kind { min-width: 64px; text-align: center; }
+.minui-kind.add { background: var(--success-soft); color: var(--success); }
+.minui-kind.replace { background: var(--amber-soft); color: var(--amber); }
+.minui-kind.rename { background: var(--blue-soft); color: var(--blue); }
+.minui-show-kept { display: block; margin-bottom: 8px; }
+.minui-dialog progress { width: 100%; }

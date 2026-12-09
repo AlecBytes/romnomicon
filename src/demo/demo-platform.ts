@@ -1,4 +1,4 @@
-import { NativePlatform, type FolderPickerOptions } from '../backend/backend';
+import { NativePlatform, type FilePickerOptions, type FolderPickerOptions } from '../backend/backend';
 import type { DemoState } from './demo-state';
 
 /**
@@ -22,6 +22,11 @@ export class DemoPlatform extends NativePlatform {
   }
 
   async chooseFolders({ title }: FolderPickerOptions) {
+    const answer = this.state.pickers[title];
+    return typeof answer === 'string' ? [answer] : Array.isArray(answer) && answer.length ? [...answer] : null;
+  }
+
+  async chooseFiles({ title }: FilePickerOptions) {
     const answer = this.state.pickers[title];
     return typeof answer === 'string' ? [answer] : Array.isArray(answer) && answer.length ? [...answer] : null;
   }

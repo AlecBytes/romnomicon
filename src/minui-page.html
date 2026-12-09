@@ -1,0 +1,199 @@
+<header class="intro"><p class="muted" id="minui-heading" tabindex="-1">Set up a MinUI card from your own MinUI kit. Each step shows what it will add, replace or rename, and nothing is written until you apply it.</p></header>
+@if (error) { <p class="message error" role="alert">{{error}}</p> }
+@if (busy && !preview) { <p class="message" role="status">{{busy}}</p> }
+@else if (notice) { <p class="message" role="status">{{notice}}</p> }
+@if (summary; as result) {
+  <div class="setup-note minui-summary" role="status">
+    <p>Imported: {{result.imported.join('; ') || 'nothing'}}.</p>
+    @if (result.skipped.length) {
+      <details><summary>{{result.skipped.length}} skipped</summary><ul>@for (line of result.skipped; track $index) { <li>{{line}}</li> }</ul></details>
+    }
+  </div>
+}
+
+<section class="panel minui-panel" aria-labelledby="minui-card-title">
+  <header class="cards-header">
+    <div>
+      <h2 id="minui-card-title">Card</h2>
+      <p class="muted">Choose a registered card and the handheld it is for.</p>
+    </div>
+    <button type="button" class="quiet" (click)="refresh()" [disabled]="!!busy">Refresh</button>
+  </header>
+  @if (!cards.length) {
+    <p class="muted">No registered cards. Register the card on SD Cards first.</p>
+  } @else {
+    <div class="minui-fields">
+      <label class="field">
+        <span class="field-label">SD card</span>
+        <select id="minui-card" [value]="cardId" (change)="selectCard($any($event.target).value)" [disabled]="!!busy">
+          @if (!cardId) { <option value="" selected>Choose a card</option> }
+          @for (option of cards; track option.cardId) {
+            <option [value]="option.cardId" [selected]="option.cardId === cardId" [disabled]="!!option.reason">
+              {{option.name}}@if (option.device) { ({{option.device}}) }@if (option.reason) { — {{option.reason}} }
+            </option>
+          }
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">Device</span>
+        <select id="minui-device" [value]="deviceId" (change)="deviceId = $any($event.target).value" [disabled]="!!busy">
+          @for (device of devices; track device.id) {
+            <option [value]="device.id" [selected]="device.id === deviceId">{{device.label}}</option>
+          }
+        </select>
+      </label>
+    </div>
+  }
+</section>
+
+<section class="panel minui-panel" aria-labelledby="minui-kit-title">
+  <header class="cards-header">
+    <div>
+      <h2 id="minui-kit-title">MinUI kit</h2>
+      <p class="muted">Your MinUI files, copied into ROMnomicon so card setup does not depend on where the originals are.</p>
+    </div>
+  </header>
+  <dl class="minui-kit">
+    <div>
+      <dt>Release</dt>
+      <dd>
+        @if (kit?.release; as release) { {{release.version}} <small class="muted">from {{release.source}}</small> }
+        @else { <span class="muted">Not imported</span> }
+      </dd>
+    </div>
+    <div>
+      <dt>Collections and images</dt>
+      <dd>
+        @if (kit?.assets; as assets) {
+          {{assets.collections.length}} collections, {{assets.collectionImages}} collection images, {{assets.genericImages}} generic system images
+        } @else { <span class="muted">Not imported</span> }
+      </dd>
+    </div>
+    <div>
+      <dt>From a reference card</dt>
+      <dd>
+        @if (kit?.card; as card) {
+          {{card.maps.length}} map.txt files, {{card.systemImages.length}} system images@if (card.paks.length) {, tools: {{card.paks.join(', ')}}}
+          <small class="muted">from {{card.source}}</small>
+        } @else { <span class="muted">Not imported</span> }
+      </dd>
+    </div>
+  </dl>
+  <div class="actions">
+    <button type="button" id="minui-import-kit" (click)="importKit()" [disabled]="!!busy">Import MinUI folder…</button>
+    <button type="button" id="minui-import-card" (click)="importFromCard()" [disabled]="!!busy || !kit?.release || !card || !!card.reason"
+      title="Copies map.txt files, system and menu images, and tools the release does not include from the selected card">Import from selected card</button>
+  </div>
+  <p class="muted minui-hint">Choose the folder that holds <code>MinUI-&lt;version&gt;-base</code> and <code>-extras</code>, <code>Collections</code> and <code>images</code>. The card import only reads the card.</p>
+</section>
+
+<section class="panel minui-panel" aria-labelledby="minui-logos-title">
+  <header class="cards-header">
+    <div>
+      <h2 id="minui-logos-title">Boot logos</h2>
+      <p class="muted">Logos are shown upright. Rotate one until it looks right; ROMnomicon turns and resizes it for each device.</p>
+    </div>
+    <button type="button" id="minui-add-logos" (click)="addLogos()" [disabled]="!!busy">Add images…</button>
+  </header>
+  @if (kit?.logos?.length) {
+    <ul class="minui-logos" aria-label="Boot logos">
+      @for (logo of kit!.logos; track logo.id) {
+        @let issue = logoIssue(logo);
+        <li [class.selected]="logo.id === logoId" [class.unusable]="!!issue">
+          <label>
+            <input type="radio" name="minui-logo" [value]="logo.id" [checked]="logo.id === logoId" (change)="logoId = logo.id" [disabled]="!!busy">
+            @if (logo.thumbnail) { <img [src]="logo.thumbnail" alt="" width="160" height="120"> }
+            <span class="minui-logo-name">{{logo.name}}</span>
+          </label>
+          @if (issue) { <small class="minui-logo-issue">Not for the {{device?.label}}: {{issue}}</small> }
+          <div class="minui-logo-actions">
+            <button type="button" class="quiet" (click)="rotateLogo(logo.id)" [disabled]="!!busy" [attr.aria-label]="'Rotate ' + logo.name">Rotate</button>
+            <button type="button" class="quiet" (click)="removeLogo(logo.id)" [disabled]="!!busy" [attr.aria-label]="'Remove ' + logo.name">Remove</button>
+          </div>
+        </li>
+      }
+    </ul>
+  } @else {
+    <p class="muted">No boot logos yet. Add PNG, JPEG or WebP images.</p>
+  }
+</section>
+
+<section class="panel minui-panel" aria-labelledby="minui-steps-title">
+  <header class="cards-header">
+    <div>
+      <h2 id="minui-steps-title">Set up the card</h2>
+      <p class="muted">Run these in order on a new card. Each one can be run again; it only fills in what is missing.</p>
+    </div>
+  </header>
+  @if (!cardReady) { <p class="setup-note">Choose a connected registered card and a device above.</p> }
+  <ol class="minui-steps">
+    <li>
+      <h3>Install MinUI</h3>
+      <p class="muted">Copies MinUI and its boot folder for the {{device?.label}}, Bios, Saves, emulators and tools, creates your ROM folders
+        ({{kit?.config?.folders?.length ?? 0}}), and adds map.txt files, system and collection images and your collections. Existing files are kept.</p>
+      <button type="button" class="primary" id="minui-install" (click)="review('install')" [disabled]="!!busy || !cardReady || !kit?.release">Review install…</button>
+    </li>
+    <li>
+      <h3>Tools</h3>
+      <fieldset class="minui-tools">
+        <legend class="muted">Leave enabled:</legend>
+        @for (tool of toolChoices; track tool) {
+          <label><input type="checkbox" [checked]="keepTools.has(tool)" (change)="toggleTool(tool, $any($event.target).checked)" [disabled]="!!busy"> {{tool}}</label>
+        }
+      </fieldset>
+      <p class="muted">Others are disabled by renaming them to <code>.pak.disabled</code>. Install uses this list too. Bootlogo is handled by the next step.</p>
+      <button type="button" id="minui-tools" (click)="review('tools')" [disabled]="!!busy || !cardReady">Review tools…</button>
+    </li>
+    <li>
+      <h3>Boot logo</h3>
+      <p class="muted">
+        @if (logo; as chosen) { Puts <strong>{{chosen.name}}</strong> in the Bootlogo tool. Then run Tools &gt; Bootlogo on the device to flash it. }
+        @else { Choose a boot logo above. }
+      </p>
+      <button type="button" id="minui-boot-logo" (click)="review('bootLogo')" [disabled]="!!busy || !cardReady || !logo || !!(logo && logoIssue(logo))">Review boot logo…</button>
+    </li>
+    <li>
+      <h3>Fast-forward shortcuts</h3>
+      <p class="muted">For {{kit?.config?.shortcuts?.tags?.join(', ')}}:
+        @for (bind of kit?.config?.shortcuts?.binds ?? []; track bind.name; let last = $last) { {{bind.button}} = {{bind.name}}@if (!last) {, } }.
+        Another action on the same button is set to NONE.</p>
+      <button type="button" id="minui-shortcuts" (click)="review('shortcuts')" [disabled]="!!busy || !cardReady || !kit?.release">Review shortcuts…</button>
+    </li>
+  </ol>
+</section>
+
+<dialog #previewDialog class="removal-dialog minui-dialog" aria-labelledby="minui-preview-title" (cancel)="busy && $event.preventDefault()" (close)="onPreviewClose()">
+  @if (preview; as plan) {
+    <h2 id="minui-preview-title">{{actionLabels[plan.action].title}}</h2>
+    <p>{{card?.name}} · {{deviceLabel(plan.device)}}</p>
+    <p class="minui-counts">
+      {{plan.adds}} to add · {{plan.replaces}} to replace · {{plan.renames}} to rename · {{plan.keeps}} already there@if (plan.bytes) { · {{formatBytes(plan.bytes)}} to write }
+    </p>
+    @if (plan.keeps) {
+      <label class="minui-show-kept"><input type="checkbox" [checked]="showKept" (change)="showKept = $any($event.target).checked"> Show items already on the card</label>
+    }
+    <ul class="removal-files minui-rows" tabindex="0" aria-label="Planned changes">
+      @for (row of visibleRows; track $index) {
+        <li [class]="'minui-row ' + row.kind">
+          <span [class]="'badge minui-kind ' + row.kind">{{rowLabels[row.kind]}}</span>
+          <span class="file-name">{{row.path}}</span>
+          @if (row.detail) { <small>{{row.detail}}</small> }
+        </li>
+      } @empty {
+        <li class="muted">Nothing to change.</li>
+      }
+    </ul>
+    @if (progress && !report) {
+      <p role="status">Writing {{progress.done}} of {{progress.total}}@if (progress.path) { · {{progress.path}} }</p>
+      <progress [value]="progress.done" [max]="progress.total || 1"></progress>
+    }
+    @if (report) { <p class="message" role="status">{{reportLine(report)}}</p> }
+    @if (error) { <p class="message error" role="alert">{{error}}</p> }
+    <div class="dialog-actions">
+      <button type="button" (click)="closePreview()" [disabled]="!!busy">{{report ? 'Close' : 'Cancel'}}</button>
+      @if (!report && (plan.adds || plan.replaces || plan.renames)) {
+        <button type="button" class="primary" id="minui-apply" (click)="apply()" [disabled]="!!busy">{{actionLabels[plan.action].apply}}</button>
+      }
+    </div>
+  }
+</dialog>

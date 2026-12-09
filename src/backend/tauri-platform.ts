@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-dialog';
-import { NativePlatform, type FolderPickerOptions } from './backend';
+import { NativePlatform, type FilePickerOptions, type FolderPickerOptions } from './backend';
 
 /** Desktop pickers and window access through Tauri. */
 @Injectable()
@@ -14,6 +14,11 @@ export class TauriPlatform extends NativePlatform {
   async chooseFolders({ title, defaultPath }: FolderPickerOptions) {
     const folders = await open({ directory: true, multiple: true, title, defaultPath });
     return folders ?? null;
+  }
+
+  async chooseFiles({ title, defaultPath, filters }: FilePickerOptions) {
+    const files = await open({ directory: false, multiple: true, title, defaultPath, filters });
+    return files ?? null;
   }
 
   onWindowResized(listener: () => void) {

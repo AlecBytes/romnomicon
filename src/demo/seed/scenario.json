@@ -661,6 +661,11 @@
     "Choose where to create the library": "E:\\",
     "Open an existing managed library": "E:\\ROMnomicon Library",
     "Choose where to export the save": "C:\\Demo\\Save exports",
+    "Choose your MinUI folder": "C:\\Demo\\MinUI",
+    "Choose boot logo images": [
+      "C:\\Demo\\MinUI\\boot logos\\logo_star.png",
+      "C:\\Demo\\MinUI\\boot logos\\logo_photo.jpg"
+    ],
     "Choose ROM source folders": [
       "C:\\Demo\\New Finds"
     ]

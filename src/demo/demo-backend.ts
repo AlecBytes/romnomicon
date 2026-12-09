@@ -13,6 +13,7 @@ import { libraryDisplayDefaults } from '../library-display';
 import { artReference, artworkPacket, fetchArt, referenceEntry } from './demo-artwork';
 import { compareInventories, compareList, Inventory, type CompareOutcome, type SideItem } from './demo-compare';
 import { DemoGamers } from './demo-gamers';
+import { DemoMinui } from './demo-minui';
 import { DemoSaveAutomation } from './demo-save-automation';
 import { DemoSaveBackups } from './demo-save-backups';
 import { DemoSavesLibrary } from './demo-saves-library';
@@ -111,6 +112,7 @@ export class DemoBackend extends Backend {
   private readonly savesLibrary: DemoSavesLibrary;
   private readonly saveRestore: DemoSaveRestore;
   private readonly automation: DemoSaveAutomation;
+  private readonly minui: DemoMinui;
 
   constructor(
     readonly state = new DemoState(),
@@ -122,6 +124,7 @@ export class DemoBackend extends Backend {
     this.saveBackups = new DemoSaveBackups(state, this.gamers);
     this.savesLibrary = new DemoSavesLibrary(state, this.gamers);
     this.saveRestore = new DemoSaveRestore(state, this.gamers, this.saveBackups, this.savesLibrary);
+    this.minui = new DemoMinui(state);
     this.automation = new DemoSaveAutomation(state, this.gamers, this.saveBackups, this.savesLibrary, {
       pause: ms => this.pause(ms),
       stepMs: () => this.timing.stepMs,
@@ -166,6 +169,7 @@ export class DemoBackend extends Backend {
     this.savesLibrary.reset();
     this.saveRestore.reset();
     this.automation.reset();
+    this.minui.reset();
     this.state.reset();
   }
 
@@ -1097,6 +1101,16 @@ export class DemoBackend extends Backend {
     save_scraper_account: () => fail('ScreenScraper accounts are disabled in the browser demo. Nothing was sent or stored.'),
     test_scraper_account: () => fail('No ScreenScraper account can be configured in the browser demo.'),
     disconnect_scraper_account: () => ({ configured: false }),
+
+    // ----- MinUI card setup -----
+    minui_kit_status: () => this.minui.kitStatus(),
+    import_minui_kit: ({ folder }) => this.minui.importKit(folder),
+    import_minui_from_card: ({ cardId }) => this.minui.importFromCard(cardId),
+    add_minui_boot_logos: ({ paths }) => this.minui.addLogos(paths),
+    rotate_minui_boot_logo: ({ id }) => this.minui.rotateLogo(id),
+    remove_minui_boot_logo: ({ id }) => this.minui.removeLogo(id),
+    preview_minui_plan: ({ cardId, request }) => this.minui.preview(cardId, request),
+    apply_minui_plan: ({ planId, progress }) => this.minui.apply(planId, progress, () => this.pause(this.timing.stepMs)),
 
     // ----- BIOS -----
     scan_bios: async ({ folder }) => {

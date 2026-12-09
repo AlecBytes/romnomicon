@@ -16,6 +16,7 @@ import { SdCards } from './sd-cards';
 import { GamerSettings } from './gamer-settings';
 import { SaveBackupSettings } from './save-backup-settings';
 import { SavesPage } from './saves-page';
+import { MinuiPage } from './minui-page';
 import {
   driveLetter, ejectCard, firmwareOptions, formatCardCapacity,
   type CompareHandoff, type Drive, type Firmware,
@@ -49,7 +50,7 @@ interface ScrapeSetupPrompt {
   linkError?: string;
 }
 
-@Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings, ManagedLibrary, LibraryBrowser, SdCards, GamerSettings, SaveBackupSettings, SavesPage], templateUrl: './app.html' })
+@Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings, ManagedLibrary, LibraryBrowser, SdCards, GamerSettings, SaveBackupSettings, SavesPage, MinuiPage], templateUrl: './app.html' })
 class RomCurator implements OnInit {
   private readonly change = inject(ChangeDetectorRef);
   private readonly injector = inject(Injector);
@@ -107,7 +108,7 @@ class RomCurator implements OnInit {
   systems: Systems = [];
   importSource:string|null=null;
   importEntry:string|null=null;
-  page: 'setup' | 'library' | 'cards' | 'saves' | 'compare' | 'lists' | 'art' | 'bios' | 'settings' = 'setup';
+  page: 'setup' | 'library' | 'cards' | 'saves' | 'compare' | 'lists' | 'art' | 'bios' | 'minui' | 'settings' = 'setup';
   librarySystem: string | null = null;
   listArtwork: ListArt = 'boxArt';
   private savedListArtwork: ListArt = 'boxArt';
@@ -787,6 +788,16 @@ class RomCurator implements OnInit {
       this.error = '';
       this.notice = '';
       this.focusAfterRender('bios-heading');
+    });
+  }
+
+  showMinui() {
+    if (this.page === 'minui' || this.busy) return;
+    this.confirmDiscard(() => {
+      this.page = 'minui';
+      this.error = '';
+      this.notice = '';
+      this.focusAfterRender('minui-heading');
     });
   }
 
