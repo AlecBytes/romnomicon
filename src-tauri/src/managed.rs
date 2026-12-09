@@ -17,7 +17,7 @@ pub fn init_reference(app_data: &Path) {
 }
 pub(crate) fn open_reference() -> Outcome<Reference> {
     match REFERENCE.get() {
-        Some(Ok(path)) => Reference::open(path),
+        Some(Ok(path)) => Reference::open_installed(path),
         Some(Err(e)) => Err(e.clone()),
         None => Err("Reference data was not initialized.".into()),
     }
@@ -39,6 +39,21 @@ pub fn reference_status() -> ReferenceStatus {
 pub struct Jobs {
     plan: Mutex<Option<ImportPlan>>,
     cancelled: AtomicBool,
+}
+
+/// Runs a library command on a blocking worker with the app and job state.
+async fn library_job<T: Send + 'static>(
+    app: AppHandle,
+    job: impl FnOnce(&State, &Jobs) -> Outcome<T> + Send + 'static,
+) -> Outcome<T> {
+    tauri::async_runtime::spawn_blocking(move || job(&app.state::<State>(), &app.state::<Jobs>()))
+        .await
+        .map_err(describe)?
+}
+
+/// Takes the exclusive library and card lock, refusing while another job holds it.
+fn exclusive<'a>(state: &'a State, busy: &str) -> Outcome<std::sync::RwLockWriteGuard<'a, ()>> {
+    state.card_access.try_write().map_err(|_| busy.to_owned())
 }
 #[derive(Serialize)]
 pub struct LibraryStatus {
@@ -79,15 +94,9 @@ fn refresh(state: &State, lib: &Library) -> Outcome<Vec<Record>> {
     let profiles = lib.lists()?;
     let scanned = lib.last_scan()?;
     let path = cache_path(state, &lib.binding)?;
-    let temp = path.with_extension(format!("{}.tmp", Uuid::new_v4()));
     let bytes = serde_json::to_vec(&records).map_err(describe)?;
     if fs::read(&path).ok().as_ref() != Some(&bytes) {
-        let mut out = fs::File::create_new(&temp).map_err(describe)?;
-        out.write_all(&bytes)
-            .and_then(|_| out.sync_all())
-            .map_err(describe)?;
-        drop(out);
-        fs::rename(temp, path).map_err(describe)?;
+        fsutil::write_atomic(&path, &bytes)?;
     }
     state.update(|s| {
         s.left = Some(lib.roms());
@@ -99,17 +108,18 @@ fn refresh(state: &State, lib: &Library) -> Outcome<Vec<Record>> {
     Ok(records)
 }
 #[tauri::command]
-pub fn library_status(state: tauri::State<'_, State>) -> Outcome<LibraryStatus> {
+pub async fn library_status(app: AppHandle) -> Outcome<LibraryStatus> {
+    library_job(app, |state, _| status(state)).await
+}
+
+fn status(state: &State) -> Outcome<LibraryStatus> {
     let s = state.snapshot()?;
     let mut retry = Vec::new();
     let (online, message, records) = match active(&s) {
         Ok(mut lib) => {
-            let _exclusive = state
-                .card_access
-                .try_write()
-                .map_err(|_| "Finish active library jobs first.")?;
+            let _exclusive = exclusive(state, "Finish active library jobs first.")?;
             retry = lib.recover(&|| Ok(()))?;
-            let records = refresh(&state, &lib)?;
+            let records = refresh(state, &lib)?;
             (
                 true,
                 if retry.is_empty() {
@@ -122,7 +132,7 @@ pub fn library_status(state: tauri::State<'_, State>) -> Outcome<LibraryStatus> 
         }
         Err(e) => {
             let records = if let Some(b) = &s.managed {
-                match fs::read(cache_path(&state, b)?) {
+                match fs::read(cache_path(state, b)?) {
                     Ok(bytes) => serde_json::from_slice(&bytes).map_err(describe)?,
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => vec![],
                     Err(error) => return Err(describe(error)),
@@ -158,27 +168,22 @@ fn active_binding(state: &State) -> Outcome<Binding> {
 }
 /// List what deleting the active library would remove. Writes nothing.
 #[tauri::command]
-pub fn library_delete_preview(state: tauri::State<'_, State>) -> Outcome<DeletePreview> {
-    let _exclusive = state
-        .card_access
-        .try_write()
-        .map_err(|_| "Finish active library or card jobs first.")?;
-    Library::delete_preview(&active_binding(&state)?)
+pub async fn library_delete_preview(app: AppHandle) -> Outcome<DeletePreview> {
+    library_job(app, |state, _| {
+        let _exclusive = exclusive(state, "Finish active library or card jobs first.")?;
+        Library::delete_preview(&active_binding(state)?)
+    })
+    .await
 }
 /// Permanently delete the active library confirmed by `token`, then forget it.
 #[tauri::command]
 pub async fn delete_library(app: AppHandle, token: String) -> Outcome<DeletePreview> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<State>();
-        let jobs = app.state::<Jobs>();
-        let _exclusive = state
-            .card_access
-            .try_write()
-            .map_err(|_| "Finish active library or card jobs first.")?;
+    library_job(app, move |state, jobs| {
+        let _exclusive = exclusive(state, "Finish active library or card jobs first.")?;
         jobs.cancelled.store(false, Ordering::Release);
         *jobs.plan.lock().map_err(describe)? = None;
-        let binding = active_binding(&state)?;
-        let deleted = Library::delete(&binding, &token, &|| check(&jobs))?;
+        let binding = active_binding(state)?;
+        let deleted = Library::delete(&binding, &token, &|| check(jobs))?;
         state.update(|s| {
             s.managed = None;
             s.left = None;
@@ -187,11 +192,10 @@ pub async fn delete_library(app: AppHandle, token: String) -> Outcome<DeletePrev
             s.library_last_systems.remove(&binding.id);
             Ok(())
         })?;
-        let _ = fs::remove_file(cache_path(&state, &binding)?);
+        let _ = fs::remove_file(cache_path(state, &binding)?);
         Ok(deleted)
     })
     .await
-    .map_err(describe)?
 }
 #[tauri::command]
 pub fn preview_library_creation(
@@ -217,55 +221,50 @@ fn library_creation(state: &State, parent: &Path, name: &str) -> Outcome<Library
 }
 
 #[tauri::command]
-pub fn create_library(
-    state: tauri::State<'_, State>,
-    jobs: tauri::State<'_, Jobs>,
+pub async fn create_library(
+    app: AppHandle,
     parent: PathBuf,
     name: String,
     expected: LibraryLocation,
 ) -> Outcome<()> {
-    let _exclusive = state
-        .card_access
-        .try_write()
-        .map_err(|_| "Finish active jobs first.")?;
-    let mut plan = jobs.plan.lock().map_err(describe)?;
-    let lib = library_creation(&state, &parent, &name)?.create(&expected)?;
-    let activate = || {
-        let _writer = lib.writer()?;
-        refresh(&state, &lib)?;
-        Ok::<_, String>(())
-    };
-    activate().map_err(|e| {
-        format!(
-            "The library was created at {} but could not be activated. Use Open existing library to retry. {e}",
-            lib.binding.root.display(),
-        )
-    })?;
-    *plan = None;
-    Ok(())
+    library_job(app, move |state, jobs| {
+        let _exclusive = exclusive(state, "Finish active jobs first.")?;
+        let mut plan = jobs.plan.lock().map_err(describe)?;
+        let lib = library_creation(state, &parent, &name)?.create(&expected)?;
+        let activate = || {
+            let _writer = lib.writer()?;
+            refresh(state, &lib)?;
+            Ok::<_, String>(())
+        };
+        activate().map_err(|e| {
+            format!(
+                "The library was created at {} but could not be activated. Use Open existing library to retry. {e}",
+                lib.binding.root.display(),
+            )
+        })?;
+        *plan = None;
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn activate_library(
-    state: tauri::State<'_, State>,
-    jobs: tauri::State<'_, Jobs>,
-    folder: PathBuf,
-) -> Outcome<()> {
-    let _exclusive = state
-        .card_access
-        .try_write()
-        .map_err(|_| "Finish active jobs first.")?;
-    let exe = std::env::current_exe().map_err(describe)?;
-    core::managed::separate(&folder, exe.parent().ok_or("Missing installation folder")?)?;
-    core::managed::separate(&folder, state.path.parent().ok_or("Missing app data")?)?;
-    if let Some(bios) = state.snapshot()?.bios_folder {
-        core::managed::separate(&folder, &bios)?;
-    }
-    let lib = Library::open(&folder, None)?;
-    let _writer = lib.writer()?;
-    refresh(&state, &lib)?;
-    *jobs.plan.lock().map_err(describe)? = None;
-    Ok(())
+pub async fn activate_library(app: AppHandle, folder: PathBuf) -> Outcome<()> {
+    library_job(app, move |state, jobs| {
+        let _exclusive = exclusive(state, "Finish active jobs first.")?;
+        let exe = std::env::current_exe().map_err(describe)?;
+        core::managed::separate(&folder, exe.parent().ok_or("Missing installation folder")?)?;
+        core::managed::separate(&folder, state.path.parent().ok_or("Missing app data")?)?;
+        if let Some(bios) = state.snapshot()?.bios_folder {
+            core::managed::separate(&folder, &bios)?;
+        }
+        let lib = Library::open(&folder, None)?;
+        let _writer = lib.writer()?;
+        refresh(state, &lib)?;
+        *jobs.plan.lock().map_err(describe)? = None;
+        Ok(())
+    })
+    .await
 }
 #[tauri::command]
 pub fn cancel_library_job(jobs: tauri::State<'_, Jobs>) {
@@ -278,13 +277,8 @@ pub async fn preview_library_import(
     art: bool,
     progress: Channel<Progress>,
 ) -> Outcome<ImportPlan> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<State>();
-        let jobs = app.state::<Jobs>();
-        let _exclusive = state
-            .card_access
-            .try_write()
-            .map_err(|_| "Another library or card job is active.")?;
+    library_job(app, move |state, jobs| {
+        let _exclusive = exclusive(state, "Another library or card job is active.")?;
         let settings = state.snapshot()?;
         let lib = active(&settings)?;
         for root in &roots {
@@ -293,14 +287,13 @@ pub async fn preview_library_import(
             }
         }
         jobs.cancelled.store(false, Ordering::Release);
-        let plan = lib.preview(roots, art, &|| check(&jobs), &|p| {
+        let plan = lib.preview(roots, art, &|| check(jobs), &|p| {
             let _ = progress.send(p.clone());
         })?;
         *jobs.plan.lock().map_err(describe)? = Some(plan.clone());
         Ok(plan)
     })
     .await
-    .map_err(describe)?
 }
 fn check(jobs: &Jobs) -> Outcome<()> {
     if jobs.cancelled.load(Ordering::Acquire) {
@@ -316,13 +309,8 @@ pub async fn execute_library_import(
     selected: Vec<usize>,
     progress: Channel<Progress>,
 ) -> Outcome<ImportResult> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<State>();
-        let jobs = app.state::<Jobs>();
-        let _exclusive = state
-            .card_access
-            .try_write()
-            .map_err(|_| "Another library or card job is active.")?;
+    library_job(app, move |state, jobs| {
+        let _exclusive = exclusive(state, "Another library or card job is active.")?;
         let mut lib = active(&state.snapshot()?)?;
         let mut guard = jobs.plan.lock().map_err(describe)?;
         let plan = guard
@@ -335,17 +323,27 @@ pub async fn execute_library_import(
                 core::managed::separate(root, &bios)?;
             }
         }
-        let result = lib.execute(plan, &selected, &|| check(&jobs), &|p| {
+        let result = lib.execute(plan, &selected, &|| check(jobs), &|p| {
             let _ = progress.send(p.clone());
         });
-        refresh(&state, &lib)?;
         if result.is_ok() {
-            *guard = None
+            *guard = None;
         }
-        result
+        imported_then_refreshed(result, refresh(state, &lib).map(|_| ()))
     })
     .await
-    .map_err(describe)?
+}
+
+/// A failed index refresh after an import is reported with the import's counts,
+/// never in place of them: the files are already in the library.
+fn imported_then_refreshed(result: Outcome<ImportResult>, refreshed: Outcome<()>) -> Outcome<ImportResult> {
+    let mut result = result?;
+    if let Err(error) = refreshed {
+        result
+            .issues
+            .push(format!("The import finished, but the library view could not be refreshed: {error}"));
+    }
+    Ok(result)
 }
 #[tauri::command]
 pub async fn library_maintenance(
@@ -353,13 +351,8 @@ pub async fn library_maintenance(
     action: String,
     progress: Channel<String>,
 ) -> Outcome<Vec<String>> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<State>();
-        let jobs = app.state::<Jobs>();
-        let _exclusive = state
-            .card_access
-            .try_write()
-            .map_err(|_| "Another library or card job is active.")?;
+    library_job(app, move |state, jobs| {
+        let _exclusive = exclusive(state, "Another library or card job is active.")?;
         jobs.cancelled.store(false, Ordering::Release);
         let s = state.snapshot()?;
         *jobs.plan.lock().map_err(describe)? = None;
@@ -367,12 +360,12 @@ pub async fn library_maintenance(
             let lib = Library::rebuild(
                 s.managed.as_ref().ok_or("Choose a library first.")?,
                 open_reference().ok(),
-                &|| check(&jobs),
+                &|| check(jobs),
                 &|p| {
                     let _ = progress.send(p.into());
                 },
             )?;
-            refresh(&state, &lib)?;
+            refresh(state, &lib)?;
             return Ok(vec![
                 "Index rebuilt from managed ROM files. The previous database is preserved.".into(),
             ]);
@@ -381,15 +374,29 @@ pub async fn library_maintenance(
         let result = match action.as_str() {
             "backup" => vec![format!("Snapshot saved to {}", lib.backup()?.display())],
             "scan" | "verify" => {
-                lib.scan_changes(action != "scan", false, &|| check(&jobs), &|p| {
+                lib.scan_changes(action != "scan", false, &|| check(jobs), &|p| {
                     let _ = progress.send(p.into());
                 })?
             }
             _ => return Err("Unknown maintenance action.".into()),
         };
-        refresh(&state, &lib)?;
+        refresh(state, &lib)?;
         Ok(result)
     })
     .await
-    .map_err(describe)?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_refresh_keeps_the_import_counts() {
+        let imported = || Ok(ImportResult { imported: 2, duplicates: 1, issues: Vec::new() });
+        let result = imported_then_refreshed(imported(), Err("disk full".into())).unwrap();
+        assert_eq!((result.imported, result.duplicates), (2, 1));
+        assert!(result.issues[0].contains("disk full"));
+        assert!(imported_then_refreshed(imported(), Ok(())).unwrap().issues.is_empty());
+        assert!(imported_then_refreshed(Err("stopped".into()), Ok(())).is_err());
+    }
 }

@@ -90,6 +90,18 @@ struct FilePattern {
     slots: Option<[u32; 2]>,
     #[serde(default)]
     auto: bool,
+    /// The compiled pattern, built on first use.
+    #[serde(skip)]
+    compiled: OnceLock<Option<Matcher>>,
+}
+
+impl FilePattern {
+    /// The game name and slot of a matching file name, with the pattern's fixed
+    /// slot when the name has none.
+    fn matches(&self, file: &str) -> Option<(String, Option<String>)> {
+        let (name, slot) = self.compiled.get_or_init(|| Matcher::compile(self).ok()).as_ref()?.matches(file)?;
+        Some((name, slot.or_else(|| self.slot.clone())))
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -254,6 +266,7 @@ fn validate_catalog(catalog: &Catalog) -> Outcome<()> {
 // ----- File name patterns -----
 
 /// A compiled `{name}…` pattern, optionally with one `{n}` slot number.
+#[derive(Debug)]
 enum Matcher {
     Literal(String),
     Slot { before: String, after: String, min: u32, max: u32 },
@@ -624,6 +637,12 @@ fn components(path: &str) -> Vec<String> {
     path.split('/').map(str::to_lowercase).collect()
 }
 
+/// Whether two card paths or names are the same apart from letter case. Every
+/// saves module compares paths this way, so non-ASCII names agree everywhere.
+pub(crate) fn same_path(a: &str, b: &str) -> bool {
+    a == b || a.to_lowercase() == b.to_lowercase()
+}
+
 fn overlaps(a: &str, b: &str) -> bool {
     components(a).iter().zip(components(b).iter()).all(|(a, b)| a == b)
 }
@@ -685,8 +704,8 @@ fn validate_custom(
         if rom_root.is_some_and(|roms| overlaps(roms, &mapping.root)) {
             return Err(format!("{label}: a save folder cannot overlap the ROM folder."));
         }
-        if rule_roots.iter().any(|root| components(root) == components(&mapping.root)) {
-            return Err(format!("{label}: the firmware rule already reads this folder."));
+        if rule_roots.iter().any(|root| overlaps(root, &mapping.root)) {
+            return Err(format!("{label}: the firmware rule already reads this folder or one around it."));
         }
         if let Some(other) = custom[..index].iter().find(|other| overlaps(&other.root, &mapping.root)) {
             return Err(format!("{label}: overlaps the custom save folder {}.", other.id));
@@ -969,6 +988,8 @@ enum Child {
 
 struct Scan<'c> {
     root: &'c Path,
+    /// The folder mappings when the scan started.
+    mappings: crate::FolderMappings,
     check: &'c dyn Fn() -> Outcome<()>,
     files: Vec<SaveFile>,
     issues: Vec<String>,
@@ -990,19 +1011,14 @@ impl Scan<'_> {
             };
             let meta = fs::symlink_metadata(item.path()).map_err(|error| format!("{relative}/{name}: {}", native::describe(error)))?;
             children.push(if native::is_link(&meta) {
-                self.issues.push(format!("{relative}/{name}: a link or reparse point was skipped."));
+                self.issues.push(format!("{relative}/{name}: {}", native::LINK_SKIPPED));
                 Child::Skipped
             } else if crate::relative(&name).is_err() {
                 Child::Skipped
             } else if meta.is_dir() {
                 Child::Dir(name)
             } else if meta.is_file() {
-                let modified_ms = meta
-                    .modified()
-                    .ok()
-                    .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                    .map(|elapsed| elapsed.as_millis() as u64);
-                Child::File { name, size: meta.len(), modified_ms }
+                Child::File { name, size: meta.len(), modified_ms: modified_ms(&meta) }
             } else {
                 Child::Skipped
             });
@@ -1035,7 +1051,7 @@ impl Scan<'_> {
             }
             Err(issue) => {
                 (self.check)()?;
-                report.state = if issue.contains("link or reparse point") {
+                report.state = if issue.ends_with(native::LINK_SKIPPED) {
                     LocationState::Refused
                 } else {
                     LocationState::Unreadable
@@ -1102,10 +1118,9 @@ impl Scan<'_> {
         size: u64,
         modified_ms: Option<u64>,
     ) -> bool {
-        let Some((pattern, name, slot)) = location.set.files.iter().find_map(|pattern| {
-            let (name, slot) = Matcher::compile(pattern).ok()?.matches(file)?;
-            Some((pattern, name, slot.or_else(|| pattern.slot.clone())))
-        }) else {
+        let Some((pattern, (name, slot))) =
+            location.set.files.iter().find_map(|pattern| Some((pattern, pattern.matches(file)?)))
+        else {
             return false;
         };
         let folder = folders.first().cloned();
@@ -1134,7 +1149,6 @@ impl Scan<'_> {
         if location.core.is_some() && core.is_none() {
             core.clone_from(&location.core);
         }
-        let mappings = crate::active_mappings();
         let system = location
             .system
             .clone()
@@ -1143,10 +1157,16 @@ impl Scan<'_> {
                 rom_folder
                     .as_deref()
                     .or(content_folder.as_deref())
-                    .and_then(|folder| crate::mapped_system(folder, &mappings))
+                    .and_then(|folder| crate::mapped_system(folder, &self.mappings))
             });
         let kind = pattern.kind;
-        let folder_key = tag.clone().or(rom_folder.clone()).or(content_folder.clone()).unwrap_or_default();
+        // Without a tag or ROM folder, the location keeps same-named files of two
+        // flat or per-core folders apart.
+        let folder_key = tag
+            .clone()
+            .or(rom_folder.clone())
+            .or(content_folder.clone())
+            .unwrap_or_else(|| location.id.clone());
         let group = format!(
             "{}|{:?}|{folder_key}|{}|{name}|{}",
             location.profile.as_deref().unwrap_or("-"),
@@ -1216,6 +1236,11 @@ struct CardRom {
     parent: String,
     /// File name, stem and whether the name belongs to a disc component.
     names: Vec<(String, String, bool)>,
+}
+
+/// A file's modification time in milliseconds since the Unix epoch.
+pub(crate) fn modified_ms(meta: &fs::Metadata) -> Option<u64> {
+    meta.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map(|elapsed| elapsed.as_millis() as u64)
 }
 
 fn file_name(path: &str) -> &str {
@@ -1598,7 +1623,14 @@ fn discover_with(
             core: mapping.core.clone(),
         });
     }
-    let mut scan = Scan { root, check, files: Vec::new(), issues: Vec::new(), truncated: false };
+    let mut scan = Scan {
+        root,
+        mappings: crate::active_mappings(),
+        check,
+        files: Vec::new(),
+        issues: Vec::new(),
+        truncated: false,
+    };
     let mut reports = Vec::new();
     for location in &locations {
         if scan.truncated {
@@ -1737,8 +1769,8 @@ impl LocationInfo {
 pub(crate) fn match_pattern(set_id: &str, file: &str) -> Option<(SaveKind, String, Option<String>, bool)> {
     let set = pattern_set(catalog(), set_id).ok()?;
     set.files.iter().find_map(|pattern| {
-        let (name, slot) = Matcher::compile(pattern).ok()?.matches(file)?;
-        Some((pattern.kind, name, slot.or_else(|| pattern.slot.clone()), pattern.auto))
+        let (name, slot) = pattern.matches(file)?;
+        Some((pattern.kind, name, slot, pattern.auto))
     })
 }
 

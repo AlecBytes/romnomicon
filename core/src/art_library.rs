@@ -386,10 +386,10 @@ pub fn upload(
         revalidate()?;
         native::publish(&file, target)
     })();
-    if result.is_err() {
-        native::delete_open_file(&file)?;
+    match result {
+        Err(error) => native::discard_staged(&file, error),
+        published => published,
     }
-    result
 }
 
 #[cfg(test)]

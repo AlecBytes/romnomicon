@@ -124,6 +124,7 @@ fn patterns_match_names_and_bounded_slots_only() {
             slot: slot.map(str::to_owned),
             slots,
             auto: false,
+            compiled: Default::default(),
         })
     };
     let state = pattern("{name}.state{n}", Some([1, 999]), None).unwrap();
@@ -449,6 +450,24 @@ fn retroarch_content_sorting_and_in_content_saves() {
 }
 
 #[test]
+fn same_named_saves_in_two_flat_folders_stay_separate_groups() {
+    let root = fixture();
+    let r = root.path();
+    for folder in ["Emu/gb", "Emu/gba"] {
+        put(r, &format!("{folder}/Quest.srm"), b"s");
+        put(r, &format!("{folder}/Quest.rtc"), b"r");
+    }
+    let mut gb = custom("gb", "Emu/gb", SaveFamily::Save, Layout::Flat, "retroarch-savefile");
+    gb.system = Some("gb".into());
+    let mut gba = custom("gba", "Emu/gba", SaveFamily::Save, Layout::Flat, "retroarch-savefile");
+    gba.system = Some("gba".into());
+    let request = DiscoveryRequest { custom: vec![gb, gba], ..DiscoveryRequest::default() };
+    let found = run(r, &CardLayout::default(), &request);
+    assert_eq!(file(&found, "Emu/gb/Quest.srm").group, file(&found, "Emu/gb/Quest.rtc").group);
+    assert_ne!(file(&found, "Emu/gb/Quest.srm").group, file(&found, "Emu/gba/Quest.srm").group);
+}
+
+#[test]
 fn custom_mappings_are_validated_and_scanned() {
     let root = fixture();
     let r = root.path();
@@ -509,6 +528,12 @@ fn custom_mappings_are_validated_and_scanned() {
         ..DiscoveryRequest::default()
     };
     assert!(discover(r, &onion, &duplicate, None, &|| Ok(())).unwrap_err().contains("already reads"));
+    // A core folder inside the rule's own per-core folder would be read twice.
+    let inside = DiscoveryRequest {
+        custom: vec![custom("inside", "saves/CurrentProfile/saves/gpSP", SaveFamily::Save, Layout::Flat, "retroarch-savefile")],
+        ..DiscoveryRequest::default()
+    };
+    assert!(discover(r, &onion, &inside, None, &|| Ok(())).unwrap_err().contains("already reads"));
 }
 
 #[test]
@@ -660,4 +685,10 @@ fn results_serialize_as_typed_camel_case_data() {
     .unwrap();
     assert_eq!(request.custom[0].kind, SaveFamily::State);
     assert!(serde_json::from_value::<DiscoveryRequest>(serde_json::json!({ "unknown": 1 })).is_err());
+}
+
+#[test]
+fn paths_compare_without_case_beyond_ascii() {
+    assert!(same_path("Saves/GB/Pokémon.sav", "saves/gb/POKÉMON.sav"));
+    assert!(!same_path("Saves/GB/Quest.sav", "Saves/GB/Quest2.sav"));
 }

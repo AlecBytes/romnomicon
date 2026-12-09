@@ -264,10 +264,10 @@
                           </div>
                           @if (version.label) { <p class="save-version-label">{{version.label}}</p> }
                           @if (version.note) { <p class="save-version-note">{{version.note}}</p> }
-                          <small class="muted">Modified on card {{modified(version.modifiedMs)}} · {{version.card.name}}@if (version.ruleLabel) { · {{version.ruleLabel}} } · {{typeLine(version)}} · {{formatSize(version.size)}} · ROM confidence {{confidenceLabel(version.romConfidence)}}</small>
+                          <small class="muted">Modified on card {{modified(version.modifiedMs)}} · {{version.card.name}}@if (version.ruleLabel) { · {{version.ruleLabel}} } · {{typeLine(version)}} · {{formatBytes(version.size)}} · ROM confidence {{confidenceLabel(version.romConfidence)}}</small>
                           @if (version.companions.length) {
                             <small class="muted">With {{version.companions.length === 1 ? 'companion' : 'companions'}}:
-                              @for (companion of version.companions; track companion.path; let last = $last) { {{kindLabel(companion.kind)}} ({{formatSize(companion.size)}}){{last ? '' : ', '}} }</small>
+                              @for (companion of version.companions; track companion.path; let last = $last) { {{kindLabel(companion.kind)}} ({{formatBytes(companion.size)}}){{last ? '' : ', '}} }</small>
                           }
                           @if (version.seenUntil !== version.capturedAt) { <small class="muted">Still on the card at {{formatCardTime(version.seenUntil)}}</small> }
                           <div class="save-version-actions" role="group" [attr.aria-label]="'Actions for the version captured ' + formatCardTime(version.capturedAt)">
@@ -446,7 +446,7 @@
     <h2 id="save-export-title">Export save</h2>
     @if (exportTarget; as version) {
       @if (exportReport; as report) {
-        <p class="message" role="status">Exported {{report.written.length}} {{report.written.length === 1 ? 'file' : 'files'}} ({{formatSize(report.bytes)}}). Nothing on the card or in the library changed.</p>
+        <p class="message" role="status">Exported {{report.written.length}} {{report.written.length === 1 ? 'file' : 'files'}} ({{formatBytes(report.bytes)}}). Nothing on the card or in the library changed.</p>
         <ul class="saves-written" aria-label="Files written">
           @for (path of report.written; track path) { <li><code>{{path}}</code></li> }
         </ul>
@@ -489,7 +489,7 @@
         <div><dt>Failed</dt><dd>{{session.counts.failed}}</dd></div>
         <div><dt>Missing from card</dt><dd>{{session.counts.missing}}</dd></div>
         <div><dt>Not copied</dt><dd>{{session.counts.notCopied}}</dd></div>
-        <div><dt>Copied</dt><dd>{{formatSize(session.bytesCopied)}}</dd></div>
+        <div><dt>Copied</dt><dd>{{formatBytes(session.bytesCopied)}}</dd></div>
       </dl>
       @if (session.warnings.length) {
         <details class="backup-notes" open>
@@ -569,7 +569,7 @@
         <h3 class="card-group-title">Will be removed ({{preview.removable.length}})</h3>
         <ul class="backup-history" aria-label="Versions to remove">
           @for (version of preview.removable; track version.sessionId) {
-            <li><strong>{{formatCardTime(version.capturedAt)}}</strong> <small class="muted">{{formatSize(version.size)}}{{version.label ? ' · ' + version.label : ''}}</small></li>
+            <li><strong>{{formatCardTime(version.capturedAt)}}</strong> <small class="muted">{{formatBytes(version.size)}}{{version.label ? ' · ' + version.label : ''}}</small></li>
           }
         </ul>
       } @else {
@@ -706,8 +706,8 @@
                   <span class="badge" [class.warn]="file.action === 'replace'" [class.present]="file.action === 'add'">{{restoreActionLabel(file.action)}}</span>
                   <span class="restore-file-main">
                     <code>{{file.target}}</code>
-                    <small class="muted">{{kindLabel(file.kind)}}{{file.role === 'companion' ? ' (companion)' : ''}} · {{formatSize(file.size)}}
-                      @if (file.action === 'replace') { · replaces {{formatSize(file.existingSize ?? 0)}} modified {{modified(file.existingModifiedMs)}} }
+                    <small class="muted">{{kindLabel(file.kind)}}{{file.role === 'companion' ? ' (companion)' : ''}} · {{formatBytes(file.size)}}
+                      @if (file.action === 'replace') { · replaces {{formatBytes(file.existingSize ?? 0)}} modified {{modified(file.existingModifiedMs)}} }
                       @if (file.action === 'unchanged') { · the card already has these contents }</small>
                   </span>
                 </li>
@@ -730,7 +730,7 @@
             @if (preview.risks.length) {
               <ul class="setup-note restore-risks" aria-label="Risks">@for (risk of preview.risks; track $index) { <li>{{risk}}</li> }</ul>
             }
-            @if (preview.availableBytes !== null) { <small class="muted">{{formatSize(preview.availableBytes)}} free on the card.</small> }
+            @if (preview.availableBytes !== null) { <small class="muted">{{formatBytes(preview.availableBytes)}} free on the card.</small> }
             <div class="backup-form">
               @if (preview.destination.crossGamer) {
                 <label class="card-gamer-check"><input type="checkbox" [checked]="restoreCrossConfirmed" (change)="restoreCrossConfirmed = $any($event.target).checked">

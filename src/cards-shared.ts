@@ -1,5 +1,6 @@
 import type { Backend } from './backend/backend';
 import type { CardGamer } from './gamers-shared';
+import { formatBytes } from './ui-shared';
 
 /** Card types and helpers shared by the SD Cards and Compare pages. */
 export type Firmware = 'onion' | 'allium' | 'minui' | 'tortos' | 'adam' | 'generic';
@@ -51,6 +52,12 @@ export const firmwareOptions: readonly { id: Firmware; label: string; folder: st
   { id: 'adam', label: 'Adam Image (external content card)', folder: 'bios' },
   { id: 'generic', label: 'Generic RetroArch', folder: '' },
 ];
+
+/** A firmware's name with its version, such as "Onion (4.3.1)"; "Not set" without one. */
+export function firmwareLabel(firmware: Firmware | null | undefined, version: string | null | undefined): string {
+  const label = firmwareOptions.find(option => option.id === firmware)?.label ?? 'Not set';
+  return version ? `${label} (${version})` : label;
+}
 export const cardSlots: readonly { id: CardSlot; label: string }[] = [
   { id: 'unknown', label: 'Unknown' }, { id: 'int', label: 'INT' }, { id: 'ext', label: 'EXT' },
   { id: 'sd1', label: 'SD1' }, { id: 'sd2', label: 'SD2' }, { id: 'single', label: 'Single slot' },
@@ -63,28 +70,19 @@ export const cardRoles: readonly { id: CardRole; label: string }[] = [
 
 /**
  * Card capacity as printed on the card. Usable space is slightly below the
- * nominal decimal size, so a volume within 10% under a standard size (…, 16GB,
- * 32GB, 64GB, …) shows that size; anything else, such as a partition, shows its
+ * nominal decimal size, so a volume within 10% under a standard size (…, 16 GB,
+ * 32 GB, 64 GB, …) shows that size; anything else, such as a partition, shows its
  * actual size.
  */
 export function formatCardCapacity(bytes: number): string {
   for (let megabytes = 64; megabytes <= 4 * 1024 * 1024; megabytes *= 2) {
     const nominal = megabytes * 1e6;
     if (bytes <= nominal && bytes >= nominal * 0.9) {
-      return megabytes >= 1024 * 1024 ? `${megabytes / (1024 * 1024)}TB`
-        : megabytes >= 1024 ? `${megabytes / 1024}GB` : `${megabytes}MB`;
+      return megabytes >= 1024 * 1024 ? `${megabytes / (1024 * 1024)} TB`
+        : megabytes >= 1024 ? `${megabytes / 1024} GB` : `${megabytes} MB`;
     }
   }
   return formatBytes(bytes);
-}
-
-/** Decimal byte size for storage figures, e.g. 12.4GB. */
-export function formatBytes(bytes: number): string {
-  const gigabytes = bytes / 1e9;
-  if (gigabytes >= 1000) return `${Number((gigabytes / 1000).toFixed(1))}TB`;
-  if (gigabytes >= 10) return `${Math.round(gigabytes)}GB`;
-  if (gigabytes >= 1) return `${Number(gigabytes.toFixed(1))}GB`;
-  return `${Math.max(bytes ? 1 : 0, Math.round(bytes / 1e6))}MB`;
 }
 
 export function formatCardTime(value: string | null) {

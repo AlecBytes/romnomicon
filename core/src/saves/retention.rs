@@ -33,18 +33,17 @@
 //! written. A crash never leaves a visible version without its contents; the
 //! next cleanup recomputes the plan, finishes the collection and closes the
 //! interrupted journal.
-use super::backup::{self, canonical_uuid, clear_staging, ensure_dir, gamer_dir, hash_file, lineage, valid_sha, EntryOutcome, Session, SessionEntry};
+use super::backup::{self, canonical_uuid, gamer_dir, GamerFolders, hash_file, lineage, valid_sha, EntryOutcome, Session, SessionEntry};
 use super::history::{self, Change, Derived, Edit, RemovalReason, SaveVersion, Scope};
 use super::restore::{load_summaries, RecordedStatus};
-use crate::gamers::{self, Gamer, StoreState, SAVES_DIR};
+use crate::gamers::Gamer;
 use crate::native::{self, describe, Outcome};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    io::{Read, Seek, SeekFrom, Write},
-    path::{Path, PathBuf},
+    path::Path,
 };
 use uuid::Uuid;
 
@@ -57,7 +56,6 @@ pub const MAX_RETENTION_VERSIONS: u32 = 1000;
 pub const MAX_RETENTION_DAYS: u32 = 36500;
 /// Versions listed in a preview; `versionCount` has the total.
 pub const MAX_LISTED_VERSIONS: usize = 500;
-const MAX_JOURNAL_BYTES: u64 = 64 << 20;
 const DAY_MS: u64 = 86_400_000;
 
 pub const REVIEW_AGAIN: &str = "Review the cleanup again.";
@@ -353,15 +351,7 @@ impl CleanupPlan {
 
 /// The ready catalog's gamers; empty without a catalog.
 fn catalog(library_root: &Path, library_id: &str) -> Outcome<Vec<Gamer>> {
-    let status = gamers::status(library_root, library_id)?;
-    match status.state {
-        StoreState::Ready => Ok(status.gamers),
-        StoreState::Missing => Ok(Vec::new()),
-        StoreState::ForeignLibrary => {
-            Err("The library's Saves catalog belongs to another library. Review it in Settings > Gamers.".into())
-        }
-        _ => Err(status.error.unwrap_or_else(|| "The Saves catalog is unavailable.".into())),
-    }
+    Ok(backup::ready_gamers(library_root, library_id)?.unwrap_or_default())
 }
 
 /// Checks that `path` is absent (`false`) or a real folder (`true`).
@@ -707,7 +697,13 @@ pub fn plan_cleanup(
                 continue;
             }
         };
-        let pending = pending_journals(library_root, &gamer.id)?;
+        let pending = match pending_journals(library_root, &gamer.id) {
+            Ok(pending) => pending,
+            Err(error) => {
+                plan.issues.push(not_cleaned(error));
+                continue;
+            }
+        };
         if !pending.is_empty() {
             plan.issues.push(interrupted_message(&gamer.name));
         }
@@ -763,66 +759,22 @@ pub struct CleanupRun<'a> {
     pub now_ms: u64,
 }
 
-/// Stages, verifies and publishes one JSON record in a held folder without replacing anything.
-fn publish_json(dir: &Path, staging: &Path, name: &str, value: &impl Serialize, point: &'static str) -> Outcome<()> {
-    let mut bytes = serde_json::to_vec_pretty(value).map_err(describe)?;
-    bytes.push(b'\n');
-    let mut staged = native::stage(&staging.join(format!("{}.part", Uuid::new_v4())))?;
-    let result = (|| {
-        backup::fault(point)?;
-        staged.write_all(&bytes).map_err(describe)?;
-        staged.sync_all().map_err(describe)?;
-        staged.seek(SeekFrom::Start(0)).map_err(describe)?;
-        let mut check = Vec::new();
-        (&mut staged).take(MAX_JOURNAL_BYTES + 1).read_to_end(&mut check).map_err(describe)?;
-        if check != bytes {
-            return Err("the record did not verify on the library drive".to_owned());
-        }
-        native::publish(&staged, &dir.join(name))
-    })();
-    if result.is_err() {
-        let _ = native::delete_open_file(&staged);
-    }
-    result
-}
+const MISMATCH: &str = "the record did not verify on the library drive";
 
-/// The gamer's held folders for journals and blob deletions.
-struct Folders {
-    blobs: PathBuf,
-    cleanup: PathBuf,
-    staging: PathBuf,
-    _guards: Vec<fs::File>,
-}
-
-impl Folders {
-    fn open(library_root: &Path, gamer_id: &str) -> Outcome<Self> {
-        let mut guards = native::lock_path(&library_root.join(SAVES_DIR))?;
-        let gamer = gamer_dir(library_root, gamer_id);
-        guards.push(ensure_dir(&gamer)?);
-        let blobs = gamer.join("blobs");
-        let cleanup = gamer.join("cleanup");
-        let staging = gamer.join("staging");
-        for dir in [&blobs, &cleanup, &staging] {
-            guards.push(ensure_dir(dir)?);
-        }
-        clear_staging(&staging)?;
-        Ok(Self { blobs, cleanup, staging, _guards: guards })
-    }
-
-    fn result(&self, id: &str, status: JournalStatus, deleted: usize, freed: u64, issues: Vec<String>, recovered_by: Option<String>) -> Outcome<()> {
-        let result = JournalResult {
-            format: RESULT_FORMAT.into(),
-            version: JOURNAL_VERSION,
-            id: id.to_owned(),
-            finished_at: crate::cards::now_utc(),
-            status,
-            blobs_deleted: deleted,
-            bytes_freed: freed,
-            issues,
-            recovered_by,
-        };
-        publish_json(&self.cleanup, &self.staging, &format!("{id}.result.json"), &result, "cleanup-result")
-    }
+/// Publishes the result of cleanup journal `id`.
+fn publish_result(folders: &GamerFolders, id: &str, status: JournalStatus, deleted: usize, freed: u64, issues: Vec<String>, recovered_by: Option<String>) -> Outcome<()> {
+    let result = JournalResult {
+        format: RESULT_FORMAT.into(),
+        version: JOURNAL_VERSION,
+        id: id.to_owned(),
+        finished_at: crate::cards::now_utc(),
+        status,
+        blobs_deleted: deleted,
+        bytes_freed: freed,
+        issues,
+        recovered_by,
+    };
+    folders.publish_record("cleanup", &format!("{id}.result.json"), &result, "cleanup-result", MISMATCH)
 }
 
 /// Deletes one unreferenced blob in the held blobs folder after checking it is
@@ -892,7 +844,7 @@ pub fn run_cleanup(
         progress(&SaveCleanupProgress { phase: CleanupPhase::Versions, done: lines_done, total: line_total });
 
         // 2. The journal, then 3. the deletions, then 4. the result.
-        let folders = Folders::open(run.library_root, &gamer.gamer_id).map_err(stopped)?;
+        let folders = GamerFolders::open(run.library_root, &gamer.gamer_id, &["blobs", "cleanup"]).map_err(stopped)?;
         let id = Uuid::new_v4().to_string();
         let journal = Journal {
             format: JOURNAL_FORMAT.into(),
@@ -905,7 +857,7 @@ pub fn run_cleanup(
             edits: edit_ids,
             blobs: gamer.blobs.iter().map(|(sha, _)| sha.clone()).collect(),
         };
-        publish_json(&folders.cleanup, &folders.staging, &format!("{id}.json"), &journal, "cleanup-journal").map_err(stopped)?;
+        folders.publish_record("cleanup", &format!("{id}.json"), &journal, "cleanup-journal", MISMATCH).map_err(stopped)?;
         let (mut deleted, mut freed, mut issues) = (0usize, 0u64, Vec::new());
         let mut status = JournalStatus::Completed;
         for (sha, _) in &gamer.blobs {
@@ -915,7 +867,7 @@ pub fn run_cleanup(
                 status = JournalStatus::Cancelled;
                 break;
             }
-            match delete_blob(&folders.blobs, sha) {
+            match delete_blob(&folders.path("blobs"), sha) {
                 Ok(size) => {
                     deleted += 1;
                     freed += size;
@@ -927,12 +879,12 @@ pub fn run_cleanup(
         report.blobs_deleted += deleted;
         report.bytes_freed += freed;
         report.issues.extend(issues.iter().cloned());
-        folders.result(&id, status, deleted, freed, issues, None).map_err(stopped)?;
+        publish_result(&folders, &id, status, deleted, freed, issues, None).map_err(stopped)?;
         if status == JournalStatus::Cancelled {
             return Ok(report);
         }
         for earlier in &gamer.pending {
-            folders.result(earlier, JournalStatus::Recovered, 0, 0, Vec::new(), Some(id.clone())).map_err(stopped)?;
+            publish_result(&folders, earlier, JournalStatus::Recovered, 0, 0, Vec::new(), Some(id.clone())).map_err(stopped)?;
         }
         if !gamer.pending.is_empty() {
             let message = interrupted_message(&gamer.name);
@@ -950,9 +902,18 @@ pub fn run_cleanup(
 pub fn storage_report(library_root: &Path, library_id: &str) -> Outcome<SaveStorageReport> {
     let mut report = SaveStorageReport::default();
     for gamer in catalog(library_root, library_id)? {
-        let history = history::load_gamer(library_root, &gamer.id, &mut report.issues)?;
-        let stored = list_blobs(library_root, &gamer.id, &mut report.issues)?;
-        if !pending_journals(library_root, &gamer.id)?.is_empty() {
+        let loaded = history::load_gamer(library_root, &gamer.id, &mut report.issues).and_then(|history| {
+            let stored = list_blobs(library_root, &gamer.id, &mut report.issues)?;
+            Ok((history, stored, pending_journals(library_root, &gamer.id)?))
+        });
+        let (history, stored, pending) = match loaded {
+            Ok(loaded) => loaded,
+            Err(error) => {
+                report.issues.push(history::unreadable_gamer(&gamer.name, &error));
+                continue;
+            }
+        };
+        if !pending.is_empty() {
             report.issues.push(interrupted_message(&gamer.name));
         }
         let referenced = session_shas(&history.sessions);
@@ -986,8 +947,15 @@ pub fn verify_storage(
     let mut report = SaveIntegrityReport::default();
     let mut work = Vec::new();
     for gamer in catalog(library_root, library_id)? {
-        let history = history::load_gamer(library_root, &gamer.id, &mut report.issues)?;
-        let stored = list_blobs(library_root, &gamer.id, &mut report.issues)?;
+        let loaded = history::load_gamer(library_root, &gamer.id, &mut report.issues)
+            .and_then(|history| Ok((history, list_blobs(library_root, &gamer.id, &mut report.issues)?)));
+        let (history, stored) = match loaded {
+            Ok(loaded) => loaded,
+            Err(error) => {
+                report.issues.push(history::unreadable_gamer(&gamer.name, &error));
+                continue;
+            }
+        };
         let mut needed = BTreeMap::<String, BTreeSet<String>>::new();
         for line in history::derive(&gamer.id, &history.sessions, &history.edits, &[]) {
             for version in &line.visible {

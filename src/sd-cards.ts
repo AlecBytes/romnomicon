@@ -2,12 +2,13 @@ import { afterNextRender, ChangeDetectorRef, Component, ElementRef, EventEmitter
 import { Backend, DemoMode, NativePlatform } from './backend/backend';
 import type { AutoBackupAttempt, AutoBackupCardStatus, AutoBackupOutcome, SaveAutomationStatus } from './backend/save-automation';
 import {
-  cardRoles, cardSlots, driveLetter, ejectCard, firmwareOptions, formatBytes, formatCardCapacity, formatCardTime,
-  type CardFile, type CardRecord, type CardSaveResult, type CardsOverview, type CardStatus, type CardView,
+  cardRoles, cardSlots, driveLetter, ejectCard, firmwareLabel, firmwareOptions, formatCardCapacity, formatCardTime,
+  type CardRecord, type CardsOverview, type CardStatus, type CardView,
   type CompareHandoff, type DeviceProfile, type Drive, type FirmwareDetection,
 } from './cards-shared';
 import { CardSaveBackups } from './card-save-backups';
 import { gamerBadge, type Gamer, type GamersOverview } from './gamers-shared';
+import { errorMessage, formatBytes } from './ui-shared';
 
 interface ListOption { id: string; name: string; items?: { system: string }[]; }
 
@@ -231,15 +232,16 @@ export class SdCards implements OnInit, OnDestroy {
     this.pollTimer = setInterval(() => void this.pollAutomation(), AUTOMATION_POLL_MS);
   }
 
-  async run(label: string, work: () => Promise<void>) {
-    if (this.busy) return;
+  /** Runs one page job at a time. Resolves to whether the job ran and succeeded. */
+  async run(label: string, work: () => Promise<void>): Promise<boolean> {
+    if (this.busy) return false;
     this.busy = label;
     this.error = '';
     this.notice = '';
     this.activity.emit(label);
     this.cd.markForCheck();
-    try { await work(); }
-    catch (error) { this.error = String(error); }
+    try { await work(); return true; }
+    catch (error) { this.error = errorMessage(error); return false; }
     finally { this.busy = ''; this.activity.emit(''); this.cd.markForCheck(); }
   }
 
@@ -260,7 +262,7 @@ export class SdCards implements OnInit, OnDestroy {
     const [overview, gamers] = await Promise.all([
       this.backend.call('list_cards'),
       this.hasLibrary ? this.backend.call('list_gamers').catch((error): GamersOverview => ({
-        libraryId: null, state: 'unavailable', gamers: [], owner: null, error: String(error), warning: null,
+        libraryId: null, state: 'unavailable', gamers: [], owner: null, error: errorMessage(error), warning: null,
       })) : Promise.resolve(null),
     ]);
     this.gamers = gamers;
@@ -314,10 +316,7 @@ export class SdCards implements OnInit, OnDestroy {
     const device = card.record?.device;
     return device ? `${device.name}${device.variant ? ` (${device.variant})` : ''}` : 'Not set';
   }
-  firmware(card: CardView) {
-    const label = firmwareOptions.find(option => option.id === card.record?.firmware)?.label ?? 'Not set';
-    return card.record?.firmwareVersion ? `${label} (${card.record.firmwareVersion})` : label;
-  }
+  firmware(card: CardView) { return firmwareLabel(card.record?.firmware, card.record?.firmwareVersion); }
   slot(card: CardView) {
     return cardSlots.find(option => option.id === card.record?.slot)?.label ?? 'Unknown';
   }
@@ -370,14 +369,17 @@ export class SdCards implements OnInit, OnDestroy {
 
   // ----- Default list -----
 
-  setDefaultList(card: CardView, listId: string) {
+  async setDefaultList(card: CardView, select: HTMLSelectElement) {
     const cardId = card.cardId;
     if (!cardId) return;
-    return this.run('Saving default ROM list…', async () => {
+    const listId = select.value;
+    const saved = await this.run('Saving default ROM list…', async () => {
       await this.backend.call('set_card_default_list', { cardId, listId: listId || null });
       await this.load();
       this.notice = listId ? 'Default ROM list saved.' : 'Default ROM list cleared.';
     });
+    // A refused choice leaves the bound value unchanged, so Angular would not reset the control.
+    if (!saved) select.value = this.defaultListValue(card);
   }
 
   // ----- Gamer assignment -----
@@ -416,9 +418,9 @@ export class SdCards implements OnInit, OnDestroy {
     return card.gamer?.state === 'ok' && !card.gamer.shared && card.status !== 'duplicate' && card.status !== 'identityChanged';
   }
 
-  private assignGamer(card: CardView, gamerId: string | null, shared: boolean, autoBackup: boolean, success: string) {
+  private async assignGamer(card: CardView, gamerId: string | null, shared: boolean, autoBackup: boolean, success: string) {
     const cardId = card.cardId;
-    if (!cardId) return;
+    if (!cardId) return false;
     return this.run('Saving gamer assignment…', async () => {
       await this.backend.call('set_card_gamer', { cardId, gamerId, shared, autoBackup });
       await this.load();
@@ -426,25 +428,36 @@ export class SdCards implements OnInit, OnDestroy {
     });
   }
 
-  setGamer(card: CardView, gamerId: string) {
+  /** The gamer select's value for the stored assignment, including an archived or missing gamer. */
+  private gamerSelectValue(card: CardView) {
+    return card.gamer?.gamerId && card.gamer.state !== 'ok' ? '__current__' : this.gamerValue(card);
+  }
+
+  async setGamer(card: CardView, select: HTMLSelectElement) {
+    const gamerId = select.value;
     const name = this.assignableGamers.find(gamer => gamer.id === gamerId)?.name;
     const reset = !!card.gamer && card.gamer.autoBackup !== 'off' && (card.gamer.gamerId ?? '') !== gamerId;
-    return this.assignGamer(card, gamerId || null, card.gamer?.shared ?? false, false,
+    const saved = await this.assignGamer(card, gamerId || null, card.gamer?.shared ?? false, false,
       (name ? `${name} is now this card's gamer.` : 'The card is now unassigned.')
       + (reset ? ' Automatic backups were turned off; allow them again to confirm the new gamer.' : ''));
+    if (!saved) select.value = this.gamerSelectValue(card);
   }
 
-  setShared(card: CardView, shared: boolean) {
+  async setShared(card: CardView, checkbox: HTMLInputElement) {
+    const shared = checkbox.checked;
     // Keep the current gamer even when archived or missing; the backend refuses those instead of dropping them.
     const gamerId = card.gamer?.gamerId ?? null;
-    return this.assignGamer(card, gamerId, shared, false,
+    const saved = await this.assignGamer(card, gamerId, shared, false,
       shared ? 'This card is marked as shared. Backups from it are manual only.' : 'This card is no longer marked as shared.');
+    if (!saved) checkbox.checked = !shared;
   }
 
-  setAutoBackup(card: CardView, enabled: boolean) {
+  /** Allows or stops automatic backups; `checkbox` is reset when the change is refused. */
+  async setAutoBackup(card: CardView, enabled: boolean, checkbox?: HTMLInputElement) {
     const gamerId = card.gamer?.gamerId ?? null;
-    return this.assignGamer(card, gamerId, false, enabled,
+    const saved = await this.assignGamer(card, gamerId, false, enabled,
       enabled ? `Automatic backups are allowed for ${card.gamer?.name ?? 'this gamer'} on this card.` : 'Automatic backups are off for this card.');
+    if (!saved && checkbox) checkbox.checked = !enabled;
   }
 
   // ----- Automatic backups -----
@@ -595,7 +608,7 @@ export class SdCards implements OnInit, OnDestroy {
       this.scanResult = result;
       this.prefill(draft, result);
     } catch (error) {
-      if (this.scanJob === job) this.scanError = String(error);
+      if (this.scanJob === job) this.scanError = errorMessage(error);
     } finally {
       if (this.scanJob === job) {
         this.scanJob = null;
@@ -630,10 +643,12 @@ export class SdCards implements OnInit, OnDestroy {
     if (job === null || this.scanCancelPending) return;
     this.scanCancelPending = true;
     try {
-      await this.backend.call('cancel_firmware_scan', { jobId: job });
+      // False means the job is not running (yet or any more); Cancel stays available.
+      const accepted = await this.backend.call('cancel_firmware_scan', { jobId: job });
+      if (!accepted && this.scanJob === job) this.scanCancelPending = false;
     } catch (error) {
       this.scanCancelPending = false;
-      this.scanError = `Could not cancel the scan. ${String(error)}`;
+      this.scanError = `Could not cancel the scan. ${errorMessage(error)}`;
     }
     this.cd.markForCheck();
   }
@@ -709,7 +724,7 @@ export class SdCards implements OnInit, OnDestroy {
       await this.backend.call('set_card_gamer', { cardId, gamerId: gamerId || null, shared: card?.gamer?.shared ?? false, autoBackup: false });
       return null;
     } catch (error) {
-      return `The card details were saved, but the gamer could not be assigned: ${String(error)} Choose the gamer on the card page to retry.`;
+      return `The card details were saved, but the gamer could not be assigned: ${errorMessage(error)} Choose the gamer on the card page to retry.`;
     }
   }
 
@@ -717,7 +732,7 @@ export class SdCards implements OnInit, OnDestroy {
     const warnings = warning ? [warning] : [];
     this.settingsChanged.emit();
     try { await this.load(); }
-    catch (error) { warnings.push(`The card list could not be refreshed: ${String(error)} Use Refresh to reload it.`); }
+    catch (error) { warnings.push(`The card list could not be refreshed: ${errorMessage(error)} Use Refresh to reload it.`); }
     this.notice = warnings.length ? `${success} Warning: ${warnings.join(' ')}` : success;
   }
 

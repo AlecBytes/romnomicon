@@ -1,5 +1,6 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { Backend } from './backend/backend';
+import { errorMessage } from './ui-shared';
 
 export type ScrapeMedia = 'boxArt' | 'screenshot' | 'titleScreen' | 'box3d' | 'cartridge' | 'logo';
 export type ScrapeProvider = 'automatic' | 'libretro' | 'screenscraper';
@@ -115,7 +116,7 @@ export class ScraperAccountSettings implements OnInit {
       this.message = message;
       return true;
     } catch (error) {
-      this.error = String(error);
+      this.error = errorMessage(error);
       return false;
     } finally {
       this.busy = false;

@@ -1,4 +1,5 @@
 import type { ScrapeMedia } from './artwork-scraper';
+import { baseName } from './ui-shared';
 
 export type LibraryRomArt = ScrapeMedia | 'none';
 export type LibraryNameConvention = 'canonical';
@@ -50,7 +51,7 @@ export function libraryDisplayName(
   convention: LibraryNameConvention,
   record: { status: string; evidence: string; path: string },
 ): string {
-  const filename = record.path.slice(record.path.lastIndexOf('/') + 1);
+  const filename = baseName(record.path);
   switch (convention) {
     case 'canonical':
       return canonicalTitle(record.status, record.evidence) ?? filename;

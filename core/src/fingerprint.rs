@@ -5,7 +5,7 @@ use sha1::Sha1;
 use sha2::Sha256;
 use std::{
     fs::File,
-    io::{Read, Seek, SeekFrom},
+    io::{self, Read, Seek, SeekFrom, Write},
 };
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -121,7 +121,6 @@ pub fn lookup_format(system: &str, path: &std::path::Path) -> Option<&'static st
     raw_extensions(system).contains(&ext.as_str()).then_some("rom")
 }
 
-use std::io::{self, Write};
 pub(crate) fn transfer(
     from: &mut File,
     to: &mut impl Write,
@@ -140,4 +139,30 @@ pub(crate) fn transfer(
             Err(error) => return Err(describe(error)),
         }
     }
+}
+
+/// The SHA-256 and length of a whole file, read from its start; `check` can
+/// stop the read between chunks.
+pub(crate) fn sha256_file(
+    file: &mut File,
+    check: &dyn Fn() -> Outcome<()>,
+) -> Outcome<(sha2::digest::Output<Sha256>, u64)> {
+    struct Counting {
+        hash: Sha256,
+        bytes: u64,
+    }
+    impl Write for Counting {
+        fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+            self.hash.update(data);
+            self.bytes += data.len() as u64;
+            Ok(data.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    file.seek(SeekFrom::Start(0)).map_err(describe)?;
+    let mut counting = Counting { hash: Sha256::new(), bytes: 0 };
+    transfer(file, &mut counting, check)?;
+    Ok((counting.hash.finalize(), counting.bytes))
 }

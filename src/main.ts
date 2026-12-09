@@ -26,6 +26,7 @@ import { libraryDisplayDefaults, type LibraryDisplaySettings } from './library-d
 import { ScraperAccountSettings, mediaOptions, providerOptions, regionOptions, scrapeStatusLabels, scraperDefaults,
   type ScrapeCandidate, type ScrapeItem, type ScrapeMedia, type ScrapeOptions, type ScrapeProgress, type ScrapeReport,
   type ScrapeResult, type ScrapeTarget, type ScraperPreferences, type ScreenScraperIssue } from './artwork-scraper';
+import { baseName, errorMessage, formatBytes, systemLabel } from './ui-shared';
 
 type LibraryDisplayControl = {
   [K in keyof LibraryDisplaySettings]: {
@@ -205,8 +206,16 @@ class RomCurator implements OnInit {
 
   loaded=false;
   ngOnInit() {
-    void this.perform('Loading lists…', async () => {
-      if (this.resizableWindow) await this.platform.onWindowResized(() => this.scheduleWindowSizeSave());
+    if (this.resizableWindow) {
+      void this.platform.onWindowResized(() => this.scheduleWindowSizeSave())
+        .catch(error => { this.error = errorMessage(error); this.change.markForCheck(); });
+    }
+    void this.loadApp();
+  }
+
+  /** Loads settings, systems and drives. Setup and Library offer it again after a failure. */
+  loadApp() {
+    return this.perform('Loading lists…', async () => {
       const [settings, systems, drives, artworkDefaults] = await Promise.all([
         this.backend.call('dashboard'),
         this.backend.call('system_options'),
@@ -233,7 +242,7 @@ class RomCurator implements OnInit {
     this.notice = '';
     this.change.markForCheck();
     try { await work(); }
-    catch (error) { this.error = String(error); }
+    catch (error) { this.error = errorMessage(error); }
     finally { this.busy = ''; this.resultsBusy = false; this.change.markForCheck(); }
   }
 
@@ -400,12 +409,12 @@ class RomCurator implements OnInit {
   }
   selectArtMedia(media: ScrapeMedia) {
     this.scrapeMediaOverride = media;
-    return this.perform('Loading artwork?', () => this.loadArt());
+    return this.perform('Loading artwork…', () => this.loadArt());
   }
   reviewImport(dialog: HTMLDialogElement) {
     const library = this.settings.left;
     if (!library) return;
-    return this.perform('Finding local artwork?', async () => {
+    return this.perform('Finding local artwork…', async () => {
       const rows = await this.backend.call('preview_art_import', { library });
       this.artImport = rows;
       this.artImportChoices = new Map(rows.flatMap((row, index) => row.candidates.length === 1 ? [[index, row.candidates[0]] as const] : []));
@@ -421,7 +430,7 @@ class RomCurator implements OnInit {
     const choices = [...this.artImportChoices].filter(([, path]) => !!path).map(([index, path]) => ({
       item: rows[index].item, kind: rows[index].kind, path,
     }));
-    return this.perform('Importing artwork?', async () => {
+    return this.perform('Importing artwork…', async () => {
       const report = await this.backend.call('import_artwork', { library, choices });
       this.notice = 'Imported ' + report.imported + ' images.';
       if (report.imported) this.comparison = null;
@@ -529,7 +538,7 @@ class RomCurator implements OnInit {
       await this.backend.call('open_screenscraper_registration');
       prompt.linkError = undefined;
     } catch (error) {
-      prompt.linkError = String(error);
+      prompt.linkError = errorMessage(error);
     }
     this.change.markForCheck();
   }
@@ -607,7 +616,7 @@ class RomCurator implements OnInit {
         try {
           await this.loadArt();
         } catch (error) {
-          throw `Artwork was downloaded, but the library view could not refresh. ${String(error)}`;
+          throw `Artwork was downloaded, but the library view could not refresh. ${errorMessage(error)}`;
         }
       }
     });
@@ -627,7 +636,7 @@ class RomCurator implements OnInit {
       }
     } catch (error) {
       if (this.activeScrapeId === jobId) {
-        this.error = String(error);
+        this.error = errorMessage(error);
         this.scrapeCancelPending = false;
       }
     } finally {
@@ -635,7 +644,7 @@ class RomCurator implements OnInit {
     }
   }
 
-  filename(path: string) { return path.slice(path.lastIndexOf('/') + 1); }
+  readonly filename = baseName;
 
   selectListSystem(system: string) {
     this.activeSystem = system;
@@ -722,12 +731,11 @@ class RomCurator implements OnInit {
 
   /** Opens Compare with a card and its default list prefilled. Never compares or copies. */
   openCompareFromCard(handoff: CompareHandoff) {
-    this.page = 'compare';
-    this.error = '';
-    this.notice = '';
+    // Switch pages only once the hand-off runs, never when another job blocks it.
     void this.perform('Opening Compare…', async () => {
+      this.page = 'compare';
       this.drives = await this.backend.call('list_drives');
-      const drive = this.drives.find(item => item.root === handoff.root && item.identity === handoff.identity) ?? null;
+      const drive = this.mountedDrive(handoff);
       if (!drive) throw new Error('The SD card changed or was removed. Select it again.');
       this.destination.kind = 'card';
       this.setDrive(this.destination, drive);
@@ -748,7 +756,7 @@ class RomCurator implements OnInit {
       for (const side of this.endpoints) {
         const selected = side.drive;
         if (!selected) continue;
-        const mounted = this.drives.find(item => item.root === selected.root && item.identity === selected.identity);
+        const mounted = this.mountedDrive(selected);
         if (mounted) side.drive = mounted;
         else this.setDrive(side, null);
       }
@@ -763,7 +771,7 @@ class RomCurator implements OnInit {
   showArtworkLibrary() {
     if (this.page === 'art' || this.busy) return;
     this.confirmDiscard(() => {
-      void this.perform('Reading library artwork?', async () => {
+      void this.perform('Reading library artwork…', async () => {
         this.page = 'art';
         this.artSelection.clear();
         await this.loadArt();
@@ -790,7 +798,7 @@ class RomCurator implements OnInit {
       this.page = 'settings';
       void this.backend.call('reference_status')
         .then(status => { this.referenceStatus = status; this.change.markForCheck(); })
-        .catch(error => { this.referenceStatus = { info: null, error: String(error) }; this.change.markForCheck(); });
+        .catch(error => { this.referenceStatus = { info: null, error: errorMessage(error) }; this.change.markForCheck(); });
       this.scraperDraft = { ...this.scraperPreferences };
       this.scraperApiConfigured = null;
       void this.backend.call('scraper_api_configured')
@@ -845,10 +853,7 @@ class RomCurator implements OnInit {
   }
 
   get windowSizeInputValid() {
-    const width = Number(this.windowWidthInput);
-    const height = Number(this.windowHeightInput);
-    return Number.isInteger(width) && width >= this.minWindowWidth && width <= this.maxWindowWidth &&
-      Number.isInteger(height) && height >= this.minWindowHeight && height <= this.maxWindowHeight;
+    return this.windowDimensionsValid(Number(this.windowWidthInput), Number(this.windowHeightInput));
   }
 
   updateWindowWidthInput(value: string) {
@@ -920,7 +925,7 @@ class RomCurator implements OnInit {
       if (!this.windowSizeDraftDirty) this.syncWindowSizeInputs();
       this.change.markForCheck();
     } catch (error) {
-      this.error = `Unable to save window size: ${String(error)}`;
+      this.error = `Unable to save window size: ${errorMessage(error)}`;
       this.change.markForCheck();
     }
   }
@@ -957,11 +962,11 @@ class RomCurator implements OnInit {
   }
 
   systemsSidebarWidth(workspace: HTMLElement) {
-    const preferred = this.sidebarDragWidth ?? this.settings.systems_sidebar_width;
-    return Math.round(Math.max(
-      this.systemsSidebarMinWidth,
-      Math.min(this.systemsSidebarMax(workspace), preferred)
-    ));
+    return this.clampSidebarWidth(this.sidebarDragWidth ?? this.settings.systems_sidebar_width, workspace);
+  }
+
+  private clampSidebarWidth(width: number, workspace: HTMLElement) {
+    return Math.round(Math.max(this.systemsSidebarMinWidth, Math.min(this.systemsSidebarMax(workspace), width)));
   }
 
   startSystemsSidebarResize(event: PointerEvent, workspace: HTMLElement) {
@@ -977,10 +982,7 @@ class RomCurator implements OnInit {
     if (event.pointerId !== this.sidebarResizePointer) return;
     const bounds = workspace.getBoundingClientRect();
     const requestedWidth = event.clientX - bounds.left - workspace.clientLeft;
-    this.sidebarDragWidth = Math.round(Math.max(
-      this.systemsSidebarMinWidth,
-      Math.min(this.systemsSidebarMax(workspace), requestedWidth)
-    ));
+    this.sidebarDragWidth = this.clampSidebarWidth(requestedWidth, workspace);
   }
 
   finishSystemsSidebarResize(event: PointerEvent, workspace: HTMLElement) {
@@ -1027,10 +1029,7 @@ class RomCurator implements OnInit {
   }
 
   private saveSystemsSidebarWidth(width: number, workspace: HTMLElement) {
-    const nextWidth = Math.round(Math.max(
-      this.systemsSidebarMinWidth,
-      Math.min(this.systemsSidebarMax(workspace), width)
-    ));
+    const nextWidth = this.clampSidebarWidth(width, workspace);
     this.sidebarDragWidth = nextWidth;
     if (nextWidth === this.systemsSidebarWidth(workspace) &&
       nextWidth === this.settings.systems_sidebar_width) {
@@ -1131,12 +1130,7 @@ class RomCurator implements OnInit {
     return ids.map(id => this.label(id)).join(', ');
   }
 
-  label(system: string) {
-    if (system === 'unidentified') return 'Unidentified';
-    if (system === 'pcecd') return 'PC Engine CD / TurboGrafx-CD';
-    if (system === 'ps2') return 'PlayStation 2';
-    return this.systems.find(([id]) => id === system)?.[1] ?? system;
-  }
+  label(system: string) { return systemLabel(this.systems, system); }
   key(item: ListItem) { return (item.pcHint ?? item.system + '/' + item.path).toLowerCase(); }
 
   private legacy(path: string): ListItem {
@@ -1167,20 +1161,32 @@ class RomCurator implements OnInit {
         await this.backend.call('remember_library_system', selection);
         this.librarySystemError = '';
       } catch (error) {
-        this.librarySystemError = `Could not remember the Library system. ${String(error)}`;
+        this.librarySystemError = `Could not remember the Library system. ${errorMessage(error)}`;
       }
       this.change.markForCheck();
     });
   }
 
+  /** Reloads settings after a library job. Library contents may have changed, so Compare results are dropped. */
   async libraryChanged() {
     await this.pendingLibrarySystemSave;
-    this.settings=await this.backend.call('dashboard');
-    this.selectedId=this.settings.profiles[0]?.id ?? '';
+    const previousLibrary = this.settings.left;
+    try {
+      this.settings = await this.backend.call('dashboard');
+    } catch (error) {
+      this.error = `The library changed, but the app could not reload its settings. ${errorMessage(error)}`;
+      this.change.markForCheck();
+      return;
+    }
+    if (!this.settings.profiles.some(profile => profile.id === this.selectedId)) {
+      this.selectedId = this.settings.profiles[0]?.id ?? '';
+    }
     this.normalizeEndpoints();
     this.invalidateTransfer();
-    this.clearScrapeResults();
-    this.artSelection.clear();
+    if (this.settings.left !== previousLibrary) {
+      this.clearScrapeResults();
+      this.artSelection.clear();
+    }
     if ((this.page === 'library' || this.page === 'saves') && !this.settings.left) this.page = 'setup';
     this.change.markForCheck();
   }
@@ -1195,15 +1201,20 @@ class RomCurator implements OnInit {
     if (isManaged(this.destination.kind)) this.destination.kind = 'card';
   }
 
+  /** The mounted drive with the same root and volume identity, if it is still there. */
+  private mountedDrive(drive: { root: string; identity: string }) {
+    return this.drives.find(item => item.root === drive.root && item.identity === drive.identity) ?? null;
+  }
+
   refreshDrives() {
     return this.perform('Refreshing mounted drives…', async () => {
       this.drives = await this.backend.call('list_drives');
       for (const side of this.endpoints) {
         const previous = side.drive;
         if (!previous) continue;
-        const mounted = this.drives.find(drive => drive.root === previous.root && drive.identity === previous.identity);
+        const mounted = this.mountedDrive(previous);
         const fallback = side.fallback;
-        this.setDrive(side, mounted ?? null);
+        this.setDrive(side, mounted);
         if (mounted && side.kind === 'card') {
           await side.resolveCardFolder(mounted);
           if (side.needsFolder && fallback) await side.resolveCardFolder(mounted, fallback);
@@ -1384,7 +1395,7 @@ class RomCurator implements OnInit {
         const preview = await this.backend.call('preview_bios', { request: { ...this.comparisonRequest(), selections: [], bios: this.biosOptions } });
         if (revision === this.transferRevision) this.biosPreview = preview;
       } catch (error) {
-        this.biosPreviewError = String(error);
+        if (revision === this.transferRevision) this.biosPreviewError = errorMessage(error);
       } finally {
         this.biosChecking = false;
       }
@@ -1396,10 +1407,12 @@ class RomCurator implements OnInit {
     if (jobId === null || this.compareCancelPending) return;
     this.compareCancelPending = true;
     try {
-      await this.backend.call('cancel_compare', { jobId });
+      // False means the job is not running (yet or any more); Cancel stays available.
+      const accepted = await this.backend.call('cancel_compare', { jobId });
+      if (!accepted && this.activeCompareId === jobId) this.compareCancelPending = false;
     } catch (error) {
       this.compareCancelPending = false;
-      this.error = `Could not cancel the comparison. ${String(error)}`;
+      this.error = `Could not cancel the comparison. ${errorMessage(error)}`;
     } finally {
       this.change.markForCheck();
     }
@@ -1485,7 +1498,7 @@ class RomCurator implements OnInit {
       try {
         await this.runComparison();
       } catch (error) {
-        if (!String(error).includes('Comparison cancelled')) throw error;
+        if (!errorMessage(error).includes('Comparison cancelled')) throw error;
         this.notice = 'Comparison cancelled.';
         return;
       }
@@ -1523,7 +1536,7 @@ class RomCurator implements OnInit {
 
   uploadArtwork() {
     if (!this.artworkReady) return;
-    return this.perform('Preparing artwork upload?', () => this.prepareArtUpload(this.comparisonRequest(), {
+    return this.perform('Preparing artwork upload…', () => this.prepareArtUpload(this.comparisonRequest(), {
       selections: [], destinations: {}, bios: null, biosPlanId: null, artworkOnly: true,
     }), true);
   }
@@ -1549,7 +1562,7 @@ class RomCurator implements OnInit {
   closeArtUpload(dialog: HTMLDialogElement) {
     const review = this.artReview;
     this.artReview = null;
-    if (review?.canSubmit && dialog.returnValue === 'copy') return this.perform('Uploading reviewed files?', review.submit, true);
+    if (review?.canSubmit && dialog.returnValue === 'copy') return this.perform('Uploading reviewed files…', review.submit, true);
     return undefined;
   }
 
@@ -1566,7 +1579,7 @@ class RomCurator implements OnInit {
     } catch (error) {
       this.comparison = null;
       this.focusAfterRender('comparison-title');
-      throw `Copy could not finish. ${String(error)} Check the source and destination and compare again before retrying.`;
+      throw `Copy could not finish. ${errorMessage(error)} Check the source and destination and compare again before retrying.`;
     } finally {
       this.activeCopyId = null;
       this.copyProgress = null;
@@ -1585,7 +1598,7 @@ class RomCurator implements OnInit {
       await this.runComparison();
     } catch (error) {
       this.comparison = null;
-      throw `Copy finished, but Compare could not refresh. ${String(error)} Refresh drives if needed, then compare again.`;
+      throw `Copy finished, but Compare could not refresh. ${errorMessage(error)} Refresh drives if needed, then compare again.`;
     } finally {
       this.focusAfterRender('comparison-title');
     }
@@ -1605,7 +1618,7 @@ class RomCurator implements OnInit {
     } catch (error) {
       if (this.activeCopyId === jobId) {
         this.copyCancelPending = false;
-        this.error = `Could not request cancellation. ${String(error)} Try Cancel again and keep the SD card connected.`;
+        this.error = `Could not request cancellation. ${errorMessage(error)} Try Cancel again and keep the SD card connected.`;
       }
     } finally {
       this.change.markForCheck();
@@ -1640,20 +1653,15 @@ class RomCurator implements OnInit {
     }, true);
   }
 
-  formatBytes(bytes: number) {
-    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-    let unit = 0;
-    while (bytes >= 1024 && unit < units.length - 1) { bytes /= 1024; unit++; }
-    return `${bytes.toLocaleString(undefined, { maximumFractionDigits: unit ? 1 : 0 })} ${units[unit]}`;
-  }
+  readonly formatBytes = formatBytes;
 
-  openList(id?: string, focus = 'name') {
+  openList(id?: string) {
     this.confirmDiscard(() => {
-      void this.perform('Reading the local library…', () => this.loadList(id, focus));
+      void this.perform('Reading the local library…', () => this.loadList(id));
     });
   }
 
-  private async loadList(id?: string, focus = 'name') {
+  private async loadList(id?: string) {
     const list = this.settings.profiles.find(item => item.id === id);
     this.page = 'lists';
     this.listId = list?.id ?? null;
@@ -1671,7 +1679,7 @@ class RomCurator implements OnInit {
         this.catalogue = await this.backend.call('catalogue', { folder });
       }
     } finally {
-      this.focusAfterRender(this.hasScrapeCatalogue ? focus : 'name');
+      this.focusAfterRender('name');
     }
   }
 
@@ -1731,5 +1739,5 @@ class RomCurator implements OnInit {
 
 bootstrapApplication(RomCurator, { providers: [provideBackend()] }).catch(error => {
   const root = document.querySelector('rom-curator');
-  if (root) root.textContent = String(error);
+  if (root) root.textContent = errorMessage(error);
 });

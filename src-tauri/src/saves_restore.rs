@@ -22,7 +22,7 @@ use std::collections::BTreeSet;
 const REVIEW_AGAIN: &str = "This restore review is no longer current. Review the restore again.";
 
 /// The restore review or run in progress, if any.
-static RESTORE: Mutex<Option<ActiveCopy>> = Mutex::new(None);
+static RESTORE: JobSlot = JobSlot::new("Save restore is unavailable.", "A save restore is already running.");
 /// The latest restore review. A run consumes it.
 static RESTORE_PLAN: Mutex<Option<BoundPlan>> = Mutex::new(None);
 
@@ -33,24 +33,9 @@ struct BoundPlan {
     volume_identity: String,
 }
 
-fn start(job_id: u32) -> Outcome<Arc<AtomicBool>> {
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let mut active = RESTORE.lock().map_err(|_| "Save restore is unavailable.")?;
-    if active.is_some() {
-        return Err("A save restore is already running.".into());
-    }
-    *active = Some(ActiveCopy { id: job_id, cancelled: cancelled.clone() });
-    Ok(cancelled)
-}
-
 /// Whether a restore review or run is in progress.
 pub(crate) fn restore_active() -> bool {
-    RESTORE.lock().map_or(true, |active| active.is_some())
-}
-
-fn finish() -> Outcome<()> {
-    *RESTORE.lock().map_err(|_| "Save restore is unavailable.")? = None;
-    Ok(())
+    RESTORE.is_active()
 }
 
 fn store_plan(plan: Option<BoundPlan>) -> Outcome<()> {
@@ -87,7 +72,8 @@ pub(crate) async fn preview_save_restore(
     request: DiscoveryRequest,
     job_id: u32,
 ) -> Outcome<SaveRestorePreview> {
-    let cancelled = start(job_id)?;
+    let job = RESTORE.start(job_id)?;
+    let cancelled = job.cancelled();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         store_plan(None)?;
         let state = app.state::<State>();
@@ -136,7 +122,6 @@ pub(crate) async fn preview_save_restore(
         Ok(reviewed.preview)
     })
     .await;
-    finish()?;
     outcome.map_err(describe)?
 }
 
@@ -149,14 +134,9 @@ pub(crate) async fn run_save_restore(
     job_id: u32,
     progress: Channel<RestoreProgress>,
 ) -> Outcome<SaveRestoreReport> {
-    let cancelled = start(job_id)?;
-    let bound = match take_plan(&plan_id, &confirm_gamer_id, cross_gamer_confirmed) {
-        Ok(bound) => bound,
-        Err(error) => {
-            finish()?;
-            return Err(error);
-        }
-    };
+    let job = RESTORE.start(job_id)?;
+    let cancelled = job.cancelled();
+    let bound = take_plan(&plan_id, &confirm_gamer_id, cross_gamer_confirmed)?;
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
         let _write = state.card_write.try_lock().map_err(|_| "Another card operation is active.")?;
@@ -200,18 +180,12 @@ pub(crate) async fn run_save_restore(
         )
     })
     .await;
-    finish()?;
     outcome.map_err(describe)?
 }
 
 #[tauri::command]
 pub(crate) fn cancel_save_restore(job_id: u32) -> Outcome<bool> {
-    let active = RESTORE.lock().map_err(|_| "Save restore is unavailable.")?;
-    let Some(job) = active.as_ref().filter(|job| job.id == job_id) else {
-        return Ok(false);
-    };
-    job.cancelled.store(true, Ordering::Relaxed);
-    Ok(true)
+    RESTORE.cancel(&job_id)
 }
 
 #[cfg(test)]

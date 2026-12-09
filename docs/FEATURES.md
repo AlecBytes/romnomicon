@@ -4,6 +4,8 @@ This is the detailed reference for ROMnomicon's current features, workflows, lim
 
 ## Managed master library
 
+If the app cannot load its settings, systems or drives when it starts, Setup and Library show the error with **Try again**. Sizes are shown in decimal units throughout the app (1 GB is 1,000,000,000 bytes), the way card capacities are sold.
+
 Two pages cover the library. **Setup** holds the library location and the import flow. **Library** is where you browse the collection and run index maintenance. The app opens on Library when a library exists, otherwise on Setup.
 
 On **Setup**, choose **Create library** and select a drive root or folder on a mounted local drive. The library folder name defaults to `ROMnomicon-Library`. You can edit the name and review the full library path before creating it. If the path is already in use, choose a different name or use **Open existing library** to select a completed library directly. One library is active at a time. ROMs live in ordinary emulator-readable files under `Roms`. The adjacent `.romnomicon` folder holds the manifest, index, job staging, artwork and database backups. Keep both folders together.
@@ -84,7 +86,7 @@ For a match, the scan result lists what it found: the firmware, its version and 
 
 ### Discover saves on a card
 
-Save discovery finds a card's progress files. [Back up a card's saves](#back-up-a-cards-saves) runs it during the review, and it is also available to the backend and the web demo on its own through `discover_card_saves`. The [Saves](#saves) page browses the backups and [restores](#restore-a-save) them. [Automatic backups](#automatic-backups) use it too.
+Save discovery finds a card's progress files. [Back up a card's saves](#back-up-a-cards-saves) runs it during the review. The [Saves](#saves) page browses the backups and [restores](#restore-a-save) them. [Automatic backups](#automatic-backups) use it too.
 
 - It works only on a registered, connected card. The card is found by its card ID and the accepted Windows volume identity, and its `card.json` must still carry that ID. The firmware, version, slot and ROM folder come from the card's saved details. It never runs **Scan Card**.
 - Rules exist for OnionOS, MinUI, TortOS and generic RetroArch (with an explicitly named `retroarch.cfg`). Allium, Adam and other firmware are reported as unsupported. Up to 32 custom card-relative save folders can be added to any request. Every rule is based on upstream sources and is still pending confirmation on a real card; results say so, and warn when the card's firmware version differs from the release a rule was checked against.
@@ -260,7 +262,7 @@ Gamers belong to the active managed library and are stored in `Saves/catalog.jso
 - **Apply this policy automatically after each complete backup** needs a preview of the same limits first. It runs only after a complete backup, never after a partial or interrupted one.
 - The storage table shows each gamer's sessions, versions, stored copies and bytes, including copies no session uses (left by interrupted backups; cleanup removes them). **Check stored saves** re-reads every stored copy and reports damaged and missing ones with the saves they affect. It changes nothing.
 
-Cleanup works one gamer at a time inside the library's `Saves` folder, writes the removals before deleting anything, records a journal so an interrupted cleanup finishes next time, skips a gamer whose history has unreadable files, and never touches cards. Older ROMnomicon builds do not understand retention removals; do not use them on a cleaned library.
+Cleanup works one gamer at a time inside the library's `Saves` folder, writes the removals before deleting anything, records a journal so an interrupted cleanup finishes next time, skips a gamer whose history has unreadable files, and never touches cards. Folder files that Windows or macOS add on their own (`desktop.ini`, `Thumbs.db`, `.DS_Store` and `._` files) are ignored and never block cleanup. Older ROMnomicon builds do not understand retention removals; do not use them on a cleaned library.
 
 ## Related specifications
 

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{Read, Seek, SeekFrom, Write},
+    io::Read,
     path::Path,
 };
 use uuid::Uuid;
@@ -360,23 +360,10 @@ fn write(root: &Path, catalog: &Catalog) -> Outcome<()> {
     }
     let _dir = native::lock_dir(&dir)?;
     let bytes = serde_json::to_vec_pretty(catalog).map_err(describe)?;
-    let mut staged = native::stage(&dir.join(format!("catalog-{}.part", Uuid::new_v4())))?;
-    let result = (|| {
-        staged.write_all(&bytes).map_err(describe)?;
-        staged.sync_all().map_err(describe)?;
-        staged.seek(SeekFrom::Start(0)).map_err(describe)?;
-        let mut check = Vec::new();
-        (&mut staged).take(MAX_CATALOG_BYTES + 1).read_to_end(&mut check).map_err(describe)?;
-        if check != bytes {
-            return Err("The staged Saves catalog did not verify. Nothing was changed.".to_owned());
-        }
-        native::publish_replacement(&staged, &dir.join(CATALOG_FILE))
-    })();
-    if result.is_err() {
-        let _ = native::delete_open_file(&staged);
-    }
-    result?;
-    drop(staged);
+    let staged = native::stage(&dir.join(format!("catalog-{}.part", Uuid::new_v4())))?;
+    native::publish_verified(staged, &bytes, "The staged Saves catalog did not verify. Nothing was changed.", |staged| {
+        native::publish_replacement(staged, &dir.join(CATALOG_FILE))
+    })?;
     match find(root)? {
         Found::Catalog(_, published) if published == bytes => Ok(()),
         _ => Err("The Saves catalog changed while it was being saved. Refresh and try again.".into()),

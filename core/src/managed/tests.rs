@@ -283,6 +283,24 @@ fn recovers_verified_publication_and_never_deletes_unowned_staging() {
     assert!(reopened.recover(&|| Ok(())).unwrap().is_empty());
 }
 #[test]
+fn a_reported_item_failure_does_not_leave_an_interrupted_import() {
+    let t = tempdir().unwrap();
+    let root = t.path().join("managed");
+    mkdir(&root);
+    let mut lib = Library::create(&root).unwrap();
+    let gb = t.path().join("gb");
+    mkdir(&gb);
+    fs::write(gb.join("Kept.gb"), b"kept").unwrap();
+    fs::write(gb.join("Gone.gb"), b"gone").unwrap();
+    let plan = lib.preview(vec![gb.clone()], false, &|| Ok(()), &|_| {}).unwrap();
+    fs::remove_file(gb.join("Gone.gb")).unwrap();
+    let all = (0..plan.items.len()).collect::<Vec<_>>();
+    let result = lib.execute(&plan, &all, &|| Ok(()), &|_| {}).unwrap();
+    assert_eq!((result.imported, result.issues.len()), (1, 1));
+    // The missing source can never be retried and nothing of it was published.
+    assert!(lib.recover(&|| Ok(())).unwrap().is_empty());
+}
+#[test]
 fn interrupted_stage_can_be_retried_and_writer_is_exclusive() {
     let t = tempdir().unwrap();
     let root = t.path().join("managed");

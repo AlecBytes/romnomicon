@@ -106,18 +106,7 @@ mod tests {
     use serde_json::json;
 
     fn state(root: &Path) -> State {
-        State {
-            path: root.join("managed-settings.json"),
-            data: Mutex::new(Settings::default()),
-            mappings: Mutex::new(core::FolderMappings::default()),
-            mappings_path: root.join("folder-mappings.json"),
-            _instance: fs::File::create(root.join("instance.lock")).unwrap(),
-            copying: Mutex::new(None),
-            compare: Default::default(),
-            card_write: Mutex::new(()),
-            card_access: RwLock::new(()),
-            artwork: Mutex::new(ArtworkRegistry::default()),
-        }
+        State::for_test(root.join("managed-settings.json"), Settings::default())
     }
 
     fn bind(state: &State, id: &str) {

@@ -3,8 +3,9 @@ import { Backend, NativePlatform } from './backend/backend';
 import type { DeletePreview, ImportItem as Item, ImportPlan as Plan, ImportReport, LibraryLocation } from './backend/contracts';
 import {
   LibraryProgress, LibraryStatus, ProgressTracker, STATUS, SystemOption,
-  formatDate, gigabytes, statusHelp, statusLabel, systemName,
+  formatDate, statusHelp, statusLabel,
 } from './library-shared';
+import { errorMessage, formatBytes, systemLabel } from './ui-shared';
 
 interface ReviewGroup { id:string; name:string; dat:string|null; indices:number[]; counts:Partial<Record<string,number>>; duplicates:number; }
 interface ResultRow { id:string; name:string; selected:number; copied:number; duplicates:number; failed:number; }
@@ -54,8 +55,8 @@ export class ManagedLibrary implements OnInit {
   removeSource(i:number){this.roots.splice(i,1);this.plan=null;}
   setArt(on:boolean){this.art=on;this.plan=null;}
   readonly statuses=Object.entries(STATUS).map(([id,s])=>({id,...s}));
-  statusLabel=statusLabel; statusHelp=statusHelp; gigabytes=gigabytes; date=formatDate;
-  name(id:string){return systemName(this.systems,id);}
+  statusLabel=statusLabel; statusHelp=statusHelp; formatBytes = formatBytes; date=formatDate;
+  name(id:string){return systemLabel(this.systems,id);}
   buildReview(p:Plan){
     const groups=new Map<string,ReviewGroup>();
     p.items.forEach((item,i)=>{let g=groups.get(item.system);if(!g){g={id:item.system,name:this.name(item.system),dat:p.datasets?.[item.system]??null,indices:[],counts:{},duplicates:0};groups.set(item.system,g);}
@@ -72,7 +73,7 @@ export class ManagedLibrary implements OnInit {
   async refresh(){this.status=await this.backend.call('library_status');}
   async run(label:string,task:()=>Promise<void>){
     if(this.busy)return;this.busy=label;this.tracker.reset();this.error='';this.notes=[];this.activity.emit(label);
-    try{await task();}catch(e){this.error=String(e);}finally{this.busy='';this.activity.emit('');this.cd.markForCheck();}
+    try{await task();}catch(e){this.error=errorMessage(e);}finally{this.busy='';this.activity.emit('');this.cd.markForCheck();}
   }
   progress(){return this.tracker.sink(()=>this.cd.markForCheck());}
   async choose(create: boolean) {
@@ -97,7 +98,7 @@ export class ManagedLibrary implements OnInit {
       const preview = await this.backend.call('preview_library_creation', { parent, name });
       if (this.location === location) location.preview = preview;
     } catch (e) {
-      if (this.location === location) location.error = String(e);
+      if (this.location === location) location.error = errorMessage(e);
     } finally {
       this.cd.markForCheck();
     }
@@ -115,7 +116,7 @@ export class ManagedLibrary implements OnInit {
         try {
           await this.backend.call('create_library', { parent, name, expected: preview });
         } catch (e) {
-          location.error = String(e);
+          location.error = errorMessage(e);
           return;
         }
       } else {

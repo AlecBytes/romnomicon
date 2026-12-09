@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import type { ProgressSink } from './backend/commands';
+import { formatBytes } from './ui-shared';
 
 export type SystemOption = [string, string, string[]];
 export interface Hashes { size: number; crc: string; md5: string; sha1: string; sha256: string; }
@@ -21,11 +22,7 @@ export const STATUS: Record<string, { label: string; help: string }> = {
 };
 export const statusLabel = (s: string) => STATUS[s]?.label ?? s;
 export const statusHelp = (s: string) => STATUS[s]?.help ?? '';
-export const systemName = (systems: SystemOption[], id: string) => systems.find(s => s[0] === id)?.[1] ?? id;
 
-export function gigabytes(n: number) {
-  return n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(0) + ' MB' : Math.round(n / 1e3) + ' KB';
-}
 export function formatDate(seconds: number) { return seconds ? new Date(seconds * 1000).toLocaleString() : 'Never'; }
 
 /** Tracks progress messages from a library job: plain text or structured progress. */
@@ -75,6 +72,6 @@ export class LibraryProgress {
   readonly tracker = input.required<ProgressTracker>();
   readonly cancel = output<void>();
   readonly labelId = 'library-progress-' + Math.random().toString(36).slice(2);
-  gb = gigabytes;
+  gb = formatBytes;
   percent(p: Progress) { return Math.min(100, Math.floor(p.bytes_done * 100 / (p.bytes_total || 1))); }
 }

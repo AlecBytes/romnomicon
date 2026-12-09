@@ -69,6 +69,15 @@ describe('DemoBackend', () => {
     await expect(call.call(backend(), 'format_drive', {})).rejects.toBe('format_drive is not available in the ROMnomicon demo.');
   });
 
+  it('remembers the Library system only for the active library, like the desktop app', async () => {
+    const demo = backend();
+    const libraryId = (await demo.call('library_status')).binding!.id;
+    await expect(demo.call('remember_library_system', { libraryId: 'another-library', system: 'gb' }))
+      .rejects.toBe('The active library changed.');
+    await demo.call('remember_library_system', { libraryId, system: 'gb' });
+    expect((await demo.call('library_status')).last_system).toBe('gb');
+  });
+
   it('starts with the sample library, lists and settings', async () => {
     const demo = backend();
     const settings = await demo.call('dashboard');

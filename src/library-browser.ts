@@ -6,8 +6,9 @@ import { RomThumbnail } from './rom-thumbnail';
 import { systemArtwork } from './system-artwork';
 import {
   LibraryProgress, LibraryStatus, ProgressTracker, RecordRow, STATUS, SystemOption,
-  formatDate, gigabytes, statusHelp, statusLabel, systemName,
+  formatDate, statusHelp, statusLabel,
 } from './library-shared';
+import { errorMessage, formatBytes, systemLabel } from './ui-shared';
 
 interface SystemGroup { id: string; name: string; records: RecordRow[]; unavailable: number; bytes: number; }
 interface Evidence { reference?: { provider: string; snapshot: string } | null; dataset?: string | null; candidates?: { filename: string; strongHash: boolean }[]; }
@@ -28,7 +29,7 @@ export class LibraryBrowser implements OnInit {
   readonly statuses = Object.entries(STATUS).map(([id, s]) => ({ id, ...s }));
   readonly systemArtwork = systemArtwork;
   readonly failedLogos = new Set<string>();
-  statusLabel = statusLabel; statusHelp = statusHelp; gigabytes = gigabytes; date = formatDate;
+  statusLabel = statusLabel; statusHelp = statusHelp; formatBytes = formatBytes; date = formatDate;
 
   status: LibraryStatus | null = null;
   private artwork = new Map<string, LibraryArtworkRow>();
@@ -56,7 +57,7 @@ export class LibraryBrowser implements OnInit {
     for (const r of this.status.records) {
       const id = this.systemOf(r);
       let g = bySystem.get(id);
-      if (!g) { g = { id, name: systemName(this.systems, id), records: [], unavailable: 0, bytes: 0 }; bySystem.set(id, g); }
+      if (!g) { g = { id, name: systemLabel(this.systems, id), records: [], unavailable: 0, bytes: 0 }; bySystem.set(id, g); }
       g.records.push(r);
       g.bytes += r.files.reduce((n, f) => n + f.hashes.size, 0) || r.hashes.size;
       if (!r.available) g.unavailable++;
@@ -77,7 +78,7 @@ export class LibraryBrowser implements OnInit {
   async run(label: string, task: () => Promise<void>) {
     if (this.busy) return;
     this.busy = label; this.tracker.reset(); this.error = ''; this.activity.emit(label);
-    try { await task(); } catch (e) { this.error = String(e); }
+    try { await task(); } catch (e) { this.error = errorMessage(e); }
     finally { this.busy = ''; this.activity.emit(''); this.cd.markForCheck(); }
   }
 

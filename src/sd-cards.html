@@ -170,7 +170,7 @@
                 <p class="muted">Open a managed library to assign one.</p>
               } @else {
                 <select [attr.aria-label]="'Default ROM list for ' + title(card)" [value]="defaultListValue(card)"
-                  (change)="setDefaultList(card, $any($event.target).value)" [disabled]="!!busy || !lists.length">
+                  (change)="setDefaultList(card, $any($event.target))" [disabled]="!!busy || !lists.length">
                   <option value="">{{lists.length ? 'No default list' : 'No ROM lists yet'}}</option>
                   @for (list of lists; track list.id) {
                     <option [value]="list.id" [selected]="list.id === defaultListValue(card)">{{list.name}}</option>
@@ -205,7 +205,7 @@
                   }
                   @if (card.gamer?.shared) { <span class="badge">Shared</span> }
                 </p>
-                <select [attr.aria-label]="'Gamer for ' + title(card)" (change)="setGamer(card, $any($event.target).value)" [disabled]="!!busy">
+                <select [attr.aria-label]="'Gamer for ' + title(card)" (change)="setGamer(card, $any($event.target))" [disabled]="!!busy">
                   @if (card.gamer?.gamerId && card.gamer?.state !== 'ok') {
                     <option value="__current__" disabled selected>{{card.gamer?.name ?? 'Missing gamer'}} ({{card.gamer?.state === 'archived' ? 'archived' : card.gamer?.state === 'missing' ? 'missing' : 'unavailable'}})</option>
                   }
@@ -217,10 +217,10 @@
                 @if (gamerWarning(card); as warning) { <small class="setup-note error">{{warning}}</small> }
                 @if (!assignableGamers.length) { <small class="muted">Add gamers in Settings.</small> }
                 <label class="card-gamer-check"><input type="checkbox" [checked]="!!card.gamer?.shared" [disabled]="!!busy"
-                  (change)="setShared(card, $any($event.target).checked)"> Shared card (manual backups only)</label>
+                  (change)="setShared(card, $any($event.target))"> Shared card (manual backups only)</label>
                 <label class="card-gamer-check"><input type="checkbox" [checked]="(card.gamer?.autoBackup ?? 'off') !== 'off'"
                   [disabled]="!!busy || (!canAutoBackup(card) && (card.gamer?.autoBackup ?? 'off') === 'off')"
-                  (change)="setAutoBackup(card, $any($event.target).checked)"> Allow automatic backups</label>
+                  (change)="setAutoBackup(card, $any($event.target).checked, $any($event.target))"> Allow automatic backups</label>
                 @if (autoBackupNote(card); as note) {
                   <small class="setup-note error">{{note}}</small>
                   @if (card.gamer?.autoBackup === 'needsConfirmation') {

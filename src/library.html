@@ -71,7 +71,7 @@
     <div class="message error setup-confirm" role="alertdialog" aria-labelledby="delete-library-title">
       <h3 id="delete-library-title">Permanently delete this library?</h3>
       <p class="folder-path">{{d.root}}</p>
-      <p>This deletes <strong>{{d.rom_files}}</strong> ROM files in <code>Roms</code> and <strong>{{d.metadata_files}}</strong> files in <code>.romnomicon</code> (the index, saved lists, imported artwork and backups), {{gigabytes(d.bytes)}} in total. They are not moved to the Recycle Bin and cannot be recovered.</p>
+      <p>This deletes <strong>{{d.rom_files}}</strong> ROM files in <code>Roms</code> and <strong>{{d.metadata_files}}</strong> files in <code>.romnomicon</code> (the index, saved lists, imported artwork and backups), {{formatBytes(d.bytes)}} in total. They are not moved to the Recycle Bin and cannot be recovered.</p>
       <p>Your source folders are not affected. If you have removed any original ROMs since importing them, these copies may be the only ones left.</p>
       @if(d.kept.length){<p>Other items in this folder are kept: {{d.kept.join(', ')}}.</p>}
       <label><input type="checkbox" [disabled]="!!busy" [checked]="deleteAcknowledged" (change)="deleteAcknowledged=$any($event.target).checked"> I understand these files will be permanently deleted.</label>
@@ -165,7 +165,7 @@
     </div>
 
     <div class="step-footer">
-      <div><strong>{{selectedTotal}} of {{p.items.length}} selected</strong><small class="muted">Needs up to {{gigabytes(required)}} of new space · {{gigabytes(p.free)}} free @if(required>p.free){<span class="amber">· not enough space</span>}</small></div>
+      <div><strong>{{selectedTotal}} of {{p.items.length}} selected</strong><small class="muted">Needs up to {{formatBytes(required)}} of new space · {{formatBytes(p.free)}} free @if(required>p.free){<span class="amber">· not enough space</span>}</small></div>
       <div class="actions">
         <button type="button" [disabled]="!!busy" (click)="stage='sources'">Back</button>
         <button type="button" class="primary" [disabled]="!!busy || !selection.size || required>p.free" (click)="commit()">Import {{selection.size}} {{selection.size===1?'ROM':'ROMs'}}</button>

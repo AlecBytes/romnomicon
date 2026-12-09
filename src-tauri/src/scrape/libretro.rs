@@ -1,6 +1,6 @@
 use std::collections::HashMap;
-use std::fs::{self, OpenOptions};
-use std::io::{Read, Write};
+use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -557,18 +557,9 @@ fn save_index(path: &Path, names: &Index) {
     if fs::create_dir_all(directory).is_err() {
         return;
     }
-    let temporary = directory.join(format!("{}.partial", uuid::Uuid::new_v4()));
-    let Ok(mut file) = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temporary)
-    else {
-        return;
-    };
-    let result = serde_json::to_writer(&mut file, names).is_ok() && file.flush().is_ok();
-    drop(file);
-    if !result || fs::rename(&temporary, path).is_err() {
-        let _ = fs::remove_file(&temporary);
+    // The index is a cache: a failed write only means fetching it again later.
+    if let Ok(bytes) = serde_json::to_vec(names) {
+        let _ = crate::fsutil::write_atomic(path, &bytes);
     }
 }
 

@@ -14,19 +14,6 @@ use rom_curator_core::saves::backup::{
 };
 use rom_curator_core::saves::{discover, CardLayout, Discovery, DiscoveryRequest};
 
-/// The save discovery in progress, if any, with its cancellation flag.
-static DISCOVERY: Mutex<Option<ActiveCopy>> = Mutex::new(None);
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct CardSaveDiscovery {
-    card_id: String,
-    card_name: String,
-    volume_identity: String,
-    root: PathBuf,
-    discovery: Discovery,
-}
-
 /// The mounted root, volume identity and portable record of a registered card.
 pub(crate) fn registered_card(
     registry: &BTreeMap<String, CardBinding>,
@@ -63,59 +50,6 @@ pub(crate) fn card_layout(record: &core::CardRecord) -> CardLayout {
     }
 }
 
-#[tauri::command]
-pub(crate) async fn discover_card_saves(
-    app: AppHandle,
-    card_id: String,
-    request: DiscoveryRequest,
-    job_id: u32,
-) -> Outcome<CardSaveDiscovery> {
-    let cancelled = Arc::new(AtomicBool::new(false));
-    {
-        let mut active = DISCOVERY.lock().map_err(|_| "Save discovery is unavailable.")?;
-        if active.is_some() {
-            return Err("Save discovery is already running.".into());
-        }
-        *active = Some(ActiveCopy { id: job_id, cancelled: cancelled.clone() });
-    }
-    let outcome = tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<State>();
-        let _access = state.card_access()?;
-        let settings = state.snapshot()?;
-        let (root, identity, record) =
-            registered_card(&settings.cards, &card_id, &native::mounted_drives(), core::cards::inspect)?;
-        let reference = request.verify_roms.then(managed::open_reference).and_then(Result::ok);
-        let check = || {
-            if cancelled.load(Ordering::Relaxed) {
-                return Err("Save discovery cancelled.".into());
-            }
-            check_card(&root, &identity)
-        };
-        let discovery = discover(&root, &card_layout(&record), &request, reference.as_ref(), &check)?;
-        check()?;
-        Ok(CardSaveDiscovery {
-            card_id,
-            card_name: record.name,
-            volume_identity: identity,
-            root,
-            discovery,
-        })
-    })
-    .await;
-    *DISCOVERY.lock().map_err(|_| "Save discovery is unavailable.")? = None;
-    outcome.map_err(describe)?
-}
-
-#[tauri::command]
-pub(crate) fn cancel_save_discovery(job_id: u32) -> Outcome<bool> {
-    let active = DISCOVERY.lock().map_err(|_| "Save discovery is unavailable.")?;
-    let Some(job) = active.as_ref().filter(|job| job.id == job_id) else {
-        return Ok(false);
-    };
-    job.cancelled.store(true, Ordering::Relaxed);
-    Ok(true)
-}
-
 // ----- Manual save backups (see `core::saves::backup`) -----
 //
 // A backup is reviewed first: `preview_save_backup` resolves the gamer, runs a
@@ -125,7 +59,7 @@ pub(crate) fn cancel_save_discovery(job_id: u32) -> Outcome<bool> {
 // before reading anything. The card is never written.
 
 /// The save backup or backup review in progress, if any.
-static BACKUP: Mutex<Option<ActiveCopy>> = Mutex::new(None);
+static BACKUP: JobSlot = JobSlot::new("Save backup is unavailable.", "A save backup is already running.");
 /// The latest reviewed backup. A run consumes it.
 static BACKUP_PLAN: Mutex<Option<BackupPlan>> = Mutex::new(None);
 
@@ -205,22 +139,12 @@ pub(crate) fn source_card(record: &core::CardRecord) -> SourceCard {
 
 /// Whether a manual or automatic backup (or backup review) is in progress.
 pub(crate) fn backup_active() -> bool {
-    BACKUP.lock().map_or(true, |active| active.is_some())
+    BACKUP.is_active()
 }
 
-pub(crate) fn start_backup(job_id: u32) -> Outcome<Arc<AtomicBool>> {
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let mut active = BACKUP.lock().map_err(|_| "Save backup is unavailable.")?;
-    if active.is_some() {
-        return Err("A save backup is already running.".into());
-    }
-    *active = Some(ActiveCopy { id: job_id, cancelled: cancelled.clone() });
-    Ok(cancelled)
-}
-
-pub(crate) fn finish_backup() -> Outcome<()> {
-    *BACKUP.lock().map_err(|_| "Save backup is unavailable.")? = None;
-    Ok(())
+/// Claims the one backup slot, shared by manual and automatic backups.
+pub(crate) fn start_backup(job_id: u32) -> Outcome<Job<'static, u32>> {
+    BACKUP.start(job_id)
 }
 
 #[tauri::command]
@@ -231,7 +155,8 @@ pub(crate) async fn preview_save_backup(
     request: DiscoveryRequest,
     job_id: u32,
 ) -> Outcome<SaveBackupPreview> {
-    let cancelled = start_backup(job_id)?;
+    let job = start_backup(job_id)?;
+    let cancelled = job.cancelled();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
         let _access = state.card_access()?;
@@ -293,7 +218,6 @@ pub(crate) async fn preview_save_backup(
         Ok(preview)
     })
     .await;
-    finish_backup()?;
     outcome.map_err(describe)?
 }
 
@@ -318,14 +242,9 @@ pub(crate) async fn run_save_backup(
     job_id: u32,
     progress: Channel<BackupProgress>,
 ) -> Outcome<Session> {
-    let cancelled = start_backup(job_id)?;
-    let plan = match take_plan(&plan_id, &gamer_id) {
-        Ok(plan) => plan,
-        Err(error) => {
-            finish_backup()?;
-            return Err(error);
-        }
-    };
+    let job = start_backup(job_id)?;
+    let cancelled = job.cancelled();
+    let plan = take_plan(&plan_id, &gamer_id)?;
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
         let _access = state.card_access()?;
@@ -367,29 +286,23 @@ pub(crate) async fn run_save_backup(
         Ok(session)
     })
     .await;
-    finish_backup()?;
     outcome.map_err(describe)?
 }
 
 #[tauri::command]
 pub(crate) fn cancel_save_backup(job_id: u32) -> Outcome<bool> {
-    let active = BACKUP.lock().map_err(|_| "Save backup is unavailable.")?;
-    let Some(job) = active.as_ref().filter(|job| job.id == job_id) else {
-        return Ok(false);
-    };
-    job.cancelled.store(true, Ordering::Relaxed);
-    Ok(true)
+    BACKUP.cancel(&job_id)
 }
 
 /// Committed backup sessions from one card in the active library, newest first.
 #[tauri::command]
-pub(crate) fn card_save_backups(state: tauri::State<'_, State>, card_id: String) -> Outcome<History> {
-    let _access = state
-        .card_access
-        .try_read()
-        .map_err(|_| "Finish the active library or card job, then try again.")?;
-    let lib = managed::active(&state.snapshot()?)?;
-    backup::history(&lib.binding.root, &lib.binding.id, Some(&card_id))
+pub(crate) async fn card_save_backups(app: AppHandle, card_id: String) -> Outcome<History> {
+    blocking(app, move |state| {
+        let _access = state.card_access()?;
+        let lib = managed::active(&state.snapshot()?)?;
+        backup::history(&lib.binding.root, &lib.binding.id, Some(&card_id))
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -572,10 +485,5 @@ mod tests {
     #[test]
     fn cancelling_an_unknown_backup_reports_false() {
         assert!(!cancel_save_backup(987_654).unwrap());
-    }
-
-    #[test]
-    fn cancelling_an_unknown_job_reports_false() {
-        assert!(!cancel_save_discovery(987_654).unwrap());
     }
 }

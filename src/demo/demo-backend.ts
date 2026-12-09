@@ -17,12 +17,12 @@ import { DemoSaveAutomation } from './demo-save-automation';
 import { DemoSaveBackups } from './demo-save-backups';
 import { DemoSavesLibrary } from './demo-saves-library';
 import { DemoSaveRestore } from './demo-save-restore';
-import { checkDemoSaveRequest, demoSaveDiscovery } from './demo-saves';
 import {
   DemoState, nameKey, nowIso, systemById, systemCatalogue, systemIds,
   type DemoCard, type DemoDirectory, type DemoEntry, type DemoFile,
 } from './demo-state';
 import type { SeedImportFile } from './seed-types';
+import { stem } from '../ui-shared';
 
 type Handler<K extends CommandName> = (args: ArgsOf<K>) => ResultOf<K> | Promise<ResultOf<K>>;
 /** Every command must have a simulation; a missing one is a compile error. */
@@ -94,11 +94,6 @@ function fail(message: string): never {
 }
 
 const titleOf = (system: string) => systemById.get(system)?.label ?? system;
-const stem = (item: string) => {
-  const file = item.slice(item.lastIndexOf('/') + 1);
-  const dot = file.lastIndexOf('.');
-  return dot > 0 ? file.slice(0, dot) : file;
-};
 
 /**
  * Browser-only backend for the web demo. Every command acts on an in-memory
@@ -389,7 +384,8 @@ export class DemoBackend extends Backend {
       return this.state.settings.library_display;
     },
     remember_library_system: ({ libraryId, system }) => {
-      if (libraryId === this.state.library?.id) this.state.lastSystems.set(libraryId, system);
+      if (libraryId !== this.state.library?.id) fail('The active library changed.');
+      if (this.state.settings.library_display.rememberLastSystem) this.state.lastSystems.set(libraryId, system);
     },
     reference_status: () => this.state.referenceStatus,
     firmware_artwork_defaults: () => FIRMWARE_ARTWORK_DEFAULTS,
@@ -554,27 +550,6 @@ export class DemoBackend extends Backend {
     },
     cancel_firmware_scan: ({ jobId }) => this.cancelJob('firmware', jobId),
     scan_folder_layout: ({ root, identity }) => this.layout(this.state.mountedCard(root, identity)),
-
-    // ----- Save discovery (read-only) -----
-    discover_card_saves: async ({ cardId, request, jobId }) => {
-      const card = this.state.cardById(cardId);
-      if (!card?.registered) fail('Register this card on this PC before looking for its saves.');
-      if (!card.mounted || !card.volume) fail('This card is not connected. Insert it and refresh the card list.');
-      checkDemoSaveRequest(request);
-      if (this.running('saves')) fail('Save discovery is already running.');
-      const { job, done } = this.startJob('saves', jobId);
-      try {
-        for (let step = 0; step < 4; step++) {
-          await this.pause(this.timing.stepMs);
-          if (job.cancelled) fail('Save discovery cancelled.');
-        }
-        const discovery = demoSaveDiscovery(card);
-        return { cardId, cardName: card.record?.name ?? '', volumeIdentity: card.volume.identity, root: card.volume.root, discovery };
-      } finally {
-        done();
-      }
-    },
-    cancel_save_discovery: ({ jobId }) => this.cancelJob('saves', jobId),
 
     // ----- Manual save backups (simulated history; nothing touches a disk) -----
     preview_save_backup: async ({ cardId, gamerId, request, jobId }) => {

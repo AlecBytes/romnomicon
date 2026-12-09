@@ -1,5 +1,6 @@
 /**
- * Read-only save discovery on a registered SD card (`discover_card_saves`).
+ * Read-only save discovery on a registered SD card, run by the save backup,
+ * restore and automatic backup commands.
  * These shapes mirror `core::saves` in the Rust core. Paths are card-relative.
  * A ROM `identity` is set only when the ROM's bytes matched the reference data;
  * filenames never identify a game across devices.
@@ -80,4 +81,3 @@ export interface SaveDiscovery {
   files: SaveFile[]; truncated: boolean; romInventory: RomInventoryReport; warnings: string[]; issues: string[];
 }
 
-export interface CardSaveDiscovery { cardId: string; cardName: string; volumeIdentity: string; root: string; discovery: SaveDiscovery; }

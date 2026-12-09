@@ -28,13 +28,13 @@
 //! lock for [`annotate`], [`associate`] and [`remove_versions`]. [`export`]
 //! writes only into the owner's chosen folder and never replaces a file.
 use super::backup::{
-    self, canonical_uuid, catalog_gamer, clear_staging, ensure_dir, gamer_dir, hash_file, lineage, load_sessions,
-    read_record, valid_sha, EntryOutcome, Session, SessionEntry, SessionStatus, SessionSummary, SourceCard,
+    self, canonical_uuid, catalog_gamer, gamer_dir, ready_gamers, GamerFolders, hash_file, lineage, load_sessions,
+    read_versioned, record_id, record_names, valid_sha, EntryOutcome, Session, SessionEntry, SessionStatus, SessionSummary, SourceCard,
 };
 use super::{MatchConfidence, MatchStatus, RomIdentity, SaveKind};
 use crate::bios::Firmware;
 use crate::cards::CardSlot;
-use crate::gamers::{self, Gamer, StoreState, SAVES_DIR};
+use crate::gamers::SAVES_DIR;
 use crate::native::{self, describe, Entry as Found, Outcome};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -167,67 +167,26 @@ fn validate_edit(edit: &Edit) -> Outcome<()> {
 /// Reads one gamer's edits in fold order. Unreadable, newer or misplaced edit
 /// files are reported and skipped; nothing is changed or created.
 fn load_edits(library_root: &Path, gamer_id: &str) -> (Vec<Edit>, Vec<String>) {
-    let gamer = gamer_dir(library_root, gamer_id);
-    let dir = gamer.join("edits");
     let mut edits = Vec::new();
     let mut issues = Vec::new();
-    for (path, label) in [(&gamer, gamer_id.to_owned()), (&dir, format!("{gamer_id}/edits"))] {
-        match fs::symlink_metadata(path) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return (edits, issues),
-            Err(error) => {
-                issues.push(format!("Saves/{label} could not be read ({}); its edits were skipped.", describe(error)));
-                return (edits, issues);
-            }
-            Ok(meta) if native::is_link(&meta) || !meta.is_dir() => {
-                issues.push(format!("Saves/{label} is a link or not a folder; its edits were skipped."));
-                return (edits, issues);
-            }
-            Ok(_) => {}
-        }
-    }
-    let mut names = Vec::new();
-    match fs::read_dir(&dir) {
-        Ok(items) => {
-            for item in items {
-                match item {
-                    Ok(item) => names.push(item.file_name().to_string_lossy().into_owned()),
-                    Err(error) => issues.push(format!("Saves/{gamer_id}/edits could not be listed ({}).", describe(error))),
-                }
-            }
-        }
+    let names = match record_names(library_root, gamer_id, "edits", &mut issues) {
+        Ok(names) => names,
         Err(error) => {
-            issues.push(format!("Saves/{gamer_id}/edits could not be read ({}); its edits were skipped.", describe(error)));
+            issues.push(format!("{error}; its edits were skipped."));
             return (edits, issues);
         }
-    }
-    names.sort();
+    };
+    let dir = gamer_dir(library_root, gamer_id).join("edits");
     for name in names {
         let label = format!("Saves/{gamer_id}/edits/{name}");
-        let Some(id) = name.strip_suffix(".json").filter(|id| canonical_uuid(id)) else {
+        let Some(id) = record_id(&name) else {
             issues.push(format!("{label} is not a ROMnomicon edit and was ignored."));
             continue;
         };
-        let bytes = match read_record(&dir.join(&name), MAX_EDIT_BYTES) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                issues.push(format!("{label} could not be read ({error}); it was skipped."));
-                continue;
-            }
-        };
-        let version = serde_json::from_slice::<serde_json::Value>(&bytes)
-            .ok()
-            .and_then(|value| value.get("version").and_then(|v| v.as_u64()));
-        if version.is_some_and(|version| version > u64::from(EDIT_VERSION)) {
-            issues.push(format!("{label} was written by a newer ROMnomicon; it was preserved and skipped."));
-            continue;
-        }
-        match serde_json::from_slice::<Edit>(&bytes)
-            .map_err(describe)
-            .and_then(|edit| validate_edit(&edit).map(|()| edit))
-        {
+        match read_versioned(&dir.join(&name), &label, MAX_EDIT_BYTES, EDIT_VERSION, validate_edit) {
             Ok(edit) if edit.id == id && edit.gamer_id == gamer_id => edits.push(edit),
             Ok(_) => issues.push(format!("{label} belongs to another edit or gamer; it was skipped.")),
-            Err(error) => issues.push(format!("{label} is invalid ({error}); it was preserved and skipped.")),
+            Err(issue) => issues.push(issue),
         }
     }
     edits.sort_by(|a, b| (a.at_ms, &a.id).cmp(&(b.at_ms, &b.id)));
@@ -556,12 +515,14 @@ fn base_name(path: &str) -> &str {
 }
 
 /// The library ROM a verified identity names: by SHA-1 when known, else by
-/// system and reference name.
+/// system and reference name among ROMs whose SHA-1 is unknown.
 fn resolve_rom(identity: &RomIdentity, roms: &[AvailableRom]) -> Option<LibraryRom> {
     let same_system = || roms.iter().filter(|rom| rom.rom.system == identity.system);
     same_system()
         .find(|rom| rom.sha1.as_deref().is_some_and(|sha| sha.eq_ignore_ascii_case(&identity.sha1)))
-        .or_else(|| same_system().find(|rom| stem(&rom.rom.path) == identity.reference_name))
+        .or_else(|| {
+            same_system().find(|rom| rom.sha1.is_none() && stem(&rom.rom.path) == identity.reference_name)
+        })
         .map(|rom| rom.rom.clone())
 }
 
@@ -706,22 +667,15 @@ pub(crate) fn derive(gamer_id: &str, sessions: &[Session], edits: &[Edit], roms:
 
 // ----- Loading -----
 
-/// The ready catalog's gamers; `None` without a catalog.
-fn ready_gamers(library_root: &Path, library_id: &str) -> Outcome<Option<Vec<Gamer>>> {
-    let status = gamers::status(library_root, library_id)?;
-    match status.state {
-        StoreState::Ready => Ok(Some(status.gamers)),
-        StoreState::Missing => Ok(None),
-        StoreState::ForeignLibrary => {
-            Err("The library's Saves catalog belongs to another library. Review it in Settings > Gamers.".into())
-        }
-        _ => Err(status.error.unwrap_or_else(|| "The Saves catalog is unavailable.".into())),
-    }
-}
-
+#[derive(Default)]
 pub(crate) struct GamerHistory {
     pub(crate) sessions: Vec<Session>,
     pub(crate) edits: Vec<Edit>,
+}
+
+/// The message for a gamer whose save folders could not be listed at all.
+pub(crate) fn unreadable_gamer(name: &str, error: &str) -> String {
+    format!("{name}'s save history could not be read ({error}); it was skipped.")
 }
 
 /// One gamer's committed sessions and edits; unreadable files are added to `issues`.
@@ -764,7 +718,12 @@ pub fn overview(scope: &Scope<'_>) -> Outcome<SavesOverview> {
     let mut histories = Vec::new();
     let mut restores = Vec::new();
     for gamer in &catalog {
-        histories.push(load_gamer(scope.library_root, &gamer.id, &mut result.issues)?);
+        // One unreadable gamer folder must not hide everyone else's saves.
+        let history = load_gamer(scope.library_root, &gamer.id, &mut result.issues).unwrap_or_else(|error| {
+            result.issues.push(unreadable_gamer(&gamer.name, &error));
+            GamerHistory::default()
+        });
+        histories.push(history);
         let (found, issues) = super::restore::load_summaries(scope.library_root, scope.library_id, &gamer.id);
         restores.extend(found);
         result.issues.extend(issues);
@@ -886,35 +845,10 @@ pub(crate) fn write_edit(scope: &Scope<'_>, gamer_id: &str, existing: &[Edit], c
         change,
     };
     validate_edit(&edit)?;
-    let mut bytes = serde_json::to_vec_pretty(&edit).map_err(describe)?;
-    bytes.push(b'\n');
-
-    let mut guards = native::lock_path(&scope.library_root.join(SAVES_DIR))?;
-    let gamer = gamer_dir(scope.library_root, gamer_id);
-    guards.push(ensure_dir(&gamer)?);
-    let edits = gamer.join("edits");
-    let staging = gamer.join("staging");
-    for dir in [&edits, &staging] {
-        guards.push(ensure_dir(dir)?);
-    }
-    clear_staging(&staging)?;
-    let mut staged = native::stage(&staging.join(format!("{}.part", Uuid::new_v4())))?;
-    let result = (|| {
-        backup::fault("edit-write")?;
-        staged.write_all(&bytes).map_err(describe)?;
-        staged.sync_all().map_err(describe)?;
-        staged.seek(SeekFrom::Start(0)).map_err(describe)?;
-        let mut check = Vec::new();
-        (&mut staged).take(MAX_EDIT_BYTES + 1).read_to_end(&mut check).map_err(describe)?;
-        if check != bytes {
-            return Err("The change did not verify on the library drive.".to_owned());
-        }
-        native::publish(&staged, &edits.join(format!("{}.json", edit.id)))
-    })();
-    if result.is_err() {
-        let _ = native::delete_open_file(&staged);
-    }
-    result.map_err(|error| format!("The change could not be saved ({error}). Nothing was changed."))?;
+    let folders = GamerFolders::open(scope.library_root, gamer_id, &["edits"])?;
+    folders
+        .publish_record("edits", &format!("{}.json", edit.id), &edit, "edit-write", "The change did not verify on the library drive.")
+        .map_err(|error| format!("The change could not be saved ({error}). Nothing was changed."))?;
     Ok(edit)
 }
 

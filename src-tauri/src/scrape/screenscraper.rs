@@ -519,9 +519,10 @@ fn choose_image<'a>(
     game.images
         .iter()
         .filter_map(|image| {
+            // Disc-specific images must show the ROM's own disc.
             if image
                 .medium_number
-                .is_some_and(|number| number != 1 || game.medium_number.unwrap_or(1) != 1)
+                .is_some_and(|number| number != game.medium_number.unwrap_or(1))
             {
                 return None;
             }
@@ -547,6 +548,27 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn disc_images_match_the_rom_disc() {
+        let image = |medium_number| GameImage {
+            kind: "support-2D".into(),
+            region: Some("us".into()),
+            medium_number,
+        };
+        let game = |medium_number| GameMatch {
+            id: 1,
+            titles: Vec::new(),
+            regions: vec!["us".into()],
+            medium_number,
+            images: vec![image(Some(1)), image(Some(2))],
+        };
+        for (disc, expected) in [(Some(1), 1), (Some(2), 2), (None, 1)] {
+            let game = game(disc);
+            let chosen = choose_image(&game, Media::Cartridge, "rom", false).unwrap();
+            assert_eq!(chosen.medium_number, Some(expected));
+        }
+    }
 
     fn http_response(status: u16, body: impl Into<Vec<u8>>) -> HttpResponse {
         HttpResponse {

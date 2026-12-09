@@ -137,7 +137,7 @@
                       <strong>{{group.primary.name}}</strong>
                       <small class="muted">
                         {{kindLabel(group.primary.kind)}}{{slotLabel(group.primary) ? ' · ' + slotLabel(group.primary) : ''}}{{companions(group) ? ' · with ' + companions(group) : ''}}
-                        · {{formatSize(group.size)}}
+                        · {{formatBytes(group.size)}}
                         @if (group.primary.subprofile) { · {{group.primary.subprofile === 'inactive' ? 'inactive profile' : group.primary.subprofile + ' profile'}} }
                       </small>
                     </span>
@@ -146,8 +146,8 @@
                 </li>
               }
             </ul>
-            <p class="backup-summary">{{selectedGroups.length}} of {{groups.length}} selected · {{selectedFiles}} {{selectedFiles === 1 ? 'file' : 'files'}} · {{formatSize(selectedBytes)}}
-              @if (preview.availableBytes !== null) { · {{formatSize(preview.availableBytes)}} free in the library }</p>
+            <p class="backup-summary">{{selectedGroups.length}} of {{groups.length}} selected · {{selectedFiles}} {{selectedFiles === 1 ? 'file' : 'files'}} · {{formatBytes(selectedBytes)}}
+              @if (preview.availableBytes !== null) { · {{formatBytes(preview.availableBytes)}} free in the library }</p>
             <div class="dialog-actions">
               <button type="button" (click)="back()">Back</button>
               <button type="submit" value="cancel">Cancel</button>
@@ -160,7 +160,7 @@
       @case ('running') {
         <div class="scan-progress" role="status">
           <progress aria-label="Files backed up" [value]="progress?.done ?? 0" [max]="progress?.total || 1"></progress>
-          <span>{{progress?.done ?? 0}} of {{progress?.total ?? 0}} files · {{formatSize(progress?.bytes ?? 0)}} copied</span>
+          <span>{{progress?.done ?? 0}} of {{progress?.total ?? 0}} files · {{formatBytes(progress?.bytes ?? 0)}} copied</span>
           @if (progress?.path) { <small class="muted backup-path">{{progress?.path}}</small> }
         </div>
         @if (error) { <p class="message error" role="alert">{{error}}</p> }
@@ -180,7 +180,7 @@
             <div><dt>Failed</dt><dd>{{report.counts.failed}}</dd></div>
             <div><dt>Missing from card</dt><dd>{{report.counts.missing}}</dd></div>
             <div><dt>Not copied</dt><dd>{{report.counts.notCopied}}</dd></div>
-            <div><dt>Copied</dt><dd>{{formatSize(report.bytesCopied)}}</dd></div>
+            <div><dt>Copied</dt><dd>{{formatBytes(report.bytesCopied)}}</dd></div>
             <div><dt>Not selected</dt><dd>{{report.counts.notSelected}}</dd></div>
           </dl>
           @for (section of [{ outcome: 'failed', title: 'Could not be copied' }, { outcome: 'notCopied', title: 'Not copied before the backup stopped' }, { outcome: 'missing', title: 'No longer on the card (earlier versions are kept)' }]; track section.outcome) {

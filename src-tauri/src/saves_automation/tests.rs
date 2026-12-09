@@ -406,10 +406,11 @@ fn automatic_backups_commit_automatic_sessions_and_ejection_interrupts_them() {
 #[test]
 fn a_manual_backup_makes_automatic_attempts_wait() {
     // The backup slot is shared, so an automatic attempt sees a manual job and the other way round.
-    saves::start_backup(123_456).unwrap();
+    let manual = saves::start_backup(123_456).unwrap();
     assert!(saves::backup_active());
     assert!(saves::start_backup(AUTO_JOB).is_err());
-    saves::finish_backup().unwrap();
+    drop(manual);
+    assert!(!saves::backup_active());
     assert!(!saves_restore::restore_active());
 }
 

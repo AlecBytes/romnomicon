@@ -289,13 +289,6 @@ pub(crate) struct GamersOverview {
     warning: Option<String>,
 }
 
-fn library_access(state: &State) -> Outcome<std::sync::RwLockReadGuard<'_, ()>> {
-    state
-        .card_access
-        .try_read()
-        .map_err(|_| "Finish the active library or card job, then try again.".into())
-}
-
 fn overview(state: &State) -> Outcome<GamersOverview> {
     let settings = state.snapshot()?;
     let Some(binding) = settings.managed.as_ref() else {
@@ -331,65 +324,86 @@ fn overview(state: &State) -> Outcome<GamersOverview> {
 
 /// Runs a catalog write on the active library under the library writer lock.
 fn write_catalog<T>(state: &State, write: impl FnOnce(&Path, &str) -> Outcome<T>) -> Outcome<T> {
-    let _access = library_access(state)?;
+    let _access = state.card_access()?;
     let lib = managed::active(&state.snapshot()?)?;
     let _writer = lib.writer()?;
     write(&lib.binding.root, &lib.binding.id)
 }
 
 #[tauri::command]
-pub(crate) fn list_gamers(state: tauri::State<'_, State>) -> Outcome<GamersOverview> {
-    let _access = library_access(&state)?;
-    overview(&state)
+pub(crate) async fn list_gamers(app: AppHandle) -> Outcome<GamersOverview> {
+    blocking(app, |state| {
+        let _access = state.card_access()?;
+        overview(state)
+    })
+    .await
 }
 
 #[tauri::command]
-pub(crate) fn create_gamer(state: tauri::State<'_, State>, draft: GamerDraft) -> Outcome<GamersOverview> {
-    write_catalog(&state, |root, library| store::create_gamer(root, library, &draft))?;
-    overview(&state)
+pub(crate) async fn create_gamer(app: AppHandle, draft: GamerDraft) -> Outcome<GamersOverview> {
+    blocking(app, move |state| {
+        write_catalog(state, |root, library| store::create_gamer(root, library, &draft))?;
+        overview(state)
+    })
+    .await
 }
 
 #[tauri::command]
-pub(crate) fn update_gamer(state: tauri::State<'_, State>, id: String, draft: GamerDraft) -> Outcome<GamersOverview> {
-    write_catalog(&state, |root, library| store::update_gamer(root, library, &id, &draft))?;
-    overview(&state)
+pub(crate) async fn update_gamer(app: AppHandle, id: String, draft: GamerDraft) -> Outcome<GamersOverview> {
+    blocking(app, move |state| {
+        write_catalog(state, |root, library| store::update_gamer(root, library, &id, &draft))?;
+        overview(state)
+    })
+    .await
 }
 
 #[tauri::command]
-pub(crate) fn archive_gamer(state: tauri::State<'_, State>, id: String) -> Outcome<GamersOverview> {
-    let library = write_catalog(&state, |root, library| {
-        store::set_archived(root, library, &id, true).map(|_| library.to_owned())
-    })?;
-    let disabled = state.update(|settings| {
-        disable_auto_backups(settings, &library, &id);
-        Ok(())
-    });
-    let mut result = overview(&state)?;
-    if let Err(error) = disabled {
-        result.warning = Some(format!(
-            "The gamer was archived, but their cards' automatic-backup choices could not be cleared: {error}. They stay blocked while the gamer is archived."
-        ));
-    }
-    Ok(result)
+pub(crate) async fn archive_gamer(app: AppHandle, id: String) -> Outcome<GamersOverview> {
+    blocking(app, move |state| {
+        let library = write_catalog(state, |root, library| {
+            store::set_archived(root, library, &id, true).map(|_| library.to_owned())
+        })?;
+        let disabled = state.update(|settings| {
+            disable_auto_backups(settings, &library, &id);
+            Ok(())
+        });
+        let mut result = overview(state)?;
+        if let Err(error) = disabled {
+            result.warning = Some(format!(
+                "The gamer was archived, but their cards' automatic-backup choices could not be cleared: {error}. They stay blocked while the gamer is archived."
+            ));
+        }
+        Ok(result)
+    })
+    .await
 }
 
 #[tauri::command]
-pub(crate) fn restore_gamer(state: tauri::State<'_, State>, id: String) -> Outcome<GamersOverview> {
-    write_catalog(&state, |root, library| store::set_archived(root, library, &id, false))?;
-    overview(&state)
+pub(crate) async fn restore_gamer(app: AppHandle, id: String) -> Outcome<GamersOverview> {
+    blocking(app, move |state| {
+        write_catalog(state, |root, library| store::set_archived(root, library, &id, false))?;
+        overview(state)
+    })
+    .await
 }
 
 #[tauri::command]
-pub(crate) fn preview_saves_reattach(state: tauri::State<'_, State>) -> Outcome<ReattachPreview> {
-    let _access = library_access(&state)?;
-    let lib = managed::active(&state.snapshot()?)?;
-    store::reattach_preview(&lib.binding.root, &lib.binding.id)
+pub(crate) async fn preview_saves_reattach(app: AppHandle) -> Outcome<ReattachPreview> {
+    blocking(app, |state| {
+        let _access = state.card_access()?;
+        let lib = managed::active(&state.snapshot()?)?;
+        store::reattach_preview(&lib.binding.root, &lib.binding.id)
+    })
+    .await
 }
 
 #[tauri::command]
-pub(crate) fn reattach_saves(state: tauri::State<'_, State>, token: String) -> Outcome<GamersOverview> {
-    write_catalog(&state, |root, library| store::reattach(root, library, &token))?;
-    overview(&state)
+pub(crate) async fn reattach_saves(app: AppHandle, token: String) -> Outcome<GamersOverview> {
+    blocking(app, move |state| {
+        write_catalog(state, |root, library| store::reattach(root, library, &token))?;
+        overview(state)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -402,7 +416,7 @@ pub(crate) async fn set_card_gamer(
 ) -> Outcome<()> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
-        let _access = library_access(&state)?;
+        let _access = state.card_access()?;
         let lib = managed::active(&state.snapshot()?)?;
         let library_id = lib.binding.id.clone();
         let gamers = ready_gamers(store::status(&lib.binding.root, &library_id)?)?;

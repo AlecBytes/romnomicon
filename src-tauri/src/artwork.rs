@@ -864,8 +864,8 @@ pub(crate) async fn import_artwork(
                 continue;
             }
             let result = core::art_library::local_image(&choice.path).and_then(|image| {
-                let settings = state.data.lock().map_err(|_| "Settings unavailable.")?;
-                if settings.left.as_ref() != Some(&library) {
+                // The held card access keeps the library in place; this only double-checks.
+                if state.snapshot()?.left.as_ref() != Some(&library) {
                     return Err("The master library changed.".into());
                 }
                 store.save(

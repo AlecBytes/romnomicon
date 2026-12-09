@@ -1,27 +1,25 @@
 import { ChangeDetectorRef, Component, EventEmitter, inject, Input, OnInit, Output } from '@angular/core';
 import { Backend, NativePlatform } from './backend/backend';
 import type { ListItem, Systems } from './backend/contracts';
-import { formatSize, type SaveBackupSession, type SaveBackupSummary, type EntryOutcome, type SessionStatus } from './backend/save-backup';
+import { type SaveBackupSession, type EntryOutcome, type SessionStatus } from './backend/save-backup';
 import type { RomMatch, SaveKind } from './backend/save-discovery';
 import type {
-  RestoreAction, RestoreFileOutcome, RestoreMode, RestoreStatus, SaveRestorePreview, SaveRestoreProgress, SaveRestoreReport, SaveRestoreSummary,
+  RestoreAction, RestoreFileOutcome, RestoreMode, RestoreStatus, SaveRestorePreview, SaveRestoreProgress, SaveRestoreReport,
 } from './backend/save-restore';
 import {
   MAX_SAVE_LABEL, MAX_SAVE_NOTE, type LibraryRom, type SaveExportReport, type SaveLine, type SaveLineDetail, type SaveRemovalPreview,
   type SavesCard, type SavesGamer, type SavesOverview, type SaveVersion,
 } from './backend/saves-library';
-import { cardSlots, firmwareOptions, formatCardTime, type CardView } from './cards-shared';
+import { cardSlots, firmwareLabel, formatCardTime, type CardView } from './cards-shared';
 import { gamerBadge } from './gamers-shared';
 import { RomThumbnail } from './rom-thumbnail';
 import {
   activeFilterCount, buildActivity, buildGames, emptyActivityFilters, emptySavesFilters, filterActivity, filterLines, gameKey, groupHistories,
   lineSystem, type ActivityFilters, type ActivityItem, type ActivityKind, type HistoryGroup, type SaveGame, type SavesFilters, type SavesSort,
 } from './saves-browser';
+import { countsLine, saveKindLabels, saveSlotLabel, sessionStatusLabels } from './saves-shared';
+import { baseName, errorMessage, formatBytes, stem, systemLabel } from './ui-shared';
 
-const kindLabels: Record<SaveKind, string> = {
-  save: 'Save', rtc: 'Clock', state: 'State', statePreview: 'State preview', stateDisc: 'Disc note',
-};
-const statusLabels: Record<SessionStatus, string> = { complete: 'Complete', partial: 'Partial', interrupted: 'Interrupted' };
 const activityKindLabels: Record<ActivityKind, string> = {
   backup: 'Manual backup', automatic: 'Automatic backup', preRestore: 'Pre-restore backup', restore: 'Restore',
 };
@@ -65,11 +63,6 @@ export function restoreCardOptions(cards: CardView[]): RestoreCardOption[] {
     .sort((a, b) => Number(!!a.reason) - Number(!!b.reason) || a.name.localeCompare(b.name));
 }
 
-const stemOf = (path: string) => {
-  const name = path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
-  return name.lastIndexOf('.') > 0 ? name.slice(0, name.lastIndexOf('.')) : name;
-};
-
 /**
  * The Saves page: a game-first browser of the library's save history, with a
  * gamer switcher, and an Activity feed of backup sessions and restores. Everything shown comes from committed backups; owner edits (labels,
@@ -93,7 +86,7 @@ export class SavesPage implements OnInit {
   private readonly platform = inject(NativePlatform);
   private readonly cd = inject(ChangeDetectorRef);
 
-  readonly formatSize = formatSize;
+  readonly formatBytes = formatBytes;
   readonly formatCardTime = formatCardTime;
   readonly gamerBadge = gamerBadge;
   readonly maxLabel = MAX_SAVE_LABEL;
@@ -171,7 +164,11 @@ export class SavesPage implements OnInit {
 
   // ----- Loading -----
 
+  /** Numbers loads so only the newest one updates the page when two overlap. */
+  private loadRequest = 0;
+
   async load() {
+    const request = ++this.loadRequest;
     this.loading = true;
     this.error = '';
     this.activity.emit('Reading save history…');
@@ -181,6 +178,7 @@ export class SavesPage implements OnInit {
         this.backend.call('list_saves'),
         this.libraryFolder ? this.backend.call('catalogue', { folder: this.libraryFolder }).catch(() => [] as ListItem[]) : Promise.resolve([]),
       ]);
+      if (request !== this.loadRequest) return;
       this.overview = overview;
       this.catalogue = catalogue;
       this.artByPath = new Map(catalogue.filter(item => item.artwork).map(item => [`${item.system}/${item.path}`.toLowerCase(), item.artwork!]));
@@ -191,10 +189,12 @@ export class SavesPage implements OnInit {
       this.activityItems = buildActivity(overview);
       this.recompute();
     } catch (error) {
-      this.error = String(error);
+      if (request === this.loadRequest) this.error = errorMessage(error);
     } finally {
-      this.loading = false;
-      this.activity.emit('');
+      if (request === this.loadRequest) {
+        this.loading = false;
+        this.activity.emit('');
+      }
       this.cd.markForCheck();
     }
   }
@@ -305,10 +305,7 @@ export class SavesPage implements OnInit {
 
   // ----- Labels -----
 
-  systemLabel(id: string) {
-    if (!id) return 'Unknown system';
-    return this.systems.find(([system]) => system === id)?.[1] ?? id;
-  }
+  systemLabel(id: string) { return systemLabel(this.systems, id); }
   get systemOptions() {
     const ids = new Set((this.overview?.lines ?? []).map(lineSystem).filter(Boolean));
     return [...ids].map(id => ({ id, label: this.systemLabel(id) })).sort((a, b) => a.label.localeCompare(b.label));
@@ -322,20 +319,16 @@ export class SavesPage implements OnInit {
   card(id: string): SavesCard | null { return this.overview?.cards.find(card => card.cardId === id) ?? null; }
   cardName(id: string) { return this.card(id)?.name ?? 'Unknown card'; }
   firmwareLabel(card: { firmware: SavesCard['firmware']; firmwareVersion: string | null }) {
-    const label = firmwareOptions.find(option => option.id === card.firmware)?.label ?? 'Not set';
-    return card.firmwareVersion ? `${label} ${card.firmwareVersion}` : label;
+    return firmwareLabel(card.firmware, card.firmwareVersion);
   }
   slotLabel(slot: SavesCard['slot']) { return cardSlots.find(option => option.id === slot)?.label ?? 'Unknown'; }
-  kindLabel(kind: SaveKind) { return kindLabels[kind]; }
-  saveSlot(line: { slot: string | null; autoSlot?: boolean }) {
-    if (!line.slot) return '';
-    return line.autoSlot ? 'auto-resume slot' : `slot ${line.slot}`;
-  }
+  kindLabel(kind: SaveKind) { return saveKindLabels[kind]; }
+  saveSlot(line: { slot: string | null; autoSlot?: boolean }) { return saveSlotLabel(line); }
   typeLine(line: { kind: SaveKind; slot: string | null; autoSlot?: boolean }) {
     const slot = this.saveSlot(line);
     return slot ? `${this.kindLabel(line.kind)} · ${slot}` : this.kindLabel(line.kind);
   }
-  statusLabel(status: SessionStatus) { return statusLabels[status]; }
+  statusLabel(status: SessionStatus) { return sessionStatusLabels[status]; }
   confidenceLabel(confidence: RomMatch['confidence']) { return confidenceLabels[confidence]; }
   outcomeLabel(outcome: EntryOutcome) { return outcomeLabels[outcome]; }
   matchLabel(line: SaveLine) {
@@ -354,15 +347,8 @@ export class SavesPage implements OnInit {
   }
   modified(ms: number | null) { return ms === null ? 'Unknown' : new Date(ms).toLocaleString(); }
   versionsLabel(count: number) { return `${count} ${count === 1 ? 'version' : 'versions'}`; }
-  romFileName(rom: LibraryRom) { return rom.path.slice(rom.path.lastIndexOf('/') + 1); }
-  countsLine(session: Pick<SaveBackupSummary, 'counts'>) {
-    const { counts } = session;
-    const parts: [number, string][] = [
-      [counts.new, 'new'], [counts.changed, 'changed'], [counts.unchanged, 'unchanged'], [counts.failed, 'failed'],
-      [counts.missing, 'missing'], [counts.notCopied, 'not copied'],
-    ];
-    return parts.filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`).join(' · ') || 'No files';
-  }
+  romFileName(rom: LibraryRom) { return baseName(rom.path); }
+  readonly countsLine = countsLine;
   sessionHeadline(session: SaveBackupSession) {
     switch (session.status) {
       case 'complete': return 'Complete. Every selected file was copied and verified.';
@@ -444,18 +430,23 @@ export class SavesPage implements OnInit {
       const detail = await this.backend.call('save_line', { lineId: id });
       if (this.selectedId === id) this.apply(detail);
     } catch (error) {
-      if (this.selectedId === id) this.detailError = String(error);
+      if (this.selectedId === id) this.detailError = errorMessage(error);
     } finally {
       this.detailBusy = false;
       this.cd.markForCheck();
     }
   }
 
-  /** Shows a fresh detail and updates its line in the overview. */
+  /**
+   * Updates a line in the overview and shows its fresh detail, unless another
+   * line was selected while the request ran.
+   */
   private apply(detail: SaveLineDetail) {
-    this.detail = detail;
-    const visible = new Set(detail.versions.map(version => version.sessionId));
-    this.selectedVersions = new Set([...this.selectedVersions].filter(id => visible.has(id)));
+    if (detail.line.id === this.selectedId) {
+      this.detail = detail;
+      const visible = new Set(detail.versions.map(version => version.sessionId));
+      this.selectedVersions = new Set([...this.selectedVersions].filter(id => visible.has(id)));
+    }
     if (this.overview) {
       this.overview = { ...this.overview, lines: this.overview.lines.map(line => line.id === detail.line.id ? detail.line : line) };
       this.recompute();
@@ -506,7 +497,7 @@ export class SavesPage implements OnInit {
     try {
       return await work();
     } catch (error) {
-      this.dialogError = String(error);
+      this.dialogError = errorMessage(error);
       return undefined;
     } finally {
       this.working = false;
@@ -544,7 +535,7 @@ export class SavesPage implements OnInit {
       });
       this.apply(detail);
     } catch (error) {
-      this.detailError = String(error);
+      this.detailError = errorMessage(error);
     } finally {
       this.detailBusy = false;
       this.cd.markForCheck();
@@ -598,7 +589,7 @@ export class SavesPage implements OnInit {
     const path = rest.join('/');
     return this.catalogue.some(item => item.system === system && item.path === path) ? { system, path } : null;
   }
-  romTitle(rom: LibraryRom) { return stemOf(rom.path); }
+  romTitle(rom: LibraryRom) { return stem(rom.path); }
 
   openAssociate(dialog: HTMLDialogElement) {
     const line = this.line;
@@ -636,7 +627,7 @@ export class SavesPage implements OnInit {
       this.apply(await this.backend.call('associate_save', { lineId: line.id, rom: null }));
       this.notice = 'The ROM association was cleared.';
     } catch (error) {
-      this.detailError = String(error);
+      this.detailError = errorMessage(error);
     } finally {
       this.detailBusy = false;
       this.cd.markForCheck();
@@ -686,7 +677,7 @@ export class SavesPage implements OnInit {
       this.restoreCards = restoreCardOptions((await this.backend.call('list_cards')).cards);
     } catch (error) {
       this.restoreCards = [];
-      this.restoreCardsError = String(error);
+      this.restoreCardsError = errorMessage(error);
     }
     this.cd.markForCheck();
   }
@@ -775,7 +766,7 @@ export class SavesPage implements OnInit {
       this.focusIn(dialog, '#restore-review-title');
     } catch (error) {
       if (this.restoreJob === job) {
-        this.restoreError = String(error);
+        this.restoreError = errorMessage(error);
         this.restoreStep = 'choose';
       }
     } finally {
@@ -799,18 +790,14 @@ export class SavesPage implements OnInit {
       this.focusIn(dialog, '#restore-report-status');
     } catch (error) {
       if (this.restoreJob === job) {
-        this.restoreError = String(error);
+        this.restoreError = errorMessage(error);
         this.restoreStep = 'failed';
         this.focusIn(dialog, '#restore-failed-status');
       }
     } finally {
       this.endRestore(job);
-      void this.refreshAfterRestore();
+      void this.refresh();
     }
-  }
-
-  private async refreshAfterRestore() {
-    await this.refresh();
   }
 
   async cancelRestore() {
@@ -818,10 +805,12 @@ export class SavesPage implements OnInit {
     if (job === null || this.restoreCancelPending) return;
     this.restoreCancelPending = true;
     try {
-      await this.backend.call('cancel_save_restore', { jobId: job });
+      // False means the job is not running (yet or any more); Cancel stays available.
+      const accepted = await this.backend.call('cancel_save_restore', { jobId: job });
+      if (!accepted && this.restoreJob === job) this.restoreCancelPending = false;
     } catch (error) {
       this.restoreCancelPending = false;
-      this.restoreError = `Could not cancel. ${String(error)}`;
+      this.restoreError = `Could not cancel. ${errorMessage(error)}`;
     }
     this.cd.markForCheck();
   }

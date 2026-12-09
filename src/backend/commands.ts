@@ -18,7 +18,7 @@ import type {
   ReferenceStatus, Settings, Systems, Theme, TransferArtwork, TransferRequest,
 } from './contracts';
 import type { SaveBackupHistory, SaveBackupPreview, SaveBackupProgress, SaveBackupSession } from './save-backup';
-import type { CardSaveDiscovery, SaveDiscoveryRequest } from './save-discovery';
+import type { SaveDiscoveryRequest } from './save-discovery';
 import type { SaveRestorePreview, SaveRestoreProgress, SaveRestoreReport } from './save-restore';
 import type {
   RetentionPolicy, SaveAutomationStatus, SaveCleanupPreview, SaveCleanupProgress, SaveCleanupReport, SaveIntegrityProgress,
@@ -90,8 +90,6 @@ export interface BackendCommands {
   reattach_saves: Command<{ token: string }, GamersOverview>;
   set_card_gamer: Command<{ cardId: string; gamerId: string | null; shared: boolean; autoBackup: boolean }, void>;
   // Save discovery (read-only, registered cards)
-  discover_card_saves: Command<{ cardId: string; request: SaveDiscoveryRequest; jobId: number }, CardSaveDiscovery>;
-  cancel_save_discovery: Command<{ jobId: number }, boolean>;
   // Manual save backups (reviewed plan, then run; the card is never written)
   preview_save_backup: Command<{ cardId: string; gamerId: string | null; request: SaveDiscoveryRequest; jobId: number }, SaveBackupPreview>;
   run_save_backup: Command<{

@@ -62,6 +62,7 @@
   </ng-template>
   @if ((page === 'setup' || page === 'library') && !loaded) {
     <p role="status">{{error || busy}}</p>
+    @if (error && !busy) { <button type="button" (click)="loadApp()">Try again</button> }
   } @else if (page === 'setup') {
     <managed-library [systems]="systems" [source]="importSource" [preferred]="importEntry" (changed)="libraryChanged()" (activity)="busy=$event" (openLibrary)="showLibrary($event)"></managed-library>
   } @else if (page === 'library') {
@@ -887,8 +888,8 @@
           </div>
         </div>
       </section>
-      <gamer-settings></gamer-settings>
-      <save-backup-settings></save-backup-settings>
+      <gamer-settings (activity)="busy=$event"></gamer-settings>
+      <save-backup-settings (activity)="busy=$event"></save-backup-settings>
       <section class="panel settings-section" aria-labelledby="settings-scraper-title">
         <header class="settings-section-header">
           <h2 id="settings-scraper-title">Artwork Scraper</h2>

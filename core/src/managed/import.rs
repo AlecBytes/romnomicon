@@ -695,8 +695,7 @@ impl Library {
                         native::publish(&stage, &target)
                     })();
                     if let Err(err) = output {
-                        native::delete_open_file(&stage)?;
-                        return Err(err);
+                        return native::discard_staged(&stage, err);
                     }
                     drop(stage);
                     self.db
@@ -764,6 +763,22 @@ impl Library {
 }
 
 impl Library {
+    /// Whether an unindexed item can never be retried: a source file is gone and
+    /// none of its new files reached the library, so nothing is left to reconcile.
+    fn unrecoverable(&self, item: &Item) -> Outcome<bool> {
+        for part in item.parts.iter().filter(|part| !part.existing) {
+            if self.roms().join(rom_path(&part.path)?).try_exists().map_err(describe)? {
+                return Ok(false);
+            }
+        }
+        for part in &item.parts {
+            if !part.source.try_exists().map_err(describe)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Reconcile metadata using only verified files under this library. A new preview
     /// is required to read source media or publish any further files after restart.
     pub fn recover(&mut self, check: Check) -> Outcome<Vec<PathBuf>> {
@@ -817,6 +832,9 @@ impl Library {
                 let item = plan.items.get(index).ok_or("Invalid journal selection")?;
                 let indexed:bool=self.db.query_row("SELECT EXISTS(SELECT 1 FROM entry JOIN origin ON entry.id=origin.entry_id WHERE entry.context=? AND entry.system=? AND origin.source=?)",params![item.context,item.system,item.source.to_str()],|r|r.get(0)).map_err(describe)?;
                 if indexed && item.artwork.is_empty() {
+                    continue;
+                }
+                if !indexed && self.unrecoverable(item)? {
                     continue;
                 }
                 let mut verified = !item.parts.is_empty()

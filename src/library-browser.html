@@ -30,7 +30,7 @@
       <h2>Systems</h2>
       <div class="library-totals">
         <strong>{{ totalRoms }} ROMs in {{ groups.length }} {{ groups.length === 1 ? 'system' : 'systems' }}</strong>
-        <small>{{ gigabytes(totalBytes) }} total</small>
+        <small>{{ formatBytes(totalBytes) }} total</small>
       </div>
       <div class="systems">
         @for (g of groups; track g.id) {
@@ -56,7 +56,7 @@
     <div class="editing">
       @if (group; as g) {
         <div class="toolrow system-toolbar">
-          <div><h2>{{ g.name }}</h2><small>{{ g.records.length }} ROMs · {{ gigabytes(g.bytes) }}</small></div>
+          <div><h2>{{ g.name }}</h2><small>{{ g.records.length }} ROMs · {{ formatBytes(g.bytes) }}</small></div>
           <div class="actions">
             <input type="search" aria-label="Search this system" placeholder="Search" [value]="query" (input)="query = $any($event.target).value">
             <select aria-label="Identification" [value]="identification" (change)="identification = $any($event.target).value">
@@ -85,7 +85,7 @@
                         @if (!r.available) { <span class="review-badge amber">Missing</span> }
                       </div>
                     </td>
-                    <td class="file-size">{{ gigabytes(r.hashes.size) }}</td>
+                    <td class="file-size">{{ formatBytes(r.hashes.size) }}</td>
                   </tr>
                 }
               </tbody>
@@ -123,7 +123,7 @@
         @if (r.files.length > 1) {
           <h3>Launch files</h3>
           <ul class="library-files">
-            @for (f of r.files; track f.path) { <li><span class="file-name">{{ f.path }}</span> <small>{{ gigabytes(f.hashes.size) }}</small></li> }
+            @for (f of r.files; track f.path) { <li><span class="file-name">{{ f.path }}</span> <small>{{ formatBytes(f.hashes.size) }}</small></li> }
           </ul>
         }
         <h3>Imported from</h3>

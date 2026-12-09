@@ -2,6 +2,7 @@ import type { SaveDiscoveryRequest } from '../backend/save-discovery';
 import type { SaveRestoreProgress } from '../backend/save-restore';
 import { DemoBackend } from './demo-backend';
 import { AUTO_RESUME_RISK, RESTORE_STALE, STATE_RISK } from './demo-save-restore';
+import { demoSaveDiscovery } from './demo-saves';
 import { FORGOTTEN_CARDS, SEED_GAMERS } from './demo-saves-seed';
 import { DemoState } from './demo-state';
 
@@ -34,7 +35,7 @@ const run = (demo: DemoBackend, planId: string, gamerId: string, crossGamerConfi
   demo.call('run_save_restore', { planId, confirmGamerId: gamerId, crossGamerConfirmed, jobId: 2, progress });
 
 async function discovered(demo: DemoBackend, cardId: string) {
-  return (await demo.call('discover_card_saves', { cardId, request: plain, jobId: 9 })).discovery.files;
+  return demoSaveDiscovery(demo.state.cardById(cardId)!).files;
 }
 
 describe('DemoBackend save restore', () => {
