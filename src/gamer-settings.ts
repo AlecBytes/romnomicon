@@ -4,6 +4,7 @@ import {
   GAMER_AVATAR_MAX, GAMER_NAME_MAX, gamerBadge, gamerColors,
   type Gamer, type GamerDraft, type GamersOverview, type SavesReattachPreview,
 } from './gamers-shared';
+import { errorMessage } from './ui-shared';
 
 /**
  * Settings > Gamers: create, edit, archive and restore local gamer profiles kept in the
@@ -14,6 +15,8 @@ import {
 export class GamerSettings implements OnInit {
   /** A gamer was created, renamed, archived or restored, or the store was reattached. */
   @Output() changed = new EventEmitter<void>();
+  /** The running request's label, or '' when it ends. */
+  @Output() activity = new EventEmitter<string>();
   private readonly cd = inject(ChangeDetectorRef);
   private readonly backend = inject(Backend);
 
@@ -50,6 +53,7 @@ export class GamerSettings implements OnInit {
     this.busy = label;
     this.error = '';
     this.notice = '';
+    this.activity.emit(label);
     this.cd.markForCheck();
     try {
       const result = await work();
@@ -60,10 +64,11 @@ export class GamerSettings implements OnInit {
       }
       return true;
     } catch (error) {
-      this.error = String(error);
+      this.error = errorMessage(error);
       return false;
     } finally {
       this.busy = '';
+      this.activity.emit('');
       this.cd.markForCheck();
     }
   }

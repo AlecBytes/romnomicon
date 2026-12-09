@@ -7,6 +7,7 @@ import {
 import type { SaveDiscovery, SaveDiscoveryStatus, SaveFile, SaveKind } from './backend/save-discovery';
 import { formatCardTime, type CardView } from './cards-shared';
 import { gamerBadge, type Gamer } from './gamers-shared';
+import { errorMessage } from './ui-shared';
 
 /** One save or state slot: a primary file and its companions, selected together. */
 export interface SaveGroup {
@@ -179,7 +180,7 @@ export class CardSaveBackups implements OnChanges {
       const history = await this.backend.call('card_save_backups', { cardId });
       if (this.loadedFor === cardId) this.history = history;
     } catch (error) {
-      if (this.loadedFor === cardId) this.historyError = String(error);
+      if (this.loadedFor === cardId) this.historyError = errorMessage(error);
     }
     this.cd.markForCheck();
   }
@@ -248,7 +249,7 @@ export class CardSaveBackups implements OnChanges {
       this.step = 'review';
     } catch (error) {
       if (this.job === job) {
-        this.error = String(error);
+        this.error = errorMessage(error);
         this.step = 'gamer';
       }
     } finally {
@@ -272,7 +273,7 @@ export class CardSaveBackups implements OnChanges {
       this.step = 'report';
     } catch (error) {
       if (this.job === job) {
-        this.error = String(error);
+        this.error = errorMessage(error);
         this.step = 'failed';
       }
     } finally {
@@ -286,10 +287,12 @@ export class CardSaveBackups implements OnChanges {
     if (job === null || this.cancelPending) return;
     this.cancelPending = true;
     try {
-      await this.backend.call('cancel_save_backup', { jobId: job });
+      // False means the job is not running (yet or any more); Cancel stays available.
+      const accepted = await this.backend.call('cancel_save_backup', { jobId: job });
+      if (!accepted && this.job === job) this.cancelPending = false;
     } catch (error) {
       this.cancelPending = false;
-      this.error = `Could not cancel. ${String(error)}`;
+      this.error = `Could not cancel. ${errorMessage(error)}`;
     }
     this.cd.markForCheck();
   }

@@ -5,6 +5,7 @@ import {
   LibraryProgress, LibraryStatus, ProgressTracker, STATUS, SystemOption,
   formatDate, gigabytes, statusHelp, statusLabel, systemName,
 } from './library-shared';
+import { errorMessage } from './ui-shared';
 
 interface ReviewGroup { id:string; name:string; dat:string|null; indices:number[]; counts:Partial<Record<string,number>>; duplicates:number; }
 interface ResultRow { id:string; name:string; selected:number; copied:number; duplicates:number; failed:number; }
@@ -72,7 +73,7 @@ export class ManagedLibrary implements OnInit {
   async refresh(){this.status=await this.backend.call('library_status');}
   async run(label:string,task:()=>Promise<void>){
     if(this.busy)return;this.busy=label;this.tracker.reset();this.error='';this.notes=[];this.activity.emit(label);
-    try{await task();}catch(e){this.error=String(e);}finally{this.busy='';this.activity.emit('');this.cd.markForCheck();}
+    try{await task();}catch(e){this.error=errorMessage(e);}finally{this.busy='';this.activity.emit('');this.cd.markForCheck();}
   }
   progress(){return this.tracker.sink(()=>this.cd.markForCheck());}
   async choose(create: boolean) {
@@ -97,7 +98,7 @@ export class ManagedLibrary implements OnInit {
       const preview = await this.backend.call('preview_library_creation', { parent, name });
       if (this.location === location) location.preview = preview;
     } catch (e) {
-      if (this.location === location) location.error = String(e);
+      if (this.location === location) location.error = errorMessage(e);
     } finally {
       this.cd.markForCheck();
     }
@@ -115,7 +116,7 @@ export class ManagedLibrary implements OnInit {
         try {
           await this.backend.call('create_library', { parent, name, expected: preview });
         } catch (e) {
-          location.error = String(e);
+          location.error = errorMessage(e);
           return;
         }
       } else {

@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, OnInit, Output, inject } from '@angular/core';
 import { Backend } from './backend/backend';
 import {
   DEFAULT_RETENTION, MAX_RETENTION_DAYS, MAX_RETENTION_VERSIONS, MIN_RETENTION_VERSIONS,
@@ -7,6 +7,7 @@ import {
 } from './backend/save-automation';
 import { formatSize } from './backend/save-backup';
 import { formatCardTime } from './cards-shared';
+import { errorMessage } from './ui-shared';
 
 /** The retention form as typed: numbers stay text until they validate. */
 interface RetentionDraft { keepAll: boolean; versions: string; ageLimit: boolean; days: string; autoCleanup: boolean; }
@@ -32,6 +33,8 @@ export function tighterPolicy(next: Pick<RetentionPolicy, 'maxVersions' | 'maxAg
 export class SaveBackupSettings implements OnInit {
   private readonly cd = inject(ChangeDetectorRef);
   private readonly backend = inject(Backend);
+  /** The running job's label, or '' when it ends; the app keeps navigation while a job runs. */
+  @Output() activity = new EventEmitter<string>();
 
   readonly formatSize = formatSize;
   readonly formatCardTime = formatCardTime;
@@ -80,7 +83,7 @@ export class SaveBackupSettings implements OnInit {
       this.policy = await this.backend.call('retention_policy');
       this.draft = this.toDraft(this.policy);
     } catch (error) {
-      this.loadError = String(error);
+      this.loadError = errorMessage(error);
     }
     await this.loadStorage();
   }
@@ -91,7 +94,7 @@ export class SaveBackupSettings implements OnInit {
       this.storage = await this.backend.call('save_storage_report');
     } catch (error) {
       this.storage = null;
-      this.storageError = String(error);
+      this.storageError = errorMessage(error);
     }
     this.cd.markForCheck();
   }
@@ -172,7 +175,7 @@ export class SaveBackupSettings implements OnInit {
       this.draft = this.toDraft(this.policy);
       this.notice = 'Policy saved. Nothing was removed.';
     } catch (error) {
-      this.error = String(error);
+      this.error = errorMessage(error);
     } finally {
       this.busy = '';
       this.cd.markForCheck();
@@ -199,7 +202,7 @@ export class SaveBackupSettings implements OnInit {
       this.preview = await this.backend.call('preview_save_cleanup', { policy });
       this.cleanupStep = 'review';
     } catch (error) {
-      this.cleanupError = String(error);
+      this.cleanupError = errorMessage(error);
       this.cleanupStep = 'failed';
     }
     this.cd.markForCheck();
@@ -208,7 +211,7 @@ export class SaveBackupSettings implements OnInit {
   async cleanUp() {
     const token = this.preview?.token;
     if (!token || this.running) return;
-    const job = this.begin();
+    const job = this.begin('Cleaning up saved versions…');
     this.cleanupStep = 'running';
     this.cleanupProgress = { phase: 'versions', done: 0, total: 0 };
     try {
@@ -217,7 +220,7 @@ export class SaveBackupSettings implements OnInit {
       });
       this.cleanupStep = 'report';
     } catch (error) {
-      this.cleanupError = String(error);
+      this.cleanupError = errorMessage(error);
       this.cleanupStep = 'failed';
     } finally {
       this.end(job);
@@ -239,7 +242,7 @@ export class SaveBackupSettings implements OnInit {
 
   async checkStorage() {
     if (this.running || this.busy) return;
-    const job = this.begin();
+    const job = this.begin('Checking stored saves…');
     this.integrity = null;
     this.integrityError = '';
     this.integrityProgress = { done: 0, total: 0 };
@@ -248,7 +251,7 @@ export class SaveBackupSettings implements OnInit {
         jobId: job, progress: update => { this.integrityProgress = update; this.cd.markForCheck(); },
       });
     } catch (error) {
-      this.integrityError = String(error);
+      this.integrityError = errorMessage(error);
     } finally {
       this.integrityProgress = null;
       this.end(job);
@@ -262,18 +265,21 @@ export class SaveBackupSettings implements OnInit {
     if (job === null || this.cancelPending) return;
     this.cancelPending = true;
     try {
-      await this.backend.call('cancel_save_maintenance', { jobId: job });
+      // False means the job is not running (yet or any more); Cancel stays available.
+      const accepted = await this.backend.call('cancel_save_maintenance', { jobId: job });
+      if (!accepted && this.job === job) this.cancelPending = false;
     } catch (error) {
       this.cancelPending = false;
-      this.error = `Could not cancel. ${String(error)}`;
+      this.error = `Could not cancel. ${errorMessage(error)}`;
     }
     this.cd.markForCheck();
   }
 
-  private begin() {
+  private begin(label: string) {
     const job = ++this.nextJob;
     this.job = job;
     this.cancelPending = false;
+    this.activity.emit(label);
     this.cd.markForCheck();
     return job;
   }
@@ -282,6 +288,7 @@ export class SaveBackupSettings implements OnInit {
     if (this.job === job) {
       this.job = null;
       this.cancelPending = false;
+      this.activity.emit('');
     }
     this.cd.markForCheck();
   }

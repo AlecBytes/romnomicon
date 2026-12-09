@@ -389,7 +389,8 @@ export class DemoBackend extends Backend {
       return this.state.settings.library_display;
     },
     remember_library_system: ({ libraryId, system }) => {
-      if (libraryId === this.state.library?.id) this.state.lastSystems.set(libraryId, system);
+      if (libraryId !== this.state.library?.id) fail('The active library changed.');
+      if (this.state.settings.library_display.rememberLastSystem) this.state.lastSystems.set(libraryId, system);
     },
     reference_status: () => this.state.referenceStatus,
     firmware_artwork_defaults: () => FIRMWARE_ARTWORK_DEFAULTS,

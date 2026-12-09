@@ -8,6 +8,7 @@ import {
   LibraryProgress, LibraryStatus, ProgressTracker, RecordRow, STATUS, SystemOption,
   formatDate, gigabytes, statusHelp, statusLabel, systemName,
 } from './library-shared';
+import { errorMessage } from './ui-shared';
 
 interface SystemGroup { id: string; name: string; records: RecordRow[]; unavailable: number; bytes: number; }
 interface Evidence { reference?: { provider: string; snapshot: string } | null; dataset?: string | null; candidates?: { filename: string; strongHash: boolean }[]; }
@@ -77,7 +78,7 @@ export class LibraryBrowser implements OnInit {
   async run(label: string, task: () => Promise<void>) {
     if (this.busy) return;
     this.busy = label; this.tracker.reset(); this.error = ''; this.activity.emit(label);
-    try { await task(); } catch (e) { this.error = String(e); }
+    try { await task(); } catch (e) { this.error = errorMessage(e); }
     finally { this.busy = ''; this.activity.emit(''); this.cd.markForCheck(); }
   }
 

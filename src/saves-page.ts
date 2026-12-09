@@ -17,6 +17,7 @@ import {
   activeFilterCount, buildActivity, buildGames, emptyActivityFilters, emptySavesFilters, filterActivity, filterLines, gameKey, groupHistories,
   lineSystem, type ActivityFilters, type ActivityItem, type ActivityKind, type HistoryGroup, type SaveGame, type SavesFilters, type SavesSort,
 } from './saves-browser';
+import { errorMessage } from './ui-shared';
 
 const kindLabels: Record<SaveKind, string> = {
   save: 'Save', rtc: 'Clock', state: 'State', statePreview: 'State preview', stateDisc: 'Disc note',
@@ -171,7 +172,11 @@ export class SavesPage implements OnInit {
 
   // ----- Loading -----
 
+  /** Numbers loads so only the newest one updates the page when two overlap. */
+  private loadRequest = 0;
+
   async load() {
+    const request = ++this.loadRequest;
     this.loading = true;
     this.error = '';
     this.activity.emit('Reading save history…');
@@ -181,6 +186,7 @@ export class SavesPage implements OnInit {
         this.backend.call('list_saves'),
         this.libraryFolder ? this.backend.call('catalogue', { folder: this.libraryFolder }).catch(() => [] as ListItem[]) : Promise.resolve([]),
       ]);
+      if (request !== this.loadRequest) return;
       this.overview = overview;
       this.catalogue = catalogue;
       this.artByPath = new Map(catalogue.filter(item => item.artwork).map(item => [`${item.system}/${item.path}`.toLowerCase(), item.artwork!]));
@@ -191,10 +197,12 @@ export class SavesPage implements OnInit {
       this.activityItems = buildActivity(overview);
       this.recompute();
     } catch (error) {
-      this.error = String(error);
+      if (request === this.loadRequest) this.error = errorMessage(error);
     } finally {
-      this.loading = false;
-      this.activity.emit('');
+      if (request === this.loadRequest) {
+        this.loading = false;
+        this.activity.emit('');
+      }
       this.cd.markForCheck();
     }
   }
@@ -444,18 +452,23 @@ export class SavesPage implements OnInit {
       const detail = await this.backend.call('save_line', { lineId: id });
       if (this.selectedId === id) this.apply(detail);
     } catch (error) {
-      if (this.selectedId === id) this.detailError = String(error);
+      if (this.selectedId === id) this.detailError = errorMessage(error);
     } finally {
       this.detailBusy = false;
       this.cd.markForCheck();
     }
   }
 
-  /** Shows a fresh detail and updates its line in the overview. */
+  /**
+   * Updates a line in the overview and shows its fresh detail, unless another
+   * line was selected while the request ran.
+   */
   private apply(detail: SaveLineDetail) {
-    this.detail = detail;
-    const visible = new Set(detail.versions.map(version => version.sessionId));
-    this.selectedVersions = new Set([...this.selectedVersions].filter(id => visible.has(id)));
+    if (detail.line.id === this.selectedId) {
+      this.detail = detail;
+      const visible = new Set(detail.versions.map(version => version.sessionId));
+      this.selectedVersions = new Set([...this.selectedVersions].filter(id => visible.has(id)));
+    }
     if (this.overview) {
       this.overview = { ...this.overview, lines: this.overview.lines.map(line => line.id === detail.line.id ? detail.line : line) };
       this.recompute();
@@ -506,7 +519,7 @@ export class SavesPage implements OnInit {
     try {
       return await work();
     } catch (error) {
-      this.dialogError = String(error);
+      this.dialogError = errorMessage(error);
       return undefined;
     } finally {
       this.working = false;
@@ -544,7 +557,7 @@ export class SavesPage implements OnInit {
       });
       this.apply(detail);
     } catch (error) {
-      this.detailError = String(error);
+      this.detailError = errorMessage(error);
     } finally {
       this.detailBusy = false;
       this.cd.markForCheck();
@@ -636,7 +649,7 @@ export class SavesPage implements OnInit {
       this.apply(await this.backend.call('associate_save', { lineId: line.id, rom: null }));
       this.notice = 'The ROM association was cleared.';
     } catch (error) {
-      this.detailError = String(error);
+      this.detailError = errorMessage(error);
     } finally {
       this.detailBusy = false;
       this.cd.markForCheck();
@@ -686,7 +699,7 @@ export class SavesPage implements OnInit {
       this.restoreCards = restoreCardOptions((await this.backend.call('list_cards')).cards);
     } catch (error) {
       this.restoreCards = [];
-      this.restoreCardsError = String(error);
+      this.restoreCardsError = errorMessage(error);
     }
     this.cd.markForCheck();
   }
@@ -775,7 +788,7 @@ export class SavesPage implements OnInit {
       this.focusIn(dialog, '#restore-review-title');
     } catch (error) {
       if (this.restoreJob === job) {
-        this.restoreError = String(error);
+        this.restoreError = errorMessage(error);
         this.restoreStep = 'choose';
       }
     } finally {
@@ -799,18 +812,14 @@ export class SavesPage implements OnInit {
       this.focusIn(dialog, '#restore-report-status');
     } catch (error) {
       if (this.restoreJob === job) {
-        this.restoreError = String(error);
+        this.restoreError = errorMessage(error);
         this.restoreStep = 'failed';
         this.focusIn(dialog, '#restore-failed-status');
       }
     } finally {
       this.endRestore(job);
-      void this.refreshAfterRestore();
+      void this.refresh();
     }
-  }
-
-  private async refreshAfterRestore() {
-    await this.refresh();
   }
 
   async cancelRestore() {
@@ -818,10 +827,12 @@ export class SavesPage implements OnInit {
     if (job === null || this.restoreCancelPending) return;
     this.restoreCancelPending = true;
     try {
-      await this.backend.call('cancel_save_restore', { jobId: job });
+      // False means the job is not running (yet or any more); Cancel stays available.
+      const accepted = await this.backend.call('cancel_save_restore', { jobId: job });
+      if (!accepted && this.restoreJob === job) this.restoreCancelPending = false;
     } catch (error) {
       this.restoreCancelPending = false;
-      this.restoreError = `Could not cancel. ${String(error)}`;
+      this.restoreError = `Could not cancel. ${errorMessage(error)}`;
     }
     this.cd.markForCheck();
   }
