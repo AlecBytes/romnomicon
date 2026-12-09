@@ -508,6 +508,490 @@ pub(crate) fn cancel_firmware_scan(job_id: u32) -> Outcome<bool> {
     SCAN.cancel(&job_id)
 }
 
+#[tauri::command]
+pub(crate) async fn list_drives(app: AppHandle) -> Outcome<Vec<DriveView>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<State>();
+        let _access = state.card_access()?;
+        drive_views(&state)
+    })
+    .await
+    .map_err(describe)?
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DriveView {
+    pub(crate) root: PathBuf,
+    pub(crate) label: String,
+    /// Name shown by the OS file manager (display only; falls back to the volume label).
+    pub(crate) name: String,
+    /// Total volume size in bytes, when Windows reports it (display only).
+    pub(crate) capacity: Option<u64>,
+    pub(crate) identity: String,
+    pub(crate) metadata: core::CardFile,
+    pub(crate) duplicate_id: bool,
+    pub(crate) identity_changed: bool,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CardSaveResponse {
+    pub(crate) file: core::CardFile,
+    pub(crate) warning: Option<String>,
+}
+
+pub(crate) fn card_save_response(
+    saved: core::cards::CardSaveOutcome,
+    binding_result: Outcome<()>,
+) -> CardSaveResponse {
+    let mut warnings = saved.warning.into_iter().collect::<Vec<_>>();
+    if let Err(error) = binding_result {
+        warnings.push(format!(
+            "The card details were saved and verified, but their local card-to-volume association could not be saved: {error}. Reopen Card details and save again to retry."
+        ));
+    }
+    CardSaveResponse {
+        file: saved.file,
+        warning: (!warnings.is_empty()).then(|| warnings.join(" ")),
+    }
+}
+
+pub(crate) fn bind_after_card_save(
+    state: &State,
+    root: &Path,
+    identity: &str,
+    file: &core::CardFile,
+) -> Outcome<()> {
+    let drive = native::mounted_drive(root)?;
+    if drive.identity != identity {
+        return Err(
+            "The selected drive identity changed after saving; the local association was not updated."
+                .into(),
+        );
+    }
+    let record = file
+        .record
+        .as_ref()
+        .ok_or("Verified card details are unavailable.")?;
+    state.bind_card(record, &drive)
+}
+
+pub(crate) fn drive_views(state: &State) -> Outcome<Vec<DriveView>> {
+    let drives = native::mounted_drives();
+    let files = drives
+        .iter()
+        .map(|drive| core::cards::inspect(&drive.root))
+        .collect::<Vec<_>>();
+    let mut counts = BTreeMap::<String, usize>::new();
+    for id in files
+        .iter()
+        .filter_map(|file| file.record.as_ref().map(|record| record.card_id.clone()))
+    {
+        *counts.entry(id).or_default() += 1;
+    }
+    let settings = state.snapshot()?;
+    Ok(drives
+        .into_iter()
+        .zip(files)
+        .map(|(drive, metadata)| {
+            let card_id = metadata
+                .record
+                .as_ref()
+                .map(|record| record.card_id.as_str());
+            DriveView {
+                name: native::display_name(&drive.root).unwrap_or_else(|| drive.label.clone()),
+                capacity: native::capacity(&drive.root),
+                root: drive.root,
+                label: drive.label,
+                identity_changed: card_id
+                    .and_then(|id| settings.cards.get(id))
+                    .is_some_and(|binding| binding.volume_identity != drive.identity),
+                duplicate_id: card_id
+                    .and_then(|id| counts.get(id))
+                    .is_some_and(|count| *count > 1),
+                identity: drive.identity,
+                metadata,
+            }
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub(crate) async fn eject_sd_card(
+    app: AppHandle,
+    root: PathBuf,
+    identity: String,
+    allow_reader: bool,
+) -> Outcome<native::EjectOutcome> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<State>();
+        let _operation = state.card_write.try_lock().map_err(|_| {
+            "Wait for the current SD card operation to finish, then try Eject again."
+        })?;
+        // A running automatic backup of this card stops and records an interrupted session.
+        let _ejecting = saves_automation::ejecting(&root);
+        let _exclusive = state
+            .card_access
+            .write()
+            .map_err(|_| "SD card access is unavailable.")?;
+        let mut artwork = state.artworks()?;
+        let result = native::eject_sd_card(&root, &identity, allow_reader)?;
+        if matches!(result, native::EjectOutcome::Ejected) {
+            artwork.clear_card(&root);
+        }
+        Ok(result)
+    })
+    .await
+    .map_err(describe)?
+}
+
+pub(crate) fn checked_sd_folder(
+    root: &Path,
+    identity: &str,
+    fallback: Option<&Path>,
+) -> Outcome<Option<PathBuf>> {
+    if native::sd_identity(root)? != identity {
+        return Err("The selected SD card changed. Refresh the drive list.".into());
+    }
+    let folder = if fallback.is_none() {
+        core::cards::inspect(root)
+            .record
+            .filter(|record| !record.rom_root.is_empty())
+            .and_then(|record| core::relative(&record.rom_root).ok())
+            .and_then(|relative| {
+                let path = root.join(relative);
+                native::lock_path(&path).ok().map(|_| path)
+            })
+            .or(native::sd_rom_folder(root, None)?)
+    } else {
+        native::sd_rom_folder(root, fallback)?
+    };
+    if native::mounted_drive(root)?.identity != identity {
+        return Err("The selected SD card changed. Refresh the drive list.".into());
+    }
+    Ok(folder)
+}
+
+pub(crate) fn duplicate_card_id(root: &Path, card_id: &str) -> bool {
+    native::mounted_drives()
+        .into_iter()
+        .filter(|drive| drive.root != root)
+        .filter_map(|drive| core::cards::inspect(&drive.root).record)
+        .any(|record| record.card_id == card_id)
+}
+
+impl State {
+    pub(crate) fn check_metadata_write(&self, root: &Path, identity: &str) -> Outcome<()> {
+        let Some(record) = core::cards::inspect(root).record else {
+            return Ok(());
+        };
+        if duplicate_card_id(root, &record.card_id) {
+            return Err("This card ID is mounted more than once. Resolve the duplicate before writing to either card.".into());
+        }
+        if self
+            .snapshot()?
+            .cards
+            .get(&record.card_id)
+            .is_some_and(|binding| binding.volume_identity != identity)
+        {
+            return Err("This card ID is attached to a different Windows volume identity. Confirm the card identity or assign a new ID before writing.".into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn bind_card(&self, record: &core::CardRecord, drive: &native::MountedDrive) -> Outcome<()> {
+        self.update(|settings| {
+            if let Some(device) = &record.device {
+                settings.devices.insert(
+                    device.id.clone(),
+                    DeviceProfile {
+                        name: device.name.clone(),
+                        variant: device.variant.clone(),
+                    },
+                );
+            }
+            let now = core::cards::now_utc();
+            let binding = settings.cards.entry(record.card_id.clone()).or_default();
+            binding.volume_identity.clone_from(&drive.identity);
+            binding.last_root.clone_from(&drive.root);
+            binding.last_label.clone_from(&drive.label);
+            binding.snapshot = Some(record.clone());
+            binding.registered_at.get_or_insert_with(|| now.clone());
+            binding.last_seen_at = Some(now);
+            Ok(())
+        })
+    }
+}
+
+pub(crate) fn prepare_device_assignment(
+    settings: &Settings,
+    current: Option<&core::CardRecord>,
+    record: &mut core::CardRecord,
+) -> Outcome<()> {
+    let Some(device) = record.device.as_mut() else {
+        return Ok(());
+    };
+    if device.id.is_empty() {
+        if device.name.trim().is_empty() && device.variant.trim().is_empty() {
+            record.device = None;
+            return Ok(());
+        }
+        if device.name.trim().is_empty() {
+            return Err("Enter a device name when adding a handheld.".into());
+        }
+        device.id = Uuid::new_v4().to_string();
+        return Ok(());
+    }
+
+    if let Some(profile) = settings.devices.get(&device.id) {
+        device.name.clone_from(&profile.name);
+        device.variant.clone_from(&profile.variant);
+        return Ok(());
+    }
+
+    if current
+        .and_then(|saved| saved.device.as_ref())
+        .is_some_and(|saved| saved.id == device.id)
+        && !device.name.trim().is_empty()
+    {
+        return Ok(());
+    }
+
+    Err("Choose a known device or add a new device. Device IDs are managed by ROMnomicon.".into())
+}
+
+#[tauri::command]
+pub(crate) async fn inspect_card(app: AppHandle, root: PathBuf, identity: String) -> Outcome<core::CardFile> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<State>();
+        let _access = state.card_access()?;
+        check_card(&root, &identity)?;
+        Ok(core::cards::inspect(&root))
+    })
+    .await
+    .map_err(describe)?
+}
+
+#[tauri::command]
+pub(crate) async fn save_card_metadata(
+    app: AppHandle,
+    root: PathBuf,
+    identity: String,
+    mut record: core::CardRecord,
+    expected_revision: Option<String>,
+) -> Outcome<CardSaveResponse> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<State>();
+        let _write = state
+            .card_write
+            .try_lock()
+            .map_err(|_| "Another card operation is active.")?;
+        let _access = state.card_access()?;
+        check_card(&root, &identity)?;
+        let current = core::cards::inspect(&root);
+        if current
+            .record
+            .as_ref()
+            .is_some_and(|saved| saved.card_id != record.card_id)
+        {
+            return Err("Card IDs cannot be edited. Use Assign new ID to resolve a clone or duplicate.".into());
+        }
+        prepare_device_assignment(&state.snapshot()?, current.record.as_ref(), &mut record)?;
+        if current
+            .record
+            .as_ref()
+            .is_some_and(|saved| duplicate_card_id(&root, &saved.card_id) && saved.card_id == record.card_id)
+        {
+            return Err("This card ID is mounted more than once. Assign this card a new ID before editing its details.".into());
+        }
+        if current.record.is_some()
+            && state
+                .snapshot()?
+                .cards
+                .get(&record.card_id)
+                .is_some_and(|binding| binding.volume_identity != identity)
+        {
+            return Err("This card ID belongs to a different Windows volume identity. Confirm the identity or assign a new ID.".into());
+        }
+        let saved = core::cards::update_on_volume(
+            &root,
+            &identity,
+            core::CardChange::Details(record),
+            expected_revision.as_deref(),
+        )?;
+        let binding_result = if saved.warning.is_none() {
+            bind_after_card_save(&state, &root, &identity, &saved.file)
+        } else {
+            Ok(())
+        };
+        Ok(card_save_response(saved, binding_result))
+    })
+    .await
+    .map_err(describe)?
+}
+
+#[tauri::command]
+pub(crate) async fn accept_card_identity(app: AppHandle, root: PathBuf, identity: String) -> Outcome<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<State>();
+        let _write = state
+            .card_write
+            .try_lock()
+            .map_err(|_| "Another card operation is active.")?;
+        let _access = state.card_access()?;
+        check_card(&root, &identity)?;
+        let file = core::cards::inspect(&root);
+        let record = file
+            .record
+            .as_ref()
+            .ok_or("This card has no valid ROMnomicon details.")?;
+        if duplicate_card_id(&root, &record.card_id) {
+            return Err(
+                "Resolve the duplicate card ID before accepting this volume identity.".into(),
+            );
+        }
+        let drive = native::mounted_drive(&root)?;
+        state.bind_card(record, &drive)
+    })
+    .await
+    .map_err(describe)?
+}
+
+#[tauri::command]
+pub(crate) async fn assign_new_card_id(
+    app: AppHandle,
+    root: PathBuf,
+    identity: String,
+) -> Outcome<CardSaveResponse> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<State>();
+        let _write = state
+            .card_write
+            .try_lock()
+            .map_err(|_| "Another card operation is active.")?;
+        let _access = state.card_access()?;
+        check_card(&root, &identity)?;
+        let current = core::cards::inspect(&root);
+        if current.record.is_none() {
+            return Err("This card has no valid ROMnomicon details.".into());
+        }
+        let saved = core::cards::update_on_volume(
+            &root,
+            &identity,
+            core::CardChange::NewId,
+            current.revision.as_deref(),
+        )?;
+        let binding_result = if saved.warning.is_none() {
+            bind_after_card_save(&state, &root, &identity, &saved.file)
+        } else {
+            Ok(())
+        };
+        Ok(card_save_response(saved, binding_result))
+    })
+    .await
+    .map_err(describe)?
+}
+
+#[tauri::command]
+pub(crate) async fn resolve_sd_folder(
+    app: AppHandle,
+    root: PathBuf,
+    identity: String,
+    fallback: Option<PathBuf>,
+) -> Outcome<Option<PathBuf>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<State>();
+        let _access = state.card_access()?;
+        checked_sd_folder(&root, &identity, fallback.as_deref())
+    })
+    .await
+    .map_err(describe)?
+}
+
+pub(crate) fn check_card(root: &Path, identity: &str) -> Outcome<()> {
+    if native::mounted_drive(root)?.identity != identity {
+        return Err("The selected SD card changed. Refresh the drive list.".into());
+    }
+    Ok(())
+}
+
+#[cfg(all(test, windows))]
+mod command_tests {
+    use super::*;
+
+    fn proposed_device(id: &str, name: &str, variant: &str) -> Option<core::CardDevice> {
+        Some(core::CardDevice {
+            id: id.into(),
+            name: name.into(),
+            variant: variant.into(),
+        })
+    }
+
+    #[test]
+    fn device_ids_are_generated_and_known_devices_are_reused() {
+        let mut settings = Settings::default();
+        let mut new_card = core::CardRecord::new("Games card".into());
+        new_card.device = proposed_device("", "Anbernic RG280V", "Silver");
+        prepare_device_assignment(&settings, None, &mut new_card).unwrap();
+        let device = new_card.device.clone().unwrap();
+        assert_eq!(Uuid::parse_str(&device.id).unwrap().to_string(), device.id);
+
+        settings.devices.insert(
+            device.id.clone(),
+            DeviceProfile {
+                name: device.name.clone(),
+                variant: device.variant.clone(),
+            },
+        );
+        let mut second_card = core::CardRecord::new("System card".into());
+        second_card.device = proposed_device(&device.id, "Untrusted frontend value", "");
+        prepare_device_assignment(&settings, None, &mut second_card).unwrap();
+        let second = second_card.device.unwrap();
+        assert_eq!(second.name, "Anbernic RG280V");
+        assert_eq!(second.variant, "Silver");
+
+        let mut blank = core::CardRecord::new("Loose card".into());
+        blank.device = proposed_device("", "  ", "");
+        prepare_device_assignment(&settings, None, &mut blank).unwrap();
+        assert!(blank.device.is_none());
+        blank.device = proposed_device("", "", "Silver");
+        assert!(prepare_device_assignment(&settings, None, &mut blank).is_err());
+    }
+
+    #[test]
+    fn arbitrary_frontend_device_ids_are_rejected_but_existing_cards_import() {
+        let settings = Settings::default();
+        let mut proposed = core::CardRecord::new("Card".into());
+        proposed.device = proposed_device("typed-by-user", "Unknown", "");
+        assert!(prepare_device_assignment(&settings, None, &mut proposed).is_err());
+
+        let current = proposed.clone();
+        assert!(prepare_device_assignment(&settings, Some(&current), &mut proposed).is_ok());
+    }
+
+    #[test]
+    fn verified_card_save_keeps_success_and_reports_local_binding_failure() {
+        let response = card_save_response(
+            core::cards::CardSaveOutcome {
+                file: core::CardFile {
+                    status: core::CardStatus::Valid,
+                    record: Some(core::CardRecord::new("Test card".into())),
+                    revision: Some("revision".into()),
+                    error: None,
+                },
+                warning: None,
+            },
+            Err("The parameter is incorrect.".into()),
+        );
+        assert_eq!(response.file.status, core::CardStatus::Valid);
+        assert!(response
+            .warning
+            .as_deref()
+            .is_some_and(|warning| warning.contains("The parameter is incorrect.")));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
