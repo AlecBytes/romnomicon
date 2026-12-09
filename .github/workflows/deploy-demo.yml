@@ -92,7 +92,9 @@ jobs:
           set -euo pipefail
           for attempt in $(seq 1 40); do
             live=$(curl -fsS "${SITE_URL}version.json?attempt=$attempt" 2>/dev/null || true)
-            if printf '%s' "$live" | grep -q "\"$COMMIT\""; then
+            # Avoid piping into grep -q: it exits on the first match, the writer
+            # fails with SIGPIPE/curl (23), and pipefail reports the match as a failure.
+            if grep -q "\"$COMMIT\"" <<<"$live"; then
               for path in "" main.js styles.css assets/system-logos/gb.png; do
                 curl -fsS -o /dev/null "${SITE_URL}${path}"
               done
@@ -101,7 +103,8 @@ jobs:
               while IFS= read -r script; do
                 [ -n "$script" ] || continue
                 script=${script#/}
-                if curl -fsS "${SITE_URL}${script}" | grep -F -q "ROMnomicon is an independent ROM library"; then
+                if curl -fsS -o "$RUNNER_TEMP/demo-script.js" "${SITE_URL}${script}" \
+                  && grep -F -q "ROMnomicon is an independent ROM library" "$RUNNER_TEMP/demo-script.js"; then
                   found=true
                   break
                 fi
