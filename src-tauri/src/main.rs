@@ -16,6 +16,8 @@ mod library_display;
 mod lists;
 mod managed;
 mod mappings;
+#[cfg(windows)]
+mod minui;
 mod saves;
 mod saves_automation;
 mod saves_page;
@@ -204,7 +206,23 @@ fn main() {
             bios_commands::preview_bios,
             transfer::cancel_copy,
             transfer::preview_removal,
-            transfer::remove_unlisted
+            transfer::remove_unlisted,
+            #[cfg(windows)]
+            minui::minui_kit_status,
+            #[cfg(windows)]
+            minui::import_minui_kit,
+            #[cfg(windows)]
+            minui::import_minui_from_card,
+            #[cfg(windows)]
+            minui::add_minui_boot_logos,
+            #[cfg(windows)]
+            minui::rotate_minui_boot_logo,
+            #[cfg(windows)]
+            minui::remove_minui_boot_logo,
+            #[cfg(windows)]
+            minui::preview_minui_plan,
+            #[cfg(windows)]
+            minui::apply_minui_plan
         ])
         .build(tauri::generate_context!())
         .expect("Could not start ROMnomicon")
