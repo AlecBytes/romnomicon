@@ -26,6 +26,7 @@ import type { SaveRestoreSummary } from '../backend/save-restore';
 import { fakeHash, lineage, type DemoGamerSaves } from './demo-save-backups';
 import { DEMO_SAVE_CATALOG } from './demo-saves';
 import type { DemoEntry } from './demo-state';
+import { baseName, stem } from '../ui-shared';
 
 export const SEED_GAMERS = {
   alex: '3f6c2a10-7b4d-4e8a-9c1f-2d5e6a7b8c01',
@@ -91,10 +92,6 @@ const HARVEST = 'snes/Harvest Moon (USA).sfc';
 const DONKEY_KONG = 'gb/Donkey Kong (World) (SGB Enhanced).gb';
 const DONKEY_KONG_SHA1 = 'd0c5e1a7f00d0000000000000000000000000d0c';
 
-const stem = (path: string) => {
-  const name = path.slice(path.lastIndexOf('/') + 1);
-  return name.lastIndexOf('.') > 0 ? name.slice(0, name.lastIndexOf('.')) : name;
-};
 
 /** Onion (Gambatte) save files for one game, as the Miyoo Mini card stored them. */
 function onionSave(rom: string, kind: 'save' | 'rtc', content: string | null, modifiedMs: number | null, extra: Partial<SeedFile> = {}): SeedFile {
@@ -115,7 +112,7 @@ function retroarchSave(rom: string, core: string, content: string | null, modifi
 }
 
 function minuiSave(rom: string, tag: string, content: string | null, modifiedMs: number | null, extra: Partial<SeedFile> = {}): SeedFile {
-  const name = rom.slice(rom.lastIndexOf('/') + 1);
+  const name = baseName(rom);
   return {
     path: `Saves/${tag}/${name}.sav`, location: 'minui:saves', kind: 'save', name, group: `-|Save|${tag}|-|${name}|-`, primary: true,
     system: rom.split('/')[0], size: 131_072, modifiedMs, content, rom, verified: true, tag, ...extra,

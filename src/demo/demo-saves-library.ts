@@ -17,16 +17,12 @@ import type { Gamer } from '../gamers-shared';
 import type { DemoGamers } from './demo-gamers';
 import { lineage, restoreOrder, summary, type DemoGamerSaves, type DemoSaveEdit } from './demo-save-backups';
 import { nowIso, type DemoState } from './demo-state';
+import { baseName, stem } from '../ui-shared';
 
 function fail(message: string): never {
   throw message;
 }
 
-const baseName = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
-const stemOf = (path: string) => {
-  const name = baseName(path);
-  return name.lastIndexOf('.') > 0 ? name.slice(0, name.lastIndexOf('.')) : name;
-};
 
 /** A version while it is being derived: the entry and session that started it. */
 interface Building {
@@ -150,7 +146,7 @@ export class DemoSavesLibrary {
     if (association) return association.rom;
     const identity = line.newest.romIdentity;
     if (!identity) return null;
-    const entry = this.state.entries.find(item => item.system === identity.system && stemOf(item.item) === identity.referenceName);
+    const entry = this.state.entries.find(item => item.system === identity.system && stem(item.item) === identity.referenceName);
     return entry ? { system: entry.system, path: entry.item } : null;
   }
 
@@ -184,7 +180,7 @@ export class DemoSavesLibrary {
         path: entry.path, kind: entry.kind, slot: entry.slot, autoSlot: entry.autoSlot, name: entry.name, system: entry.system, core: entry.core,
         romStatus: entry.romStatus, romConfidence: entry.romConfidence, romIdentity: entry.romIdentity, romPath: entry.romPath,
         association, libraryRom: this.libraryRom(line, association),
-        title: association ? stemOf(association.rom.path) : entry.romIdentity?.referenceName ?? entry.name,
+        title: association ? stem(association.rom.path) : entry.romIdentity?.referenceName ?? entry.name,
         versions: versions.length, pinned: versions.filter(version => version.pinned).length,
         latest: {
           sessionId: latest.sessionId, capturedAt: latest.capturedAt, capturedMs: latest.capturedMs, modifiedMs: latest.modifiedMs,

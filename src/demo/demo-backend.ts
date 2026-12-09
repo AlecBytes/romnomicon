@@ -23,6 +23,7 @@ import {
   type DemoCard, type DemoDirectory, type DemoEntry, type DemoFile,
 } from './demo-state';
 import type { SeedImportFile } from './seed-types';
+import { stem } from '../ui-shared';
 
 type Handler<K extends CommandName> = (args: ArgsOf<K>) => ResultOf<K> | Promise<ResultOf<K>>;
 /** Every command must have a simulation; a missing one is a compile error. */
@@ -94,11 +95,6 @@ function fail(message: string): never {
 }
 
 const titleOf = (system: string) => systemById.get(system)?.label ?? system;
-const stem = (item: string) => {
-  const file = item.slice(item.lastIndexOf('/') + 1);
-  const dot = file.lastIndexOf('.');
-  return dot > 0 ? file.slice(0, dot) : file;
-};
 
 /**
  * Browser-only backend for the web demo. Every command acts on an in-memory

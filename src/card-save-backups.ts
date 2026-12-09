@@ -1,13 +1,14 @@
 import { ChangeDetectorRef, Component, EventEmitter, inject, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import { Backend } from './backend/backend';
 import {
-  formatSize, type EntryOutcome, type SaveBackupHistory, type SaveBackupPreview, type SaveBackupProgress, type SaveBackupSession,
-  type SaveBackupSummary, type SessionEntry, type SessionStatus,
+  type EntryOutcome, type SaveBackupHistory, type SaveBackupPreview, type SaveBackupProgress, type SaveBackupSession,
+  type SessionEntry, type SessionStatus,
 } from './backend/save-backup';
 import type { SaveDiscovery, SaveDiscoveryStatus, SaveFile, SaveKind } from './backend/save-discovery';
 import { formatCardTime, type CardView } from './cards-shared';
 import { gamerBadge, type Gamer } from './gamers-shared';
-import { errorMessage } from './ui-shared';
+import { countsLine, saveKindLabels, saveSlotLabel, sessionStatusLabels } from './saves-shared';
+import { baseName, errorMessage, formatBytes } from './ui-shared';
 
 /** One save or state slot: a primary file and its companions, selected together. */
 export interface SaveGroup {
@@ -15,12 +16,6 @@ export interface SaveGroup {
 }
 
 type Step = 'gamer' | 'finding' | 'review' | 'running' | 'report' | 'failed';
-
-const kindLabels: Record<SaveKind, string> = {
-  save: 'Save', rtc: 'Clock', state: 'State', statePreview: 'Preview', stateDisc: 'Disc note',
-};
-
-const statusLabels: Record<SessionStatus, string> = { complete: 'Complete', partial: 'Partial', interrupted: 'Interrupted' };
 
 const discoveryMessages: Record<Exclude<SaveDiscoveryStatus, 'scanned'>, string> = {
   noSaveFolders: 'None of the save folders this firmware uses exist on the card yet.',
@@ -71,7 +66,7 @@ export class CardSaveBackups implements OnChanges {
   private readonly backend = inject(Backend);
   private readonly cd = inject(ChangeDetectorRef);
 
-  readonly formatSize = formatSize;
+  readonly formatBytes = formatBytes;
   readonly formatCardTime = formatCardTime;
   readonly gamerBadge = gamerBadge;
 
@@ -111,33 +106,22 @@ export class CardSaveBackups implements OnChanges {
   get running() { return this.job !== null; }
 
   gamerName(id: string) { return this.gamers.find(gamer => gamer.id === id)?.name ?? 'Unknown gamer'; }
-  statusLabel(status: SessionStatus) { return statusLabels[status]; }
+  statusLabel(status: SessionStatus) { return sessionStatusLabels[status]; }
   statusClass(status: SessionStatus) { return status === 'complete' ? 'match' : 'warn'; }
-  kindLabel(kind: SaveKind) { return kindLabels[kind]; }
+  kindLabel(kind: SaveKind) { return saveKindLabels[kind]; }
   discoveryMessage(status: SaveDiscoveryStatus) { return status === 'scanned' ? '' : discoveryMessages[status]; }
-  /** "3 new · 1 changed · 2 unchanged" for the parts of a session that happened. */
-  countsLine(session: Pick<SaveBackupSummary, 'counts'>) {
-    const { counts } = session;
-    const parts: [number, string][] = [
-      [counts.new, 'new'], [counts.changed, 'changed'], [counts.unchanged, 'unchanged'], [counts.failed, 'failed'],
-      [counts.missing, 'missing from the card'], [counts.notCopied, 'not copied'],
-    ];
-    return parts.filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`).join(' · ') || 'No files';
-  }
+  readonly countsLine = countsLine;
   romLabel(file: SaveFile) {
     if (file.rom.status === 'matched') {
       const path = file.rom.candidates[0]?.path ?? '';
-      return path.slice(path.lastIndexOf('/') + 1);
+      return baseName(path);
     }
     return file.rom.status === 'ambiguous' ? 'More than one ROM fits' : 'No matching ROM';
   }
   companions(group: SaveGroup) {
     return group.files.filter(file => file !== group.primary).map(file => this.kindLabel(file.kind)).join(', ');
   }
-  slotLabel(file: SaveFile) {
-    if (!file.slot) return '';
-    return file.autoSlot ? 'auto-resume slot' : `slot ${file.slot}`;
-  }
+  slotLabel(file: SaveFile) { return saveSlotLabel(file); }
 
   // ----- Selection -----
 

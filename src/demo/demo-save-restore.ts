@@ -20,6 +20,7 @@ import { demoCardSaveSha, entry as sessionEntry, lineage, restoreOrder, type Dem
 import type { DemoSavesLibrary } from './demo-saves-library';
 import { checkDemoSaveRequest, demoSaveDiscovery, type DemoCardSave } from './demo-saves';
 import { nowIso, type DemoCard, type DemoFile, type DemoState } from './demo-state';
+import { baseName, stem } from '../ui-shared';
 
 export const RESTORE_STALE = 'The card changed since the review. Review the restore again.';
 export const STATE_RISK = 'Save states only load in the same emulator core version that made them.';
@@ -39,8 +40,6 @@ function fail(message: string): never {
   throw message;
 }
 
-const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
-const stemOf = (name: string) => (name.lastIndexOf('.') > 0 ? name.slice(0, name.lastIndexOf('.')) : name);
 /** A title without its revision tags, to recognise another revision of the same game. */
 const withoutRevision = (title: string) => title.replace(/\s*\((?:Rev|v)\s*[^)]*\)/gi, '').trim().toLowerCase();
 const isState = (kind: SaveFile['kind']) => kind === 'state' || kind === 'statePreview' || kind === 'stateDisc';
@@ -50,7 +49,7 @@ function identityOf(file: DemoFile): RomIdentity | null {
   const entry = file.entry;
   if (!entry) return null;
   return {
-    system: entry.system, referenceName: stemOf(baseName(entry.path)), sha1: entry.hashes.sha1, provider: 'No-Intro',
+    system: entry.system, referenceName: stem(entry.path), sha1: entry.hashes.sha1, provider: 'No-Intro',
     snapshot: 'Simulated demo reference data',
   };
 }
@@ -176,7 +175,7 @@ export class DemoSaveRestore {
         evidence.push({ label: `Verified copy of ${identity.referenceName} on the destination`, ok: false });
         if (copies.length > 1) return block(`The destination card has more than one verified copy of ${identity.referenceName}.`);
         const revision = card.files.some(file => file.system === identity.system
-          && withoutRevision(stemOf(baseName(file.item))) === withoutRevision(identity.referenceName));
+          && withoutRevision(stem(file.item)) === withoutRevision(identity.referenceName));
         return block(revision ? 'The destination card has a different revision of this game.' : `The destination card has no verified copy of ${identity.referenceName}.`);
       }
       const rom = copies[0];
@@ -208,7 +207,7 @@ export class DemoSaveRestore {
         tag = /\(([A-Z0-9-]+)\)\s*$/.exec(folder)?.[1] ?? folder;
         dir = `${dir}/${tag}`;
       }
-      const name = destinationRule.id === 'minui' ? baseName(rom.item) : stemOf(baseName(rom.item));
+      const name = destinationRule.id === 'minui' ? baseName(rom.item) : stem(rom.item);
       const match: RomMatch = {
         status: 'matched', method: destinationRule.id === 'minui' ? 'fileName' : 'stem', confidence: destinationRule.id === 'minui' ? 'medium' : 'low',
         candidates: [{ path: romPath, system: rom.system }], identity: null, note: 'ROM identity was not checked.',

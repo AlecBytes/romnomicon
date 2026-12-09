@@ -66,12 +66,12 @@
                 <th scope="row">{{gamer.name}}@if (gamer.archived) { <span class="badge">Archived</span> }</th>
                 <td>{{gamer.versions}}</td>
                 <td>{{gamer.blobs}}@if (gamer.unreferencedBlobs) { <small class="muted"> ({{gamer.unreferencedBlobs}} unused)</small> }</td>
-                <td>{{formatSize(gamer.bytes)}}</td>
+                <td>{{formatBytes(gamer.bytes)}}</td>
               </tr>
             }
           </tbody>
         </table>
-        <p class="muted">{{formatSize(report.totalBytes)}} in total.@if (report.gamers.some(gamer => gamer.unreferencedBytes > 0)) { Unused files, such as leftovers of stopped backups, are removed by the next cleanup. }</p>
+        <p class="muted">{{formatBytes(report.totalBytes)}} in total.@if (report.gamers.some(gamer => gamer.unreferencedBytes > 0)) { Unused files, such as leftovers of stopped backups, are removed by the next cleanup. }</p>
       } @else {
         <p class="muted">No gamers yet, so nothing is stored.</p>
       }
@@ -127,11 +127,11 @@
           @if (!plan.token) {
             <p class="message" role="status">Nothing to remove. Every version is within this policy.</p>
           } @else {
-            <p class="message" role="status">{{plan.versionCount}} {{plan.versionCount === 1 ? 'version' : 'versions'}} would leave the history, freeing {{formatSize(plan.bytes)}} ({{plan.blobs}} stored {{plan.blobs === 1 ? 'file' : 'files'}}).</p>
+            <p class="message" role="status">{{plan.versionCount}} {{plan.versionCount === 1 ? 'version' : 'versions'}} would leave the history, freeing {{formatBytes(plan.bytes)}} ({{plan.blobs}} stored {{plan.blobs === 1 ? 'file' : 'files'}}).</p>
           }
           <dl class="card-config backup-counts">
             <div><dt>Versions to remove</dt><dd>{{plan.versionCount}}</dd></div>
-            <div><dt>Space freed</dt><dd>{{formatSize(plan.bytes)}}</dd></div>
+            <div><dt>Space freed</dt><dd>{{formatBytes(plan.bytes)}}</dd></div>
             <div><dt>Kept: pinned</dt><dd>{{plan.keptPinned}}</dd></div>
             <div><dt>Kept: latest</dt><dd>{{plan.keptLatest}}</dd></div>
           </dl>
@@ -150,7 +150,7 @@
                 <li class="cleanup-version">
                   <span class="backup-group-main">
                     <strong>{{item.title}}</strong>
-                    <small class="muted">{{formatCardTime(item.capturedAt)}} · {{gamerName(item.gamerId)}} · {{item.cardName}} · {{formatSize(item.size)}}</small>
+                    <small class="muted">{{formatCardTime(item.capturedAt)}} · {{gamerName(item.gamerId)}} · {{item.cardName}} · {{formatBytes(item.size)}}</small>
                   </span>
                   <span class="badge">{{reasonLabel(item.reason)}}</span>
                 </li>
@@ -175,7 +175,7 @@
       }
       @case ('report') {
         @if (cleanupReport; as report) {
-          <p class="message" role="status">Cleanup finished: {{report.versionsRemoved}} {{report.versionsRemoved === 1 ? 'version' : 'versions'}} removed, {{report.blobsDeleted}} stored {{report.blobsDeleted === 1 ? 'file' : 'files'}} deleted, {{formatSize(report.bytesFreed)}} freed.</p>
+          <p class="message" role="status">Cleanup finished: {{report.versionsRemoved}} {{report.versionsRemoved === 1 ? 'version' : 'versions'}} removed, {{report.blobsDeleted}} stored {{report.blobsDeleted === 1 ? 'file' : 'files'}} deleted, {{formatBytes(report.bytesFreed)}} freed.</p>
           @for (issue of report.issues; track issue) { <p class="setup-note error">{{issue}}</p> }
           <small class="muted">Saves on SD cards were not touched.</small>
         }

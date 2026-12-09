@@ -13,8 +13,6 @@ import { errorMessage } from './ui-shared';
  */
 @Component({ selector: 'gamer-settings', templateUrl: './gamer-settings.html' })
 export class GamerSettings implements OnInit {
-  /** A gamer was created, renamed, archived or restored, or the store was reattached. */
-  @Output() changed = new EventEmitter<void>();
   /** The running request's label, or '' when it ends. */
   @Output() activity = new EventEmitter<string>();
   private readonly cd = inject(ChangeDetectorRef);
@@ -79,7 +77,6 @@ export class GamerSettings implements OnInit {
     if (!draft.name) return;
     if (await this.run('Adding gamer…', () => this.backend.call('create_gamer', { draft }), `${draft.name} was added.`)) {
       this.draft = { name: '', color: gamerColors[0].value, avatar: null };
-      this.changed.emit();
     }
   }
 
@@ -96,7 +93,6 @@ export class GamerSettings implements OnInit {
     const draft = { ...editing.draft, name: editing.draft.name.trim() };
     if (await this.run('Saving gamer…', () => this.backend.call('update_gamer', { id: editing.id, draft }), `${draft.name} was saved.`)) {
       this.editing = null;
-      this.changed.emit();
     }
   }
 
@@ -111,12 +107,11 @@ export class GamerSettings implements OnInit {
     this.archiving = null;
     if (dialog.returnValue !== 'archive' || !gamer) return;
     void this.run('Archiving gamer…', () => this.backend.call('archive_gamer', { id: gamer.id }),
-      `${gamer.name} was archived. Their profile and saves are kept.`).then(done => { if (done) this.changed.emit(); });
+      `${gamer.name} was archived. Their profile and saves are kept.`);
   }
 
   restore(gamer: Gamer) {
-    return this.run('Restoring gamer…', () => this.backend.call('restore_gamer', { id: gamer.id }), `${gamer.name} was restored.`)
-      .then(done => { if (done) this.changed.emit(); });
+    return this.run('Restoring gamer…', () => this.backend.call('restore_gamer', { id: gamer.id }), `${gamer.name} was restored.`);
   }
 
   reviewReattach(dialog: HTMLDialogElement) {
@@ -132,6 +127,6 @@ export class GamerSettings implements OnInit {
     this.reattach = null;
     if (dialog.returnValue !== 'reattach' || !preview) return;
     void this.run('Reattaching the Saves catalog…', () => this.backend.call('reattach_saves', { token: preview.token }),
-      'The Saves catalog now belongs to this library.').then(done => { if (done) this.changed.emit(); });
+      'The Saves catalog now belongs to this library.');
   }
 }

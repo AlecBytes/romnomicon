@@ -1,3 +1,5 @@
+import { baseName } from './ui-shared';
+
 /** `only-a` is source only and `only-b` is destination only. */
 export type Status = 'matching' | 'only-a' | 'only-b' | 'missing' | 'needs-review';
 export type ResultFilter = 'differences' | 'only-a' | 'only-b' | 'needs-review' | 'all';
@@ -24,7 +26,7 @@ export function summarize(rows: Row[]) {
 
 export function visibleRows(rows: Row[], filter: ResultFilter, query: string, systemLabel: (id: string) => string) {
   const term = query.trim().toLowerCase();
-  return rows.map((row, index) => ({ ...row, index, filename: row.path.slice(row.path.lastIndexOf('/') + 1) }))
+  return rows.map((row, index) => ({ ...row, index, filename: baseName(row.path) }))
     .filter(row => {
       const included = filter === 'all' || (filter === 'differences'
         ? row.status !== 'matching' || (!!row.cardArt && row.cardArt.status !== 'present')

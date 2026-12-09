@@ -9,6 +9,7 @@ import type {
   RomMatch, SaveDiscovery, SaveDiscoveryRequest, SaveFile, SaveKind, SaveLocationReport, SaveRuleSummary,
 } from '../backend/save-discovery';
 import type { DemoCard, DemoFile } from './demo-state';
+import { baseName, stem } from '../ui-shared';
 
 /** A save file a simulated restore wrote to a virtual card, replacing or adding to the fictional base files. */
 export interface DemoCardSave { file: SaveFile; sha256: string; }
@@ -21,8 +22,6 @@ function fail(message: string): never {
   throw message;
 }
 
-const fileName = (item: string) => item.slice(item.lastIndexOf('/') + 1);
-const stemOf = (name: string) => (name.lastIndexOf('.') > 0 ? name.slice(0, name.lastIndexOf('.')) : name);
 
 /** Rejects request options the browser cannot simulate honestly. */
 export function checkDemoSaveRequest(request: SaveDiscoveryRequest) {
@@ -76,7 +75,7 @@ function onion(card: DemoCard, romRoot: string): SaveDiscovery {
   const profile = { profile: 'current', subprofile: 'main', core: 'Gambatte' };
   const files: SaveFile[] = [];
   games.forEach((game, index) => {
-    const name = stemOf(fileName(game.item));
+    const name = stem(game.item);
     const rom = matched(romRoot, folder, game, 'stem');
     const saves = 'Saves/CurrentProfile/saves/Gambatte';
     const states = 'Saves/CurrentProfile/states/Gambatte';
@@ -92,7 +91,7 @@ function onion(card: DemoCard, romRoot: string): SaveDiscovery {
   // Link's Awakening DX has only an auto-resume state on this card (it was played with save states).
   const resume = card.files.find(file => file.system === 'gbc' && file.item.startsWith('Legend of Zelda, The - Link\'s Awakening DX'));
   if (resume) {
-    const name = stemOf(fileName(resume.item));
+    const name = stem(resume.item);
     const rom = matched(romRoot, card.folders['gbc'] ?? 'GBC', resume, 'stem');
     files.push(save(`Saves/CurrentProfile/states/Gambatte/${name}.state.auto`, 'onion:states:current', 'state', name,
       `current|State||Gambatte|${name}|auto`, rom, { ...profile, system: 'gbc', slot: 'auto', autoSlot: true }));
@@ -124,7 +123,7 @@ function minui(card: DemoCard, romRoot: string): SaveDiscovery {
   const tag = /\(([A-Z0-9-]+)\)\s*$/.exec(folder)?.[1] ?? 'GBA';
   const files: SaveFile[] = [];
   games.forEach((game, index) => {
-    const name = fileName(game.item);
+    const name = baseName(game.item);
     const rom = matched(romRoot, folder, game, 'fileName');
     const where = { tag, system: game.system };
     files.push(save(`Saves/${tag}/${name}.sav`, 'minui:saves', 'save', name, `-|Save|${tag}|-|${name}|-`, rom, where));

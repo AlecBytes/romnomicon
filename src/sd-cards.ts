@@ -2,13 +2,13 @@ import { afterNextRender, ChangeDetectorRef, Component, ElementRef, EventEmitter
 import { Backend, DemoMode, NativePlatform } from './backend/backend';
 import type { AutoBackupAttempt, AutoBackupCardStatus, AutoBackupOutcome, SaveAutomationStatus } from './backend/save-automation';
 import {
-  cardRoles, cardSlots, driveLetter, ejectCard, firmwareOptions, formatBytes, formatCardCapacity, formatCardTime,
-  type CardFile, type CardRecord, type CardSaveResult, type CardsOverview, type CardStatus, type CardView,
+  cardRoles, cardSlots, driveLetter, ejectCard, firmwareLabel, firmwareOptions, formatCardCapacity, formatCardTime,
+  type CardRecord, type CardsOverview, type CardStatus, type CardView,
   type CompareHandoff, type DeviceProfile, type Drive, type FirmwareDetection,
 } from './cards-shared';
 import { CardSaveBackups } from './card-save-backups';
 import { gamerBadge, type Gamer, type GamersOverview } from './gamers-shared';
-import { errorMessage } from './ui-shared';
+import { errorMessage, formatBytes } from './ui-shared';
 
 interface ListOption { id: string; name: string; items?: { system: string }[]; }
 
@@ -316,10 +316,7 @@ export class SdCards implements OnInit, OnDestroy {
     const device = card.record?.device;
     return device ? `${device.name}${device.variant ? ` (${device.variant})` : ''}` : 'Not set';
   }
-  firmware(card: CardView) {
-    const label = firmwareOptions.find(option => option.id === card.record?.firmware)?.label ?? 'Not set';
-    return card.record?.firmwareVersion ? `${label} (${card.record.firmwareVersion})` : label;
-  }
+  firmware(card: CardView) { return firmwareLabel(card.record?.firmware, card.record?.firmwareVersion); }
   slot(card: CardView) {
     return cardSlots.find(option => option.id === card.record?.slot)?.label ?? 'Unknown';
   }

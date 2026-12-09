@@ -3,9 +3,9 @@ import { Backend, NativePlatform } from './backend/backend';
 import type { DeletePreview, ImportItem as Item, ImportPlan as Plan, ImportReport, LibraryLocation } from './backend/contracts';
 import {
   LibraryProgress, LibraryStatus, ProgressTracker, STATUS, SystemOption,
-  formatDate, gigabytes, statusHelp, statusLabel, systemName,
+  formatDate, statusHelp, statusLabel,
 } from './library-shared';
-import { errorMessage } from './ui-shared';
+import { errorMessage, formatBytes, systemLabel } from './ui-shared';
 
 interface ReviewGroup { id:string; name:string; dat:string|null; indices:number[]; counts:Partial<Record<string,number>>; duplicates:number; }
 interface ResultRow { id:string; name:string; selected:number; copied:number; duplicates:number; failed:number; }
@@ -55,8 +55,8 @@ export class ManagedLibrary implements OnInit {
   removeSource(i:number){this.roots.splice(i,1);this.plan=null;}
   setArt(on:boolean){this.art=on;this.plan=null;}
   readonly statuses=Object.entries(STATUS).map(([id,s])=>({id,...s}));
-  statusLabel=statusLabel; statusHelp=statusHelp; gigabytes=gigabytes; date=formatDate;
-  name(id:string){return systemName(this.systems,id);}
+  statusLabel=statusLabel; statusHelp=statusHelp; formatBytes = formatBytes; date=formatDate;
+  name(id:string){return systemLabel(this.systems,id);}
   buildReview(p:Plan){
     const groups=new Map<string,ReviewGroup>();
     p.items.forEach((item,i)=>{let g=groups.get(item.system);if(!g){g={id:item.system,name:this.name(item.system),dat:p.datasets?.[item.system]??null,indices:[],counts:{},duplicates:0};groups.set(item.system,g);}

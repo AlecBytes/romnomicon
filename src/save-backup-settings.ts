@@ -5,9 +5,8 @@ import {
   type CleanupReason, type RetentionPolicy, type SaveCleanupPreview, type SaveCleanupProgress, type SaveCleanupReport,
   type SaveIntegrityProgress, type SaveIntegrityReport, type SaveStorageReport,
 } from './backend/save-automation';
-import { formatSize } from './backend/save-backup';
 import { formatCardTime } from './cards-shared';
-import { errorMessage } from './ui-shared';
+import { errorMessage, formatBytes } from './ui-shared';
 
 /** The retention form as typed: numbers stay text until they validate. */
 interface RetentionDraft { keepAll: boolean; versions: string; ageLimit: boolean; days: string; autoCleanup: boolean; }
@@ -36,7 +35,7 @@ export class SaveBackupSettings implements OnInit {
   /** The running job's label, or '' when it ends; the app keeps navigation while a job runs. */
   @Output() activity = new EventEmitter<string>();
 
-  readonly formatSize = formatSize;
+  readonly formatBytes = formatBytes;
   readonly formatCardTime = formatCardTime;
   readonly minVersions = MIN_RETENTION_VERSIONS;
   readonly maxVersions = MAX_RETENTION_VERSIONS;

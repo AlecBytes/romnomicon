@@ -8,6 +8,7 @@ import type { DemoCardGamer, DemoGamerCatalog } from './demo-gamers';
 import type { DemoGamerSaves } from './demo-save-backups';
 import type { DemoCardSave } from './demo-saves';
 import { seedSaveHistories } from './demo-saves-seed';
+import { baseName } from '../ui-shared';
 import type { LibrarySeed, LibrarySeedEntry, ScenarioSeed, SeedBios, SeedFile, SeedImportSource, SeedVolume } from './seed-types';
 
 export interface SystemDefinition {
@@ -72,7 +73,7 @@ export const defaultSeed: DemoSeed = {
 
 /** Key used to match ROMs: canonical system plus the filename, regardless of subfolder. */
 export function nameKey(system: string, item: string) {
-  return `${system}|${item.slice(item.lastIndexOf('/') + 1).toLowerCase()}`;
+  return `${system}|${baseName(item).toLowerCase()}`;
 }
 
 export function splitPath(path: string) {

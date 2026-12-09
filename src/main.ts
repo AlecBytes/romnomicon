@@ -26,7 +26,7 @@ import { libraryDisplayDefaults, type LibraryDisplaySettings } from './library-d
 import { ScraperAccountSettings, mediaOptions, providerOptions, regionOptions, scrapeStatusLabels, scraperDefaults,
   type ScrapeCandidate, type ScrapeItem, type ScrapeMedia, type ScrapeOptions, type ScrapeProgress, type ScrapeReport,
   type ScrapeResult, type ScrapeTarget, type ScraperPreferences, type ScreenScraperIssue } from './artwork-scraper';
-import { errorMessage } from './ui-shared';
+import { baseName, errorMessage, formatBytes, systemLabel } from './ui-shared';
 
 type LibraryDisplayControl = {
   [K in keyof LibraryDisplaySettings]: {
@@ -644,7 +644,7 @@ class RomCurator implements OnInit {
     }
   }
 
-  filename(path: string) { return path.slice(path.lastIndexOf('/') + 1); }
+  readonly filename = baseName;
 
   selectListSystem(system: string) {
     this.activeSystem = system;
@@ -735,7 +735,7 @@ class RomCurator implements OnInit {
     void this.perform('Opening Compare…', async () => {
       this.page = 'compare';
       this.drives = await this.backend.call('list_drives');
-      const drive = this.drives.find(item => item.root === handoff.root && item.identity === handoff.identity) ?? null;
+      const drive = this.mountedDrive(handoff);
       if (!drive) throw new Error('The SD card changed or was removed. Select it again.');
       this.destination.kind = 'card';
       this.setDrive(this.destination, drive);
@@ -756,7 +756,7 @@ class RomCurator implements OnInit {
       for (const side of this.endpoints) {
         const selected = side.drive;
         if (!selected) continue;
-        const mounted = this.drives.find(item => item.root === selected.root && item.identity === selected.identity);
+        const mounted = this.mountedDrive(selected);
         if (mounted) side.drive = mounted;
         else this.setDrive(side, null);
       }
@@ -853,10 +853,7 @@ class RomCurator implements OnInit {
   }
 
   get windowSizeInputValid() {
-    const width = Number(this.windowWidthInput);
-    const height = Number(this.windowHeightInput);
-    return Number.isInteger(width) && width >= this.minWindowWidth && width <= this.maxWindowWidth &&
-      Number.isInteger(height) && height >= this.minWindowHeight && height <= this.maxWindowHeight;
+    return this.windowDimensionsValid(Number(this.windowWidthInput), Number(this.windowHeightInput));
   }
 
   updateWindowWidthInput(value: string) {
@@ -965,11 +962,11 @@ class RomCurator implements OnInit {
   }
 
   systemsSidebarWidth(workspace: HTMLElement) {
-    const preferred = this.sidebarDragWidth ?? this.settings.systems_sidebar_width;
-    return Math.round(Math.max(
-      this.systemsSidebarMinWidth,
-      Math.min(this.systemsSidebarMax(workspace), preferred)
-    ));
+    return this.clampSidebarWidth(this.sidebarDragWidth ?? this.settings.systems_sidebar_width, workspace);
+  }
+
+  private clampSidebarWidth(width: number, workspace: HTMLElement) {
+    return Math.round(Math.max(this.systemsSidebarMinWidth, Math.min(this.systemsSidebarMax(workspace), width)));
   }
 
   startSystemsSidebarResize(event: PointerEvent, workspace: HTMLElement) {
@@ -985,10 +982,7 @@ class RomCurator implements OnInit {
     if (event.pointerId !== this.sidebarResizePointer) return;
     const bounds = workspace.getBoundingClientRect();
     const requestedWidth = event.clientX - bounds.left - workspace.clientLeft;
-    this.sidebarDragWidth = Math.round(Math.max(
-      this.systemsSidebarMinWidth,
-      Math.min(this.systemsSidebarMax(workspace), requestedWidth)
-    ));
+    this.sidebarDragWidth = this.clampSidebarWidth(requestedWidth, workspace);
   }
 
   finishSystemsSidebarResize(event: PointerEvent, workspace: HTMLElement) {
@@ -1035,10 +1029,7 @@ class RomCurator implements OnInit {
   }
 
   private saveSystemsSidebarWidth(width: number, workspace: HTMLElement) {
-    const nextWidth = Math.round(Math.max(
-      this.systemsSidebarMinWidth,
-      Math.min(this.systemsSidebarMax(workspace), width)
-    ));
+    const nextWidth = this.clampSidebarWidth(width, workspace);
     this.sidebarDragWidth = nextWidth;
     if (nextWidth === this.systemsSidebarWidth(workspace) &&
       nextWidth === this.settings.systems_sidebar_width) {
@@ -1139,12 +1130,7 @@ class RomCurator implements OnInit {
     return ids.map(id => this.label(id)).join(', ');
   }
 
-  label(system: string) {
-    if (system === 'unidentified') return 'Unidentified';
-    if (system === 'pcecd') return 'PC Engine CD / TurboGrafx-CD';
-    if (system === 'ps2') return 'PlayStation 2';
-    return this.systems.find(([id]) => id === system)?.[1] ?? system;
-  }
+  label(system: string) { return systemLabel(this.systems, system); }
   key(item: ListItem) { return (item.pcHint ?? item.system + '/' + item.path).toLowerCase(); }
 
   private legacy(path: string): ListItem {
@@ -1215,15 +1201,20 @@ class RomCurator implements OnInit {
     if (isManaged(this.destination.kind)) this.destination.kind = 'card';
   }
 
+  /** The mounted drive with the same root and volume identity, if it is still there. */
+  private mountedDrive(drive: { root: string; identity: string }) {
+    return this.drives.find(item => item.root === drive.root && item.identity === drive.identity) ?? null;
+  }
+
   refreshDrives() {
     return this.perform('Refreshing mounted drives…', async () => {
       this.drives = await this.backend.call('list_drives');
       for (const side of this.endpoints) {
         const previous = side.drive;
         if (!previous) continue;
-        const mounted = this.drives.find(drive => drive.root === previous.root && drive.identity === previous.identity);
+        const mounted = this.mountedDrive(previous);
         const fallback = side.fallback;
-        this.setDrive(side, mounted ?? null);
+        this.setDrive(side, mounted);
         if (mounted && side.kind === 'card') {
           await side.resolveCardFolder(mounted);
           if (side.needsFolder && fallback) await side.resolveCardFolder(mounted, fallback);
@@ -1662,20 +1653,15 @@ class RomCurator implements OnInit {
     }, true);
   }
 
-  formatBytes(bytes: number) {
-    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-    let unit = 0;
-    while (bytes >= 1024 && unit < units.length - 1) { bytes /= 1024; unit++; }
-    return `${bytes.toLocaleString(undefined, { maximumFractionDigits: unit ? 1 : 0 })} ${units[unit]}`;
-  }
+  readonly formatBytes = formatBytes;
 
-  openList(id?: string, focus = 'name') {
+  openList(id?: string) {
     this.confirmDiscard(() => {
-      void this.perform('Reading the local library…', () => this.loadList(id, focus));
+      void this.perform('Reading the local library…', () => this.loadList(id));
     });
   }
 
-  private async loadList(id?: string, focus = 'name') {
+  private async loadList(id?: string) {
     const list = this.settings.profiles.find(item => item.id === id);
     this.page = 'lists';
     this.listId = list?.id ?? null;
@@ -1693,7 +1679,7 @@ class RomCurator implements OnInit {
         this.catalogue = await this.backend.call('catalogue', { folder });
       }
     } finally {
-      this.focusAfterRender(this.hasScrapeCatalogue ? focus : 'name');
+      this.focusAfterRender('name');
     }
   }
 

@@ -68,10 +68,3 @@ export type SessionPurpose = 'backup' | 'automatic' | 'preRestore';
 /** Newest first. `issues` lists unreadable or newer session files, which were preserved and skipped. */
 export interface SaveBackupHistory { sessions: SaveBackupSummary[]; issues: string[]; }
 
-/** Bytes as B, KB or MB (saves are small; card capacities use `formatBytes`). */
-export function formatSize(bytes: number) {
-  if (bytes < 1000) return `${bytes} B`;
-  if (bytes < 1e6) return `${Number((bytes / 1e3).toFixed(1))} KB`;
-  if (bytes < 1e9) return `${Number((bytes / 1e6).toFixed(1))} MB`;
-  return `${Number((bytes / 1e9).toFixed(2))} GB`;
-}
