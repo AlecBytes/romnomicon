@@ -212,13 +212,37 @@ fn main() {
             #[cfg(windows)]
             minui::import_minui_kit,
             #[cfg(windows)]
-            minui::import_minui_from_card,
+            minui::set_default_minui_release,
             #[cfg(windows)]
             minui::add_minui_boot_logos,
             #[cfg(windows)]
-            minui::rotate_minui_boot_logo,
+            minui::flip_minui_boot_logo,
             #[cfg(windows)]
             minui::remove_minui_boot_logo,
+            #[cfg(windows)]
+            minui::set_minui_image,
+            #[cfg(windows)]
+            minui::flip_minui_image,
+            #[cfg(windows)]
+            minui::reset_minui_image,
+            #[cfg(windows)]
+            minui::use_saved_minui_image,
+            #[cfg(windows)]
+            minui::remove_saved_minui_image,
+            #[cfg(windows)]
+            minui::set_minui_map,
+            #[cfg(windows)]
+            minui::reset_minui_map,
+            #[cfg(windows)]
+            minui::export_minui_map,
+            #[cfg(windows)]
+            minui::open_minui_export_folder,
+            #[cfg(windows)]
+            minui::set_minui_pak,
+            #[cfg(windows)]
+            minui::add_minui_pak,
+            #[cfg(windows)]
+            minui::reset_minui_pak,
             #[cfg(windows)]
             minui::preview_minui_plan,
             #[cfg(windows)]

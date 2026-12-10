@@ -11,6 +11,8 @@ use saves::registered_card;
 
 /// The latest reviewed plan. Applying consumes it.
 static PLAN: Mutex<Option<BoundPlan>> = Mutex::new(None);
+/// The `map.txt` copy saved last, whose folder the page may open.
+static LAST_EXPORT: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// A MinUI plan being applied.
 static APPLY: JobSlot = JobSlot::new("MinUI setup is unavailable.", "MinUI setup is already running.");
 
@@ -38,12 +40,21 @@ fn update(state: &State, summary: Option<ImportSummary>) -> Outcome<KitUpdate> {
     Ok(KitUpdate { status: kit(state)?.status()?, summary })
 }
 
-/// A connected registered card: its root, volume identity and display name.
-fn connected(state: &State, card_id: &str) -> Outcome<(PathBuf, String, String)> {
+/// A connected registered card: its root and volume identity.
+fn connected(state: &State, card_id: &str) -> Outcome<(PathBuf, String)> {
     let settings = state.snapshot()?;
-    let (root, identity, record) = registered_card(&settings.cards, card_id, &native::mounted_drives(), core::cards::inspect)
+    let (root, identity, _) = registered_card(&settings.cards, card_id, &native::mounted_drives(), core::cards::inspect)
         .map_err(|error| error.replace("before looking for its saves", "first").replace(", so its saves cannot be read", ""))?;
-    Ok((root, identity, record.name))
+    Ok((root, identity))
+}
+
+/// Runs a kit change and returns the kit afterwards.
+async fn change(app: AppHandle, work: impl FnOnce(&Kit) -> Outcome<()> + Send + 'static) -> Outcome<KitUpdate> {
+    blocking(app, move |state| {
+        work(&kit(state)?)?;
+        update(state, None)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -61,14 +72,8 @@ pub(crate) async fn import_minui_kit(app: AppHandle, folder: PathBuf) -> Outcome
 }
 
 #[tauri::command]
-pub(crate) async fn import_minui_from_card(app: AppHandle, card_id: String) -> Outcome<KitUpdate> {
-    blocking(app, move |state| {
-        let _access = state.card_access()?;
-        let (root, identity, name) = connected(state, &card_id)?;
-        let summary = kit(state)?.import_card(&root, &name, || check_card(&root, &identity))?;
-        update(state, Some(summary))
-    })
-    .await
+pub(crate) async fn set_default_minui_release(app: AppHandle, version: String) -> Outcome<KitUpdate> {
+    change(app, move |kit| kit.set_default_release(&version)).await
 }
 
 #[tauri::command]
@@ -84,28 +89,103 @@ pub(crate) async fn add_minui_boot_logos(app: AppHandle, paths: Vec<PathBuf>) ->
 }
 
 #[tauri::command]
-pub(crate) async fn rotate_minui_boot_logo(app: AppHandle, id: String) -> Outcome<KitUpdate> {
+pub(crate) async fn flip_minui_boot_logo(app: AppHandle, id: String) -> Outcome<KitUpdate> {
+    change(app, move |kit| kit.flip_logo(&id)).await
+}
+
+/// `slot` is `menu/<Collections.png|Recently Played.png>` or `system/<folder key>`.
+#[tauri::command]
+pub(crate) async fn set_minui_image(app: AppHandle, slot: String, path: PathBuf) -> Outcome<KitUpdate> {
+    change(app, move |kit| kit.set_image(&slot, &path)).await
+}
+
+#[tauri::command]
+pub(crate) async fn flip_minui_image(app: AppHandle, slot: String) -> Outcome<KitUpdate> {
+    change(app, move |kit| kit.flip_image(&slot)).await
+}
+
+#[tauri::command]
+pub(crate) async fn reset_minui_image(app: AppHandle, slot: String) -> Outcome<KitUpdate> {
+    change(app, move |kit| kit.reset_image(&slot)).await
+}
+
+/// Uses a saved menu image for a menu image slot.
+#[tauri::command]
+pub(crate) async fn use_saved_minui_image(app: AppHandle, slot: String, id: String) -> Outcome<KitUpdate> {
+    change(app, move |kit| kit.use_saved_image(&slot, &id)).await
+}
+
+#[tauri::command]
+pub(crate) async fn remove_saved_minui_image(app: AppHandle, id: String) -> Outcome<KitUpdate> {
+    change(app, move |kit| kit.remove_saved_image(&id)).await
+}
+
+#[tauri::command]
+pub(crate) async fn set_minui_map(app: AppHandle, key: String, path: PathBuf) -> Outcome<KitUpdate> {
+    change(app, move |kit| kit.set_map(&key, &path)).await
+}
+
+#[tauri::command]
+pub(crate) async fn reset_minui_map(app: AppHandle, key: String) -> Outcome<KitUpdate> {
+    change(app, move |kit| kit.reset_map(&key)).await
+}
+
+/// Saves a copy of a folder's `map.txt` in `folder` and returns the new file's path.
+#[tauri::command]
+pub(crate) async fn export_minui_map(app: AppHandle, key: String, folder: PathBuf) -> Outcome<String> {
     blocking(app, move |state| {
-        kit(state)?.rotate_logo(&id)?;
-        update(state, None)
+        let saved = kit(state)?.export_map(&key, &folder)?;
+        *LAST_EXPORT.lock().map_err(|_| "MinUI setup is unavailable.")? = Some(saved.clone());
+        Ok(saved.display().to_string())
+    })
+    .await
+}
+
+/// Opens the folder holding the `map.txt` copy saved last in File Explorer.
+#[tauri::command]
+pub(crate) async fn open_minui_export_folder(app: AppHandle) -> Outcome<()> {
+    blocking(app, |_| {
+        let saved = LAST_EXPORT.lock().map_err(|_| "MinUI setup is unavailable.")?.clone().ok_or("Save a map.txt copy first.")?;
+        let folder = saved.parent().ok_or("The saved file has no folder.")?;
+        let meta = fs::symlink_metadata(folder).map_err(|_| "The folder is no longer there.".to_owned())?;
+        if !meta.is_dir() {
+            return Err("The folder is no longer there.".into());
+        }
+        if crate::shell::open(folder.as_os_str()) { Ok(()) } else { Err("Could not open the folder in File Explorer.".into()) }
     })
     .await
 }
 
 #[tauri::command]
-pub(crate) async fn remove_minui_boot_logo(app: AppHandle, id: String) -> Outcome<KitUpdate> {
+pub(crate) async fn set_minui_pak(app: AppHandle, platform: String, name: String, folder: PathBuf) -> Outcome<KitUpdate> {
+    change(app, move |kit| kit.set_pak(&platform, &name, &folder)).await
+}
+
+/// Adds a tool the release does not include from its `<Name>.pak` folder.
+#[tauri::command]
+pub(crate) async fn add_minui_pak(app: AppHandle, platform: String, folder: PathBuf) -> Outcome<KitUpdate> {
     blocking(app, move |state| {
-        kit(state)?.remove_logo(&id)?;
-        update(state, None)
+        let name = kit(state)?.add_pak(&platform, &folder)?;
+        update(state, Some(ImportSummary { imported: vec![name], skipped: Vec::new() }))
     })
     .await
+}
+
+#[tauri::command]
+pub(crate) async fn reset_minui_pak(app: AppHandle, platform: String, name: String) -> Outcome<KitUpdate> {
+    change(app, move |kit| kit.reset_pak(&platform, &name)).await
+}
+
+#[tauri::command]
+pub(crate) async fn remove_minui_boot_logo(app: AppHandle, id: String) -> Outcome<KitUpdate> {
+    change(app, move |kit| kit.remove_logo(&id)).await
 }
 
 #[tauri::command]
 pub(crate) async fn preview_minui_plan(app: AppHandle, card_id: String, request: PlanRequest) -> Outcome<PreviewView> {
     blocking(app, move |state| {
         let _access = state.card_access()?;
-        let (root, identity, _) = connected(state, &card_id)?;
+        let (root, identity) = connected(state, &card_id)?;
         check_card(&root, &identity)?;
         let plan = minui::preview(&kit(state)?, &root, &request)?;
         check_card(&root, &identity)?;
@@ -136,7 +216,7 @@ pub(crate) async fn apply_minui_plan(
         };
         let _write = state.card_write.try_lock().map_err(|_| "Another card operation is active.")?;
         let _access = state.card_access()?;
-        let (root, identity, _) = connected(state, &bound.card_id)?;
+        let (root, identity) = connected(state, &bound.card_id)?;
         if root != bound.root || identity != bound.identity {
             return Err("The card changed since the preview. Preview again before applying.".into());
         }

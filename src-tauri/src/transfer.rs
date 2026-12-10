@@ -105,20 +105,37 @@ pub(crate) async fn preview_copy_folders(
             if root_is_system || candidates.len() == 1 {
                 continue;
             }
+            // A card set up with the MinUI layout gets the layout's folder name.
+            #[cfg(windows)]
+            let layout_folder = if candidates.is_empty() {
+                core::minui::layout_folder_for(&destination, &item.system)?
+            } else {
+                None
+            };
+            #[cfg(not(windows))]
+            let layout_folder: Option<String> = None;
+            let mut create_options = if candidates.is_empty() {
+                core::system_folder_options(&item.system)
+            } else {
+                Vec::new()
+            };
+            if let Some(folder) = &layout_folder {
+                create_options.retain(|option| !option.eq_ignore_ascii_case(folder));
+                create_options.insert(0, folder.clone());
+            }
             plans.push(CopyFolderPlan {
                 key,
                 direction,
                 system: item.system.clone(),
                 label: core::system_label(&item.system).to_owned(),
                 proposed: candidates.is_empty().then(|| {
-                    core::preferred_folder(&item.system)
-                        .unwrap_or(&item.system)
-                        .to_owned()
+                    layout_folder.clone().unwrap_or_else(|| {
+                        core::preferred_folder(&item.system)
+                            .unwrap_or(&item.system)
+                            .to_owned()
+                    })
                 }),
-                create_options: candidates
-                    .is_empty()
-                    .then(|| core::system_folder_options(&item.system))
-                    .unwrap_or_default(),
+                create_options,
                 candidates,
             });
         }
