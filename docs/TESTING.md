@@ -266,7 +266,25 @@ Interactive checklist: [firmware-detection-manual-tests.html](../testing/UI/firm
 
 ## MinUI card setup
 
-`cargo test -p rom-curator-core minui` covers the bundled layout and device table, display-name folder matching, collection normalization and path rewriting, loose pairing of collection images, and `minarch.cfg` merging (conflicts set to `NONE`, CRLF preserved, repeat runs stable). It also covers boot logo rendering: the Mini Plus JPEG is upside down, the Mini Flip bitmap is portrait with the stock header, letterboxing works, and detailed images over the gzip limit are refused. Kit tests import a synthetic owner folder (a generated `MinUI.zip` with stock pak `launch.sh` files, extras, collections with a BOM and CRLF, images) and a synthetic reference card. They check that other devices' folders and the release `Roms` are skipped, that cores and stock tools are recorded, that a repeat import leaves no staging folders, and that the card import refuses to run before a release import and never changes the card. Plan tests run on synthetic cards under `target/test-fixtures` and check that:
+`cargo test -p rom-curator-core minui` covers the bundled layout and device table, display-name folder matching, collection normalization and path rewriting, loose pairing of collection images, and `minarch.cfg` merging (conflicts set to `NONE`, CRLF preserved, repeat runs stable). It also covers boot logo rendering: the Mini Plus (640×480) and Mini Flip (752×560) JPEGs are upside down, letterboxing works, and menu images shrink to each screen without growing and keep transparency. Kit tests import a synthetic owner folder: a generated `MinUI.zip` with stock pak `launch.sh` files, extras, collections with a BOM and CRLF, and images. They check that:
+
+- other devices' folders (including the A30's `my282`) and the release `Roms` are skipped;
+- the two devices' shared `miyoomini` platform is imported once;
+- cores and stock tools are recorded;
+- a repeat import leaves no staging folders;
+- a newer release becomes the default and an older one can be chosen;
+- an older kit's `release/` moves into `releases/`;
+- the built-in defaults are written out and restored after the stamp changes;
+- `map.txt` files can be uploaded, saved without overwriting, and reset;
+- menu and ROM folder images can be chosen, flipped and reset;
+- a logo can be flipped;
+- no extra tools are bundled;
+- another tool can be added from its `.pak` folder and replaced with a new version. Folders without `.pak` or `launch.sh`, release tool names and duplicates are refused, and an added tool can be removed;
+- chosen menu images are saved once per distinct file, can be used on either menu slot (not a ROM folder slot) and removed without changing the images in use, and menu images chosen before the saved list are added to it once.
+
+Plan tests
+
+Plan tests run on synthetic cards under `target/test-fixtures` and check that:
 
 - a preview writes nothing;
 - an install adds MinUI, the device's boot folder only, the layout ROM folders, `map.txt` files, images and rewritten collections, and adds tools outside the keep list as `.pak.disabled`; a second preview adds nothing;
@@ -274,9 +292,11 @@ Interactive checklist: [firmware-detection-manual-tests.html](../testing/UI/firm
 - an installed card gets `MinUI.zip` only for a different version;
 - tools are renamed both ways with Bootlogo untouched;
 - shortcuts follow the card's folder tag and replace only a file whose bytes are unchanged;
-- the boot logo enables a disabled Bootlogo pak and replaces the Mini Flip stock bitmap only through a reviewed replacement;
+- the boot logo enables a disabled Bootlogo pak and replaces an earlier `logo.jpg` (such as the other device's size) only through a reviewed replacement, and comments out the stock `launch.sh` firmware version check once (`bootlogo::without_version_check` keeps line endings, leaves edited or unknown scripts alone, and refuses an unclosed block);
+- an install places the built-in `map.txt` files and images, and an added tool as `.pak.disabled`;
+- the customizations step needs one of the owner's files, then replaces card copies of chosen images, `map.txt` files and tool files (also in a `.pak.disabled` folder) only after review. It notes a missing layout folder and keeps everything on a second review, and a fresh install uses the owner's files directly;
 - a failed card check or a file that appeared since the preview stops the apply without writing.
 
-`src/demo/demo-minui.spec.ts` and `e2e/minui.spec.ts` cover the demo kit, logos, previews, applying, and the stale-plan error.
+`src/demo/demo-minui.spec.ts` and `e2e/minui.spec.ts` cover the demo kit and step rail, the section's own progress, the map.txt format and saved-file popups (the demo refuses to open folders), adding tools, saved menu images, error popups (a repeat map.txt save), the first-boot popup after an install (Later; Continue to Compare; Continue after Eject refused until the card is back), releases, logos and flipping, images, `map.txt` upload and saving, tool versions, previews, applying, and the stale-plan error.
 
-The owner checklist is [minui-page-manual-tests.html](../testing/UI/minui-page-manual-tests.html). It imports from `D:\RetroGames\OS\MinUI` and the example card, reviews the example card without writing, and sets up a blank card. On-device checks cover booting, the Tools list, flashing the boot logo, and the Y/X fast-forward buttons. It also checks whether minarch accepts a `minarch.cfg` that holds only the two bind lines, which has not been verified on a device yet.
+The owner checklist is [minui-page-manual-tests.html](../testing/UI/minui-page-manual-tests.html). It imports from `D:\RetroGames\OS\MinUI`, checks the built-in defaults, the release list, images, and `map.txt` files, reviews the example card without writing, and sets up a blank card. It then ejects the card from the first-boot popup and, after the device checks, continues to Compare. On-device checks cover booting, the Tools list, flashing the boot logo, and the Y/X fast-forward buttons. It also checks whether minarch accepts a `minarch.cfg` that holds only the two bind lines, which has not been verified on a device yet.

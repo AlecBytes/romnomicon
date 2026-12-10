@@ -44,7 +44,7 @@ The workspace-level [instructions](../../AGENTS.md) apply. Read this file first,
 | BIOS policy / catalog | [Current behavior](docs/FEATURES.md#manage-bios-files) and [BIOS architecture and source references](docs/ARCHITECTURE.md#bios) |
 | Reference database updates | [Reference-data workflow](docs/REFERENCE_DATA.md), [notice](reference/NOTICE.md), and generated [build report](reference/BUILD_REPORT.md) |
 | Appearance / settings | [Settings behavior](docs/FEATURES.md#settings), [presentation architecture](docs/ARCHITECTURE.md#presentation-and-appearance), and [settings specification](docs/SETTINGS_PLAN.md) |
-| MinUI page / kit / card setup plans | [MinUI card setup](docs/FEATURES.md#minui-card-setup), [architecture](docs/ARCHITECTURE.md#minui-card-setup) and the image guide below; defaults live in `core/src/minui-layout.json`, code in `core/src/minui/` and `src-tauri/src/minui.rs` |
+| MinUI page / kit / card setup plans | [MinUI card setup](docs/FEATURES.md#minui-card-setup), [architecture](docs/ARCHITECTURE.md#minui-card-setup) and the image guide below; defaults live in `core/src/minui-layout.json` and the built-in map.txt files and images in `core/minui-defaults/` (embedded by `core/build.rs`), code in `core/src/minui/` and `src-tauri/src/minui.rs` |
 | MinUI-specific layouts | Applicable [image guide](docs/OperatingSystems/MinUI/MinUI-Image-Guide.md) or [map.txt reference](docs/OperatingSystems/MinUI/MinUI-ROM-Map-Reference.md); these are firmware references, not permission to restore custom naming |
 
 ## Validation and documentation
