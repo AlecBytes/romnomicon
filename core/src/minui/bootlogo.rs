@@ -1,13 +1,13 @@
 //! Boot logos for MinUI's Bootlogo paks.
 //!
 //! The kit keeps each logo upright (after the owner's rotation). Each device's
-//! image is fitted into its landscape frame on black, then rotated to the way
-//! the screen is mounted: the stock Miyoo Mini Plus `image1.jpg` is upside down
-//! and the stock Miyoo Mini Flip `bootlogo.bmp` is a portrait image turned 90°
-//! anticlockwise.
-use super::{BootLogoSpec, LogoFormat};
+//! image is fitted into its frame on black, then rotated to the way the screen
+//! is mounted: the Miyoo Mini Plus and Mini Flip both run MinUI's `miyoomini`
+//! Bootlogo pak, which flashes an upside-down `logo.jpg` (like the stock
+//! `image1.jpg`).
+use super::BootLogoSpec;
 use image::{imageops::FilterType, DynamicImage, ImageFormat, ImageReader, Limits, RgbImage};
-use std::io::{Cursor, Write};
+use std::io::Cursor;
 
 /// Source images are refused above this size.
 pub(crate) const MAX_SOURCE_BYTES: u64 = 32 * 1024 * 1024;
@@ -60,25 +60,24 @@ fn fit(upright: &DynamicImage, width: u32, height: u32) -> RgbImage {
 pub(crate) fn render(upright: &DynamicImage, spec: &BootLogoSpec) -> Result<Vec<u8>, String> {
     let framed = DynamicImage::ImageRgb8(fit(upright, spec.width, spec.height));
     let turned = rotate(framed, spec.rotation).to_rgb8();
-    let bytes = match spec.format {
-        LogoFormat::Jpeg => {
-            let mut out = Vec::new();
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90)
-                .encode_image(&turned)
-                .map_err(describe)?;
-            out
-        }
-        LogoFormat::Bmp => bmp(&turned),
-    };
-    if let Some(limit) = spec.gzip_limit {
-        let compressed = gzip_size(&bytes)?;
-        if compressed > limit {
-            return Err(format!(
-                "Too detailed for this device: the Bootlogo tool accepts at most {limit} bytes compressed, and this image compresses to {compressed}. Use a simpler image with large areas of one color."
-            ));
-        }
-    }
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 90)
+        .encode_image(&turned)
+        .map_err(describe)?;
     Ok(bytes)
+}
+
+/// A menu image (`.res/Collections.png`, `.res/Recently Played.png`) fitted
+/// inside `width`×`height`, never enlarged, keeping transparency.
+pub(crate) fn menu_image(upright: &DynamicImage, width: u32, height: u32) -> Result<Vec<u8>, String> {
+    let fitted = if upright.width() <= width && upright.height() <= height {
+        upright.to_rgba8()
+    } else {
+        upright.resize(width, height, FilterType::Lanczos3).to_rgba8()
+    };
+    let mut out = Cursor::new(Vec::new());
+    DynamicImage::ImageRgba8(fitted).write_to(&mut out, ImageFormat::Png).map_err(describe)?;
+    Ok(out.into_inner())
 }
 
 /// A small upright PNG preview.
@@ -89,53 +88,51 @@ pub(crate) fn thumbnail(upright: &DynamicImage) -> Result<Vec<u8>, String> {
     Ok(out.into_inner())
 }
 
-/// A bottom-up 32-bit BI_BITFIELDS bitmap with the same header layout as the
-/// stock Miyoo Mini Flip `bootlogo.bmp` (a 56-byte info header with an alpha mask).
-fn bmp(image: &RgbImage) -> Vec<u8> {
-    let (width, height) = image.dimensions();
-    let pixels = width as usize * height as usize * 4;
-    let image_size = pixels + 2;
-    let offset = 14 + 56;
-    let mut out = Vec::with_capacity(offset + image_size);
-    out.extend_from_slice(b"BM");
-    out.extend_from_slice(&((offset + image_size) as u32).to_le_bytes());
-    out.extend_from_slice(&0u32.to_le_bytes());
-    out.extend_from_slice(&(offset as u32).to_le_bytes());
-    out.extend_from_slice(&56u32.to_le_bytes());
-    out.extend_from_slice(&(width as i32).to_le_bytes());
-    out.extend_from_slice(&(height as i32).to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes());
-    out.extend_from_slice(&32u16.to_le_bytes());
-    out.extend_from_slice(&3u32.to_le_bytes());
-    out.extend_from_slice(&(image_size as u32).to_le_bytes());
-    out.extend_from_slice(&11811i32.to_le_bytes());
-    out.extend_from_slice(&11811i32.to_le_bytes());
-    out.extend_from_slice(&0u32.to_le_bytes());
-    out.extend_from_slice(&0u32.to_le_bytes());
-    for mask in [0x00FF_0000u32, 0x0000_FF00, 0x0000_00FF, 0xFF00_0000] {
-        out.extend_from_slice(&mask.to_le_bytes());
-    }
-    for y in (0..height).rev() {
-        for x in 0..width {
-            let [r, g, b] = image.get_pixel(x, y).0;
-            out.extend_from_slice(&[b, g, r, 0xFF]);
+/// The Bootlogo pak's `launch.sh` with its firmware version check commented out,
+/// or `None` when the script has no active check (already edited, or unknown).
+/// The stock pak refuses any firmware newer than `SUPPORTED_VERSION`
+/// (`if [ $MIYOO_VERSION -gt $SUPPORTED_VERSION ]; then … fi`), which current
+/// Miyoo firmware is; commenting the block out is the owner's working edit
+/// (2026-12-09). Only that block changes, and line endings are kept.
+pub(crate) fn without_version_check(script: &str) -> Option<String> {
+    let mut out = String::with_capacity(script.len() + 16);
+    let mut inside = false;
+    let mut found = false;
+    for line in script.split_inclusive('\n') {
+        let code = line.trim();
+        if !found && code.starts_with("if [") && code.contains("$MIYOO_VERSION") && code.contains("$SUPPORTED_VERSION") {
+            inside = true;
+            found = true;
         }
+        if inside {
+            out.push_str("# ");
+            if code == "fi" {
+                inside = false;
+            }
+        }
+        out.push_str(line);
     }
-    out.extend_from_slice(&[0, 0]);
-    out
-}
-
-/// The size `gzip` (default level) would produce, as the Mini Flip pak measures it.
-fn gzip_size(bytes: &[u8]) -> Result<u64, String> {
-    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
-    encoder.write_all(bytes).map_err(describe)?;
-    Ok(encoder.finish().map_err(describe)?.len() as u64)
+    (found && !inside).then_some(out)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::minui::device;
+
+    #[test]
+    fn comments_out_only_the_bootlogo_version_check() {
+        let stock = "#!/bin/sh\n\ncd $(dirname \"$0\")\n\n{\n\nSUPPORTED_VERSION=\"202304280000\" # note\nif [ $MIYOO_VERSION -gt $SUPPORTED_VERSION ]; then\n\techo \"Unknown firmware version. Aborted.\"\n\texit 1\nfi\n\n./logoread.elf\n\nif [ -f ./logo.jpg ]; then\n\tcp ./logo.jpg ./image1.jpg\nfi\n";
+        let edited = without_version_check(stock).unwrap();
+        assert!(edited.contains("SUPPORTED_VERSION=\"202304280000\" # note\n# if [ $MIYOO_VERSION -gt $SUPPORTED_VERSION ]; then\n# \techo \"Unknown firmware version. Aborted.\"\n# \texit 1\n# fi\n\n./logoread.elf\n\nif [ -f ./logo.jpg ]; then\n\tcp"));
+        assert_eq!(edited.len(), stock.len() + 8);
+        assert_eq!(without_version_check(&edited), None);
+        assert_eq!(without_version_check("#!/bin/sh\n./logowrite.elf\n"), None);
+        // CRLF scripts keep their line endings; an unclosed block is left alone.
+        let crlf = stock.replace('\n', "\r\n");
+        assert!(without_version_check(&crlf).unwrap().contains("# fi\r\n"));
+        assert_eq!(without_version_check("if [ $MIYOO_VERSION -gt $SUPPORTED_VERSION ]; then\n\texit 1\n"), None);
+    }
 
     /// An upright test image: white in the top-left quarter, black elsewhere.
     fn marked(width: u32, height: u32) -> DynamicImage {
@@ -151,37 +148,32 @@ mod tests {
     #[test]
     fn mini_plus_logo_is_upside_down_jpeg() {
         let spec = &device("miyoo-mini-plus").unwrap().boot_logo;
-        let bytes = render(&marked(752, 560), spec).unwrap();
+        let bytes = render(&marked(640, 480), spec).unwrap();
+        let image = decode(&bytes).unwrap().to_rgb8();
+        assert_eq!(image.dimensions(), (640, 480));
+        // The white corner moves from top-left to bottom-right.
+        assert!(image.get_pixel(630, 470).0[0] > 200);
+        assert!(image.get_pixel(10, 10).0[0] < 50);
+    }
+
+    #[test]
+    fn mini_flip_logo_fills_its_larger_frame_upside_down() {
+        let spec = &device("miyoo-mini-flip").unwrap().boot_logo;
+        let bytes = render(&marked(1600, 1200), spec).unwrap();
         let image = decode(&bytes).unwrap().to_rgb8();
         assert_eq!(image.dimensions(), (752, 560));
-        // The white corner moves from top-left to bottom-right.
         assert!(image.get_pixel(740, 550).0[0] > 200);
         assert!(image.get_pixel(10, 10).0[0] < 50);
     }
 
     #[test]
-    fn mini_flip_logo_is_portrait_bitmap_within_limit() {
-        let spec = &device("miyoo-mini-flip").unwrap().boot_logo;
-        let bytes = render(&marked(1600, 1200), spec).unwrap();
-        assert_eq!(&bytes[..2], b"BM");
-        assert_eq!(bytes.len(), 1_228_872);
-        assert_eq!(i32::from_le_bytes(bytes[18..22].try_into().unwrap()), 480);
-        assert_eq!(i32::from_le_bytes(bytes[22..26].try_into().unwrap()), 640);
-        // Turned anticlockwise, the upright top-left corner becomes the bottom-left.
-        // Rows are stored bottom-up, so the first stored pixel is the bottom-left one.
-        assert_eq!(&bytes[70..74], &[255, 255, 255, 255]);
-    }
-
-    #[test]
-    fn detailed_mini_flip_logo_is_refused() {
-        let spec = &device("miyoo-mini-flip").unwrap().boot_logo;
-        let mut seed = 1u32;
-        let noise = DynamicImage::ImageRgb8(RgbImage::from_fn(640, 480, |_, _| {
-            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            let [a, b, c, _] = seed.to_le_bytes();
-            image::Rgb([a, b, c])
-        }));
-        assert!(render(&noise, spec).unwrap_err().contains("Too detailed"));
+    fn menu_images_shrink_to_the_screen_but_never_grow() {
+        let tall = DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(420, 560, image::Rgba([1, 2, 3, 0])));
+        let plus = decode(&menu_image(&tall, 640, 480).unwrap()).unwrap();
+        assert_eq!((plus.width(), plus.height()), (360, 480));
+        assert_eq!(plus.to_rgba8().get_pixel(10, 10).0[3], 0, "transparency is kept");
+        let flip = decode(&menu_image(&tall, 752, 560).unwrap()).unwrap();
+        assert_eq!((flip.width(), flip.height()), (420, 560));
     }
 
     #[test]

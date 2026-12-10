@@ -6,8 +6,8 @@
 //! only when it still has the bytes the preview saw, and renames a tool folder
 //! only when its target name is still free. Any difference stops the run with a
 //! request to preview again. Nothing is ever deleted from the card.
-use super::{collections, config, device, display_key, folder_tag, minarch, tool_name, Device};
-use super::kit::{Kit, Manifest};
+use super::{bootlogo, collections, config, device, display_key, folder_tag, minarch, tool_name, Device};
+use super::kit::{layout_folders, Kit, Manifest, MENU_IMAGES};
 use crate::native::{self, describe, Entry, Outcome};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -24,6 +24,7 @@ const CHANGED: &str = "The card changed since the preview. Preview again before 
 pub enum PlanAction {
     Install,
     BootLogo,
+    Customizations,
     Tools,
     Shortcuts,
 }
@@ -114,11 +115,12 @@ pub struct ApplyReport {
 /// Builds a plan by reading `card` and the kit. Read-only.
 pub fn preview(kit: &Kit, card: &Path, request: &PlanRequest) -> Outcome<Plan> {
     let device = device(&request.device)?;
-    let manifest = kit.manifest()?;
+    let manifest = kit.prepared()?;
     let mut builder = Builder { card, ops: Vec::new(), rows: Vec::new(), planned: BTreeMap::new() };
     match request.action {
         PlanAction::Install => install(&mut builder, kit, &manifest, device, keep_list(request))?,
         PlanAction::BootLogo => boot_logo(&mut builder, kit, &manifest, device, request.logo_id.as_deref())?,
+        PlanAction::Customizations => customizations(&mut builder, kit, &manifest, device)?,
         PlanAction::Tools => tools(&mut builder, device, keep_list(request))?,
         PlanAction::Shortcuts => shortcuts(&mut builder, &manifest, device)?,
     }
@@ -284,13 +286,13 @@ fn kit_file(kit: &Kit, rel: &str) -> Option<PathBuf> {
 }
 
 fn install(builder: &mut Builder, kit: &Kit, manifest: &Manifest, device: &Device, keep: Vec<String>) -> Outcome<()> {
-    manifest.release.as_ref().ok_or("Import your MinUI release into the kit first.")?;
+    let release = manifest.release().ok_or("Import your MinUI release into the kit first.")?;
     let platform = &device.platform;
 
     // MinUI itself. MinUI unpacks MinUI.zip on boot and deletes it, so an
     // installed card is recognized by `.system/version.txt`; copying MinUI.zip
     // again is how MinUI updates.
-    let version = &manifest.release.as_ref().map(|release| release.version.clone()).unwrap_or_default();
+    let version = &release.version;
     let installed = native::read_under(builder.card, ".system/version.txt", 4096)?
         .and_then(|bytes| String::from_utf8_lossy(&bytes).lines().next().map(|line| line.trim().to_owned()));
     match installed.as_deref() {
@@ -300,23 +302,23 @@ fn install(builder: &mut Builder, kit: &Kit, manifest: &Manifest, device: &Devic
         Some(current) => {
             builder.single(
                 "MinUI.zip",
-                Source::Kit(kit.path("release/MinUI.zip")),
+                Source::Kit(kit.release_path(release, "MinUI.zip")),
                 Some(format!("Updates {current} to {version} on the next boot")),
             )?;
         }
         None => {
-            builder.single("MinUI.zip", Source::Kit(kit.path("release/MinUI.zip")), Some(format!("MinUI unpacks {version} on first boot")))?;
-            let counts = builder.tree(&kit.path(&format!("release/{}", device.bootstrap)), &device.bootstrap)?;
+            builder.single("MinUI.zip", Source::Kit(kit.release_path(release, "MinUI.zip")), Some(format!("MinUI unpacks {version} on first boot")))?;
+            let counts = builder.tree(&kit.release_path(release, &device.bootstrap), &device.bootstrap)?;
             builder.tree_row(&format!("{}/", device.bootstrap), counts, Some(&format!("Boots MinUI on the {}", device.label)));
         }
     }
     for top in ["Bios", "Saves"] {
-        if kit.path(&format!("release/{top}")).is_dir() {
-            let counts = builder.tree(&kit.path(&format!("release/{top}")), top)?;
+        if kit.release_path(release, top).is_dir() {
+            let counts = builder.tree(&kit.release_path(release, top), top)?;
             builder.tree_row(&format!("{top}/"), counts, None);
         }
     }
-    let emus = kit.path(&format!("release/Emus/{platform}"));
+    let emus = kit.release_path(release, &format!("Emus/{platform}"));
     if emus.is_dir() {
         builder.dir("Emus")?;
         for pak in sorted_dirs(&emus)? {
@@ -331,15 +333,20 @@ fn install(builder: &mut Builder, kit: &Kit, manifest: &Manifest, device: &Devic
     builder.dir("Tools")?;
     builder.dir(&format!("Tools/{platform}"))?;
     let mut tool_sources: Vec<(String, PathBuf)> = Vec::new();
-    for dir in [kit.path(&format!("release/Tools/{platform}")), kit.path(&format!("card/paks/{platform}"))] {
-        if dir.is_dir() {
-            for pak in sorted_dirs(&dir)? {
-                if let Some((name, _)) = tool_name(&pak) {
-                    if !tool_sources.iter().any(|(existing, _)| existing == name) {
-                        tool_sources.push((name.to_owned(), dir.join(&pak)));
-                    }
+    let stock = kit.release_path(release, &format!("Tools/{platform}"));
+    if stock.is_dir() {
+        for pak in sorted_dirs(&stock)? {
+            if let Some((name, _)) = tool_name(&pak) {
+                if !tool_sources.iter().any(|(existing, _)| existing == name) {
+                    tool_sources.push((name.to_owned(), stock.join(&pak)));
                 }
             }
+        }
+    }
+    // Tools the release does not include (bundled, or the owner's newer copy).
+    for (name, dir) in kit.extra_paks(manifest, platform) {
+        if !tool_sources.iter().any(|(existing, _)| existing == &name) {
+            tool_sources.push((name, dir));
         }
     }
     for (name, source) in tool_sources {
@@ -385,11 +392,14 @@ fn install(builder: &mut Builder, kit: &Kit, manifest: &Manifest, device: &Devic
     for folder in &config().folders {
         let key = display_key(folder);
         let target = targets[&key].clone();
-        if let Some(map) = kit_file(kit, &format!("card/maps/{key}.txt")) {
-            builder.single(&format!("Roms/{target}/map.txt"), Source::Kit(map), Some("Display names from your reference card".into()))?;
+        if let Some((map, source)) = kit.map_file(manifest, &key) {
+            let detail = if source == "custom" { "Your map.txt: display names for this folder" } else { "Display names for this folder" };
+            builder.single(&format!("Roms/{target}/map.txt"), Source::Kit(map), Some(detail.into()))?;
         }
         let tag = folder_tag(folder).unwrap_or("").to_lowercase();
-        let image = kit_file(kit, &format!("card/systems/{key}.png"))
+        let image = kit
+            .custom_image(manifest, &format!("system/{key}"), device)
+            .or_else(|| kit.default_file("systems", &key, "png"))
             .or_else(|| kit_file(kit, &format!("assets/generic/{tag}.png")));
         if let Some(image) = image {
             builder.dir("Roms/.res")?;
@@ -413,15 +423,19 @@ fn install(builder: &mut Builder, kit: &Kit, manifest: &Manifest, device: &Devic
         }
     }
 
-    // Menu and Tools images: the reference card's first, then the owner's images folder.
-    for name in ["Collections.png", "Recently Played.png"] {
-        if let Some(image) = kit_file(kit, &format!("card/menu/{name}")).or_else(|| kit_file(kit, &format!("assets/menu/{name}"))) {
+    // Menu and Tools images: the owner's chosen image first, then the MinUI
+    // folder's, then the bundled one.
+    for name in MENU_IMAGES {
+        let image = kit
+            .custom_image(manifest, &format!("menu/{name}"), device)
+            .or_else(|| kit.imported_menu_file(name).map(|(_, path)| path));
+        if let Some(image) = image {
             builder.dir(".res")?;
             builder.single(&format!(".res/{name}"), Source::Kit(image), None)?;
         }
     }
     let tools_image = format!("{platform}.png");
-    if let Some(image) = kit_file(kit, &format!("card/tools/{tools_image}")).or_else(|| kit_file(kit, &format!("assets/tools/{tools_image}"))) {
+    if let Some(image) = kit_file(kit, &format!("assets/tools/{tools_image}")) {
         builder.dir("Tools/.res")?;
         builder.single(&format!("Tools/.res/{tools_image}"), Source::Kit(image), None)?;
     }
@@ -437,6 +451,105 @@ fn install(builder: &mut Builder, kit: &Kit, manifest: &Manifest, device: &Devic
     }
     Ok(())
 }
+
+/// Puts the owner's own images, `map.txt` files and tools on a card that is
+/// already set up. A different file on the card is replaced only after review.
+fn customizations(builder: &mut Builder, kit: &Kit, manifest: &Manifest, device: &Device) -> Outcome<()> {
+    let platform = &device.platform;
+    let mut any = false;
+    for name in MENU_IMAGES {
+        let slot = format!("menu/{name}");
+        if let Some(file) = kit.custom_image(manifest, &slot, device) {
+            any = true;
+            builder.dir(".res")?;
+            place(builder, &format!(".res/{name}"), Source::Kit(file), &manifest.images[&slot].source_name)?;
+        }
+    }
+    let existing = builder.card_dirs("Roms")?;
+    for folder in layout_folders() {
+        let slot = format!("system/{}", folder.key);
+        let image = kit.custom_image(manifest, &slot, device);
+        let map = manifest.maps.get(&folder.key).and_then(|file| kit.map_file(manifest, &folder.key).map(|(path, _)| (path, file)));
+        if image.is_none() && map.is_none() {
+            continue;
+        }
+        any = true;
+        let Some(target) = existing.iter().find(|name| display_key(name) == folder.key) else {
+            builder.row(PlanRowKind::Note, format!("Roms/{}", folder.folder), Some("Not on this card; Install MinUI creates it".into()));
+            continue;
+        };
+        if let Some(file) = image {
+            builder.dir("Roms/.res")?;
+            place(builder, &format!("Roms/.res/{target}.png"), Source::Kit(file), &manifest.images[&slot].source_name)?;
+        }
+        if let Some((path, file)) = map {
+            place(builder, &format!("Roms/{target}/map.txt"), Source::Kit(path), &file.source_name)?;
+        }
+    }
+    for (name, dir) in kit.extra_paks(manifest, platform) {
+        let Some(file) = manifest.paks.get(&format!("{platform}/{name}")) else { continue };
+        any = true;
+        let enabled = format!("Tools/{platform}/{name}.pak");
+        let disabled = format!("{enabled}.disabled");
+        let rel = if builder.entry(&disabled)? == Some(Entry::Dir) { disabled } else { enabled };
+        builder.dir("Tools")?;
+        builder.dir(&format!("Tools/{platform}"))?;
+        place_tree(builder, &dir, &rel, &file.source_name)?;
+    }
+    if !any {
+        return Err("Nothing to update: you have not chosen your own images, map.txt files or tools. Install MinUI already uses the defaults.".into());
+    }
+    Ok(())
+}
+
+/// Adds a file, keeps it when the card has the same bytes, or replaces a
+/// different one (listed for review).
+fn place(builder: &mut Builder, target: &str, source: Source, label: &str) -> Outcome<()> {
+    let (digest, bytes) = measure(&source)?;
+    match native::read_under(builder.card, target, MAX_IMAGE_BYTES)? {
+        None => {
+            builder.ops.push(Op::File { rel: target.to_owned(), source, digest, bytes });
+            builder.planned.insert(target.to_owned(), Entry::File(bytes));
+            builder.row(PlanRowKind::Add, target, Some(format!("From {label}")));
+        }
+        Some(existing) if Sha256::digest(&existing)[..] == digest[..] => {
+            builder.row(PlanRowKind::Keep, target, Some(format!("{label} is already in place")));
+        }
+        Some(existing) => {
+            builder.ops.push(Op::Replace { rel: target.to_owned(), source, digest, bytes, previous: Sha256::digest(&existing).into() });
+            builder.row(PlanRowKind::Replace, target, Some(format!("Replaced with {label}")));
+        }
+    }
+    Ok(())
+}
+
+/// `place` for every file of a kit folder below `rel`.
+fn place_tree(builder: &mut Builder, from: &Path, rel: &str, label: &str) -> Outcome<()> {
+    builder.dir(rel)?;
+    for name in sorted_entries(from)? {
+        let child = format!("{rel}/{name}");
+        let path = from.join(&name);
+        if path.is_dir() {
+            place_tree(builder, &path, &child, label)?;
+        } else if path.is_file() {
+            place(builder, &child, Source::Kit(path), label)?;
+        }
+    }
+    Ok(())
+}
+
+fn sorted_entries(dir: &Path) -> Outcome<Vec<String>> {
+    let mut names = Vec::new();
+    for entry in fs::read_dir(dir).map_err(describe)? {
+        let entry = entry.map_err(describe)?;
+        names.push(entry.file_name().to_str().ok_or("Unsupported kit file name.")?.to_owned());
+    }
+    names.sort();
+    Ok(names)
+}
+
+/// The largest existing image file read for comparison.
+const MAX_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
 
 fn boot_logo(builder: &mut Builder, kit: &Kit, manifest: &Manifest, device: &Device, logo_id: Option<&str>) -> Outcome<()> {
     let logo = manifest
@@ -476,6 +589,21 @@ fn boot_logo(builder: &mut Builder, kit: &Kit, manifest: &Manifest, device: &Dev
         Some(existing) => {
             builder.ops.push(Op::Replace { rel: target.clone(), source, digest, bytes, previous: Sha256::digest(&existing).into() });
             builder.row(PlanRowKind::Replace, target, Some(format!("Replaced with {}", logo.name)));
+        }
+    }
+    // The stock pak refuses current Miyoo firmware; comment out its version check.
+    let script = format!("{enabled}/launch.sh");
+    if let Some(existing) = native::read_under(builder.card, &format!("{current}/launch.sh"), 64 * 1024)? {
+        let edited = std::str::from_utf8(&existing).ok().and_then(bootlogo::without_version_check);
+        if let Some(edited) = edited {
+            let source = Source::Bytes(edited.into_bytes());
+            let (digest, bytes) = measure(&source)?;
+            builder.ops.push(Op::Replace { rel: script.clone(), source, digest, bytes, previous: Sha256::digest(&existing).into() });
+            builder.row(
+                PlanRowKind::Replace,
+                script,
+                Some("Firmware version check commented out so the tool runs on current Miyoo firmware".into()),
+            );
         }
     }
     builder.row(
@@ -522,7 +650,7 @@ fn tools(builder: &mut Builder, device: &Device, keep: Vec<String>) -> Outcome<(
 }
 
 fn shortcuts(builder: &mut Builder, manifest: &Manifest, device: &Device) -> Outcome<()> {
-    let release = manifest.release.as_ref().ok_or("Import your MinUI release into the kit first.")?;
+    let release = manifest.release().ok_or("Import your MinUI release into the kit first.")?;
     let cores = release.cores.get(&device.platform).cloned().unwrap_or_default();
     let shortcuts = &config().shortcuts;
     let summary = shortcuts.binds.iter().map(|bind| format!("{} = {}", bind.name, bind.button)).collect::<Vec<_>>().join(", ");
@@ -738,7 +866,7 @@ fn rename_dir(card: &Path, from: &str, to: &str) -> Outcome<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::minui::kit::tests::imported_kit;
+    use crate::minui::kit::tests::{bundled, imported_kit, png};
     use crate::tests::windows::{fixture, put};
     use std::cell::RefCell;
 
@@ -770,26 +898,25 @@ mod tests {
         assert!(card.join("miyoo354/app/.tmp_update/updater").is_file());
         assert!(!card.join("miyoo285").exists());
         assert!(card.join("Emus/miyoomini/GG.pak/launch.sh").is_file());
-        assert!(!card.join("Emus/my282").exists());
-        // Kept tools are enabled; the rest, including MinPoke from the reference card when not kept, are disabled.
+        // Kept tools are enabled; the rest are disabled.
         assert!(card.join("Tools/miyoomini/Clock.pak").is_dir());
         assert!(card.join("Tools/miyoomini/Toggle 560p.pak").is_dir());
-        assert!(card.join("Tools/miyoomini/MinPoke.pak/bin/minpoke").is_file());
         assert!(card.join("Tools/miyoomini/Files.pak.disabled").is_dir());
         assert!(card.join("Tools/miyoomini/Bootlogo.pak.disabled/logowrite.elf").is_file());
         for folder in &config().folders {
             assert!(card.join("Roms").join(folder).is_dir(), "{folder}");
         }
-        assert_eq!(fs::read(card.join("Roms/06) NES (FC)/map.txt")).unwrap(), b"SMB.nes\tSuper Mario Bros\r\n");
-        assert_eq!(fs::read(card.join("Roms/.res/01) Game Boy (GB).png")).unwrap(), b"custom gb");
-        assert_eq!(fs::read(card.join("Roms/.res/07) SNES (SFC).png")).unwrap(), b"generic sfc");
+        assert_eq!(fs::read(card.join("Roms/06) NES (FC)/map.txt")).unwrap(), bundled("maps/NES.txt"));
+        assert!(!card.join("Roms/01) Game Boy (GB)/map.txt").exists());
+        assert_eq!(fs::read(card.join("Roms/.res/01) Game Boy (GB).png")).unwrap(), bundled("systems/Game Boy.png"));
+        assert_eq!(fs::read(card.join("Roms/.res/07) SNES (SFC).png")).unwrap(), bundled("systems/SNES.png"));
         assert_eq!(
             fs::read_to_string(card.join("Collections/Marios.txt")).unwrap(),
             "/Roms/01) Game Boy (GB)/Mario.gb\n/Roms/06) NES (FC)/SMB.nes\n"
         );
         assert_eq!(fs::read_to_string(card.join("Collections/Final Fantasies.txt")).unwrap(), "/Roms/07) SNES (SFC)/FF.sfc\n");
         assert_eq!(fs::read(card.join("Collections/.res/Final Fantasies.txt.png")).unwrap(), b"ff image");
-        assert_eq!(fs::read(card.join(".res/Recently Played.png")).unwrap(), b"recent");
+        assert_eq!(fs::read(card.join(".res/Recently Played.png")).unwrap(), bundled("menu/Recently Played.png"));
         assert_eq!(fs::read(card.join(".res/Collections.png")).unwrap(), b"collections");
         assert_eq!(fs::read(card.join("Tools/.res/miyoomini.png")).unwrap(), b"tools image");
         assert!(card.join(".userdata/miyoomini/enable-rtc").is_file());
@@ -818,7 +945,7 @@ mod tests {
         assert_eq!(fs::read(card.join("Collections/Marios.txt")).unwrap(), b"my own");
         assert!(card.join("Tools/miyoomini/Files.pak").is_dir());
         assert!(!card.join("Tools/miyoomini/Files.pak.disabled").exists());
-        assert_eq!(fs::read(card.join("Roms/.res/01) Game Boy (MGBA).png")).unwrap(), b"custom gb");
+        assert_eq!(fs::read(card.join("Roms/.res/01) Game Boy (MGBA).png")).unwrap(), bundled("systems/Game Boy.png"));
     }
 
     #[test]
@@ -836,15 +963,14 @@ mod tests {
 
     #[test]
     fn tools_are_renamed_both_ways() {
-        let (_temp, card, _) = fixture();
+        let (temp, card, _) = fixture();
         for tool in ["Clock.pak.disabled", "Files.pak", "Input.pak", "Bootlogo.pak", "IP.pak.disabled"] {
             put(&card, &format!("Tools/miyoomini/{tool}/launch.sh"), b"#!/bin/sh");
         }
-        let kit = Kit::new(&card.join("unused"));
+        let kit = Kit::new(&temp.path().join("appdata"));
         let plan = preview(&kit, &card, &request(PlanAction::Tools)).unwrap();
         assert_eq!(plan.view.renames, 2, "{:#?}", plan.view.rows);
         assert_eq!(row(&plan, "Tools/miyoomini/Bootlogo.pak").kind, PlanRowKind::Note);
-        assert_eq!(row(&plan, "Tools/miyoomini/MinPoke.pak").kind, PlanRowKind::Note);
         run(&card, &plan);
         assert!(card.join("Tools/miyoomini/Clock.pak").is_dir());
         assert!(card.join("Tools/miyoomini/Files.pak.disabled").is_dir());
@@ -931,22 +1057,88 @@ mod tests {
         assert!(preview(&kit, &card, &logo).unwrap_err().contains("Install MinUI"));
 
         run(&card, &preview(&kit, &card, &request(PlanAction::Install)).unwrap());
+        // The stock pak's firmware version check is commented out in the same reviewed step.
+        let check = "#!/bin/sh\nSUPPORTED_VERSION=\"202304280000\"\nif [ $MIYOO_VERSION -gt $SUPPORTED_VERSION ]; then\n\texit 1\nfi\n./logowrite.elf\n";
+        fs::write(card.join("Tools/miyoomini/Bootlogo.pak.disabled/launch.sh"), check).unwrap();
         let plan = preview(&kit, &card, &logo).unwrap();
-        assert_eq!(plan.view.renames, 1);
+        assert_eq!((plan.view.renames, plan.view.replaces), (1, 1), "{:#?}", plan.view.rows);
+        assert_eq!(row(&plan, "Tools/miyoomini/Bootlogo.pak/launch.sh").kind, PlanRowKind::Replace);
         run(&card, &plan);
         let written = fs::read(card.join("Tools/miyoomini/Bootlogo.pak/logo.jpg")).unwrap();
-        assert_eq!(image::load_from_memory(&written).unwrap().width(), 752);
+        assert_eq!(image::load_from_memory(&written).unwrap().width(), 640);
         assert!(!card.join("Tools/miyoomini/Bootlogo.pak.disabled").exists());
+        assert_eq!(
+            fs::read_to_string(card.join("Tools/miyoomini/Bootlogo.pak/launch.sh")).unwrap(),
+            "#!/bin/sh\nSUPPORTED_VERSION=\"202304280000\"\n# if [ $MIYOO_VERSION -gt $SUPPORTED_VERSION ]; then\n# \texit 1\n# fi\n./logowrite.elf\n"
+        );
         let again = preview(&kit, &card, &logo).unwrap();
         assert_eq!((again.view.renames, again.view.replaces, again.view.adds), (0, 0, 0));
 
-        // The Mini Flip's stock bitmap is replaced only after review.
+        // The Mini Flip uses the same pak with a larger logo, replaced only after review.
         let mut flip = logo.clone();
         flip.device = "miyoo-mini-flip".into();
         run(&card, &preview(&kit, &card, &PlanRequest { device: "miyoo-mini-flip".into(), ..request(PlanAction::Install) }).unwrap());
         let plan = preview(&kit, &card, &flip).unwrap();
         assert_eq!(plan.view.replaces, 1, "{:#?}", plan.view.rows);
         run(&card, &plan);
-        assert_eq!(fs::read(card.join("Tools/my282/Bootlogo.pak/bootlogo.bmp")).unwrap().len(), 1_228_872);
+        let written = fs::read(card.join("Tools/miyoomini/Bootlogo.pak/logo.jpg")).unwrap();
+        assert_eq!(image::load_from_memory(&written).unwrap().to_rgb8().dimensions(), (752, 560));
+    }
+
+    #[test]
+    fn customizations_replace_earlier_files_after_review() {
+        let (temp, card, folder) = fixture();
+        let kit = imported_kit(temp.path());
+        assert!(preview(&kit, &card, &request(PlanAction::Customizations)).unwrap_err().contains("Nothing to update"));
+        // A tool added before the install goes on the card disabled (it is not in the keep list).
+        put(&folder, "Tool.pak/launch.sh", b"#!/bin/sh\n");
+        put(&folder, "Tool.pak/tool", b"elf");
+        kit.add_pak("miyoomini", &folder.join("Tool.pak")).unwrap();
+        run(&card, &preview(&kit, &card, &request(PlanAction::Install)).unwrap());
+
+        put(&folder, "recent.png", &png(420, 560));
+        put(&folder, "nes.png", &png(300, 300));
+        put(&folder, "nes map.txt", b"SMB.nes\tMario\n");
+        put(&folder, "v2/Tool.pak/launch.sh", b"#!/bin/sh\n# v2\n");
+        put(&folder, "v2/Tool.pak/notes.txt", b"new file");
+        put(&folder, "Extra.pak/launch.sh", b"#!/bin/sh\n");
+        kit.set_image("menu/Recently Played.png", &folder.join("recent.png")).unwrap();
+        kit.set_image("system/nes", &folder.join("nes.png")).unwrap();
+        kit.set_image("system/game boy", &folder.join("nes.png")).unwrap();
+        kit.set_map("nes", &folder.join("nes map.txt")).unwrap();
+        kit.set_pak("miyoomini", "Tool", &folder.join("v2/Tool.pak")).unwrap();
+        kit.add_pak("miyoomini", &folder.join("Extra.pak")).unwrap();
+        // The card's Game Boy folder is gone; its image is noted, not placed.
+        fs::remove_dir_all(card.join("Roms/01) Game Boy (GB)")).unwrap();
+
+        let plan = preview(&kit, &card, &request(PlanAction::Customizations)).unwrap();
+        assert_eq!((plan.view.adds, plan.view.replaces), (2, 4), "{:#?}", plan.view.rows);
+        assert_eq!(row(&plan, "Tools/miyoomini/Extra.pak/launch.sh").kind, PlanRowKind::Add);
+        for path in [".res/Recently Played.png", "Roms/.res/06) NES (FC).png", "Roms/06) NES (FC)/map.txt", "Tools/miyoomini/Tool.pak.disabled/launch.sh"] {
+            assert_eq!(row(&plan, path).kind, PlanRowKind::Replace, "{path}");
+        }
+        assert_eq!(row(&plan, "Tools/miyoomini/Tool.pak.disabled/notes.txt").kind, PlanRowKind::Add);
+        assert_eq!(row(&plan, "Roms/01) Game Boy (GB)").kind, PlanRowKind::Note);
+        assert_eq!(fs::read(card.join(".res/Recently Played.png")).unwrap(), bundled("menu/Recently Played.png"), "preview must not write");
+        run(&card, &plan);
+        let written = image::load_from_memory(&fs::read(card.join(".res/Recently Played.png")).unwrap()).unwrap();
+        assert_eq!((written.width(), written.height()), (360, 480), "fitted to the Mini Plus screen");
+        assert_eq!(fs::read(card.join("Roms/06) NES (FC)/map.txt")).unwrap(), b"SMB.nes\tMario\n");
+        assert_eq!(fs::read(card.join("Tools/miyoomini/Tool.pak.disabled/launch.sh")).unwrap(), b"#!/bin/sh\n# v2\n");
+        assert!(card.join("Tools/miyoomini/Tool.pak.disabled/tool").is_file(), "other files are left in place");
+        assert!(!card.join("Tools/miyoomini/Tool.pak").exists());
+        assert_eq!(fs::read(card.join("Roms/.res/01) Game Boy (GB).png")).unwrap(), bundled("systems/Game Boy.png"), "noted, not replaced");
+        let again = preview(&kit, &card, &request(PlanAction::Customizations)).unwrap();
+        assert_eq!((again.view.adds, again.view.replaces), (0, 0), "{:#?}", again.view.rows);
+
+        // A fresh install uses the owner's choices directly.
+        let (_temp2, blank, _) = fixture();
+        run(&blank, &preview(&kit, &blank, &request(PlanAction::Install)).unwrap());
+        assert_eq!(fs::read(blank.join(".res/Recently Played.png")).unwrap(), fs::read(card.join(".res/Recently Played.png")).unwrap());
+        assert_eq!(fs::read(blank.join("Roms/06) NES (FC)/map.txt")).unwrap(), b"SMB.nes\tMario\n");
+        assert_eq!(fs::read(blank.join("Tools/miyoomini/Tool.pak.disabled/notes.txt")).unwrap(), b"new file");
+        // An added tool outside the keep list is installed disabled.
+        assert!(blank.join("Tools/miyoomini/Extra.pak.disabled/launch.sh").is_file());
+        assert_ne!(fs::read(blank.join("Roms/.res/01) Game Boy (GB).png")).unwrap(), bundled("systems/Game Boy.png"));
     }
 }

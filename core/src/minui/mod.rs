@@ -14,12 +14,13 @@ mod minarch;
 mod plan;
 
 pub use kit::{
-    BootLogoView, ImportSummary, Kit, KitStatus,
+    BootLogoView, ImageSlotView, ImportSummary, Kit, KitStatus, MapView, PakView, SavedImageView, MENU_IMAGES,
 };
 pub use plan::{apply, preview, ApplyProgress, ApplyReport, PlanAction, PlanRequest, PlanRow, PlanRowKind, Plan, PreviewView};
 
 use crate::systems;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 use std::sync::OnceLock;
 
 /// How a device's Bootlogo pak expects its image.
@@ -28,21 +29,11 @@ use std::sync::OnceLock;
 pub struct BootLogoSpec {
     /// The file name inside `Tools/<platform>/Bootlogo.pak`.
     pub file: String,
-    pub format: LogoFormat,
     /// The upright (landscape) frame the image is fitted into.
     pub width: u32,
     pub height: u32,
     /// Clockwise degrees applied to the upright image to match the screen.
     pub rotation: u16,
-    /// The largest gzip size the pak accepts, when it checks one.
-    pub gzip_limit: Option<u64>,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum LogoFormat {
-    Jpeg,
-    Bmp,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -98,6 +89,32 @@ pub fn device(id: &str) -> Result<&'static Device, String> {
         .ok_or_else(|| "Choose a supported MinUI device.".to_owned())
 }
 
+/// The MinUI platforms of the supported devices, each once. The Mini Plus and
+/// Mini Flip share `miyoomini`.
+pub(crate) fn platforms() -> Vec<&'static Device> {
+    let mut seen: Vec<&'static Device> = Vec::new();
+    for device in &config().devices {
+        if !seen.iter().any(|other| other.platform == device.platform) {
+            seen.push(device);
+        }
+    }
+    seen
+}
+
+/// The layout folder for `system` when the ROM folder `root` already follows the
+/// MinUI layout (a sort-prefixed folder whose display name is in the layout), so
+/// Compare offers `09) Sega 32X (MD)` instead of a generic `32X` on such a card.
+pub fn layout_folder_for(root: &Path, system: &str) -> crate::Outcome<Option<String>> {
+    let layout = &config().folders;
+    let follows_layout = crate::library_systems(root)?.iter().any(|folder| {
+        systems::strip_sort_prefix(folder) != folder.as_str()
+            && layout.iter().any(|entry| display_key(entry) == display_key(folder))
+    });
+    Ok(follows_layout
+        .then(|| layout.iter().find(|entry| crate::system_id(entry) == system).cloned())
+        .flatten())
+}
+
 /// The display name of a ROM folder without its sort prefix and `(TAG)`,
 /// case-folded: `01) Game Boy (MGBA)` and `Game Boy (GB)` both give `game boy`.
 /// MinUI merges folders with the same display name, so this is how a folder from
@@ -130,6 +147,19 @@ pub(crate) fn tool_name(entry: &str) -> Option<(&str, bool)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compare_suggests_layout_folders_only_on_cards_that_use_the_layout() {
+        use crate::tests::windows::{fixture, put};
+        let (_temp, layout_card, other_card) = fixture();
+        put(&layout_card, "01) Game Boy (MGBA)/game.gb", b"rom");
+        put(&other_card, "GB/game.gb", b"rom");
+        put(&other_card, "Sega Genesis (MD)/game.md", b"rom");
+        assert_eq!(layout_folder_for(&layout_card, "sega32x").unwrap().as_deref(), Some("09) Sega 32X (MD)"));
+        assert_eq!(layout_folder_for(&layout_card, "segacd").unwrap().as_deref(), Some("10) Sega CD (MD)"));
+        assert_eq!(layout_folder_for(&layout_card, "atari2600").unwrap(), None);
+        assert_eq!(layout_folder_for(&other_card, "sega32x").unwrap(), None);
+    }
 
     #[test]
     fn layout_is_valid() {

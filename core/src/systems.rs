@@ -571,6 +571,9 @@ mod catalogue_tests {
         assert_eq!(known_system("04) Sega Game Gear (GG)"), Some("gg"));
         assert_eq!(known_system("08) Nintendo 64 (N64)"), Some("n64"));
         assert_eq!(known_system("09) Sony Playstation 1 (PS)"), Some("psx"));
+        assert_eq!(known_system("05) Sega Genesis (MD)"), Some("megadrive"));
+        assert_eq!(known_system("09) Sega 32X (MD)"), Some("sega32x"));
+        assert_eq!(known_system("10) Sega CD (MD)"), Some("segacd"));
         assert_eq!(known_system("Unknown shelf (MGBA)"), Some("gba"));
         assert_eq!(known_system("2048"), None);
     }

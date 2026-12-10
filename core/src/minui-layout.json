@@ -1,5 +1,5 @@
 {
-  "_comment": "MinUI card setup defaults. Device facts come from the MinUI 20251127-1 base README (bootstrap folders, enable-rtc), the Bootlogo paks in the extras release (logo file names, the my282 gzip limit) and the stock boot images (orientation). The folder layout, kept tools and shortcuts are the owner's preferences.",
+  "_comment": "MinUI card setup defaults. Device facts come from the MinUI 20251127-1 base README (bootstrap folders, enable-rtc), its updater (both devices run the miyoomini platform; my282 is the Miyoo A30), the miyoomini Bootlogo pak (logo.jpg) and the stock boot image (upside down). The Mini Plus logo matches the stock 640x480 image1.jpg; the Mini Flip logo matches the owner's working 752x560 logo.jpg. The folder layout, kept tools and shortcuts are the owner's preferences. Sega 32X and Sega CD use the MD tag because MinUI has no emulator of its own for them and the stock MD pak runs PicoDrive, which also emulates both (not yet confirmed on a device; Sega CD needs its BIOS in Bios/MD).",
   "devices": [
     {
       "id": "miyoo-mini-plus",
@@ -7,15 +7,15 @@
       "bootstrap": "miyoo354",
       "platform": "miyoomini",
       "flags": [".userdata/miyoomini/enable-rtc"],
-      "bootLogo": { "file": "logo.jpg", "format": "jpeg", "width": 752, "height": 560, "rotation": 180, "gzipLimit": null }
+      "bootLogo": { "file": "logo.jpg", "width": 640, "height": 480, "rotation": 180 }
     },
     {
       "id": "miyoo-mini-flip",
       "label": "Miyoo Mini Flip",
       "bootstrap": "miyoo285",
-      "platform": "my282",
+      "platform": "miyoomini",
       "flags": [],
-      "bootLogo": { "file": "bootlogo.bmp", "format": "bmp", "width": 640, "height": 480, "rotation": 270, "gzipLimit": 62234 }
+      "bootLogo": { "file": "logo.jpg", "width": 752, "height": 560, "rotation": 180 }
     }
   ],
   "folders": [
@@ -26,9 +26,11 @@
     "05) Sega Genesis (MD)",
     "06) NES (FC)",
     "07) SNES (SFC)",
-    "08) Sony Playstation 1 (PS)"
+    "08) Sony Playstation 1 (PS)",
+    "09) Sega 32X (MD)",
+    "10) Sega CD (MD)"
   ],
-  "keepTools": ["Clock", "Input", "MinPoke", "Toggle 560p"],
+  "keepTools": ["Clock", "Input", "Toggle 560p"],
   "shortcuts": {
     "tags": ["GB", "GBC", "GBA"],
     "binds": [
