@@ -122,12 +122,7 @@ fn is_sd_card(root: &Path) -> bool {
     if ok == 0 {
         return false;
     }
-    let data = &descriptor[..(size as usize).min(descriptor.len())];
-    sd_descriptor(data)
-        || (drive_bus(data) == Some(7)
-            && data.get(10) == Some(&1)
-            && (sd_rom_folder(root, None).is_ok_and(|folder| folder.is_some())
-                || crate::cards::valid_card_file(root)))
+    sd_descriptor(&descriptor[..(size as usize).min(descriptor.len())])
 }
 
 #[cfg(windows)]
@@ -147,7 +142,10 @@ pub(crate) fn sd_descriptor(data: &[u8]) -> bool {
     match drive_bus(data) {
         Some(12) => true,                     // BusTypeSd
         Some(13) => data.get(10) == Some(&1), // Removable MMC, excluding internal eMMC
-        Some(7) => [12, 16].into_iter().any(|offset| {
+        // USB: a reader with removable media (including generic "MassStorageClass"
+        // readers, even with a blank card), or one whose vendor or product names SD.
+        // External hard drives and SSDs report fixed media and stay excluded.
+        Some(7) => data.get(10) == Some(&1) || [12, 16].into_iter().any(|offset| {
             // USB vendor and product strings
             let Some(name) = descriptor_field(data, offset)
                 .filter(|&start| start >= 36)

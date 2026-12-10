@@ -74,9 +74,13 @@ pub(crate) mod windows {
         assert!(!native::sd_descriptor(&descriptor));
         descriptor[10] = 1;
         assert!(native::sd_descriptor(&descriptor));
+        // A generic USB reader with removable media, such as "Generic MassStorageClass" with a blank card.
         descriptor[28] = 7;
         descriptor[16] = 36;
         descriptor[36..46].copy_from_slice(b"USB Reader");
+        assert!(native::sd_descriptor(&descriptor));
+        // A fixed USB disk is excluded unless its name says SD.
+        descriptor[10] = 0;
         assert!(!native::sd_descriptor(&descriptor));
         descriptor[36..46].copy_from_slice(b"SD Reader ");
         assert!(native::sd_descriptor(&descriptor));
