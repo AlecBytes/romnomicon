@@ -4,12 +4,14 @@ use super::*;
 mod copy;
 #[cfg(all(windows, test))]
 pub(crate) use copy::copy_reviewed_bios;
+#[cfg(all(test, windows))]
+pub(crate) use copy::copy_reviewed_bios_with;
 #[cfg(windows)]
 mod remove;
 #[cfg(windows)]
 pub(crate) use copy::same_spelling;
 #[cfg(windows)]
-pub use copy::{art_upload_targets, copy_missing_with, copy_with_bios, CopyControl};
+pub use copy::{art_upload_targets, copy_bios_only, copy_missing_with, copy_with_bios, CopyControl};
 #[cfg(windows)]
 pub use remove::{preview_removal, remove_unlisted};
 

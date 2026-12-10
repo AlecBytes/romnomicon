@@ -142,7 +142,7 @@ Manual checks with the Windows executable:
 - Reopen the BIOS page and restart the app to verify that the previous inventory and timestamp appear without a scan. Check that a successful **Rescan** replaces the snapshot and a failed scan keeps the previous results.
 
 - Use synthetic files and synthetic reference hashes to exercise both SHA-1 and MD5. Verify a renamed BIOS in a nested folder, duplicate contents, an unrecognized file that has a familiar name, and an unreadable entry. Check that BIOS library paths are persisted without changing ROM lists.
-- Compare with **Include BIOS** off, with incomplete setup, with a failed BIOS scan, and with each firmware profile. Check that existing games outside the list contribute to the proposal and that it updates after uploading a ROM for a new system. Check that a PC Engine cartridge alone does not trigger the CD rule, and a disc does. Confirm that bulk and single-ROM copies leave BIOS files alone. Cancel the **Upload BIOS** review and verify there were no writes, then approve it and check only the reviewed BIOS additions are copied. Verify the **Download BIOS** button is disabled.
+- Compare with **Include BIOS** off, with incomplete setup, with a failed BIOS scan, and with each firmware profile. Check that existing games outside the list and source-only ROMs for a new system contribute to the proposal. Upload ROMs with BIOS ready and check **Copy ROMs and BIOS** (one transfer, both counted), **Copy ROMs only** and **Cancel**. Check that **Upload BIOS** copies no ROMs and that a changed comparison invalidates the proposal. Check that a PC Engine cartridge alone does not trigger the CD rule, and a disc does. Confirm that bulk and single-ROM copies leave BIOS files alone. Cancel the **Upload BIOS** review and verify there were no writes, then approve it and check only the reviewed BIOS additions are copied. Verify the **Download BIOS** button is disabled.
 - Test an exact present match, mismatched contents, case conflicts, a link or reparse point, path overlap, and a card swap after preview. During copy, induce a disconnect before publishing and cancel after one completed BIOS file. Confirm completed files survive, the worker cleans its own partial file when possible, and retry performs only remaining additions.
 - On scratch FAT32 and exFAT cards, verify destination spelling, the missing-directory case, preservation of existing BIOS files, app progress, the final BIOS count, and refreshed statuses. Verify **Remove unlisted ROMs** leaves the BIOS folder and files in place.
 
@@ -263,3 +263,40 @@ Interactive checklist: [firmware-detection-manual-tests.html](../testing/UI/firm
 - Insert a card and open SD Cards: no scan starts. **Manage** on a registered card shows no scan option. **Forget…** a registered card, choose **Register**, and check **Scan Card** is offered with its saved details; registering it unchanged must not modify `card.json`.
 - Register a card with **Manual Registration** and check that no scan ran. Register another with **Scan Card**: OnionOS, MinUI and TortOS cards, if available, fill in the firmware, version and ROM folder, and a ROM-only card fills in nothing.
 - Edit a detected field before registering and check the saved `card.json` (schema version 2) holds your value. Cancel a scan and close the dialog and check no `.romnomicon` folder was created.
+
+## MinUI card setup
+
+`cargo test -p rom-curator-core minui` covers the bundled layout and device table, display-name folder matching, collection normalization and path rewriting, loose pairing of collection images, and `minarch.cfg` merging (conflicts set to `NONE`, CRLF preserved, repeat runs stable). It also covers boot logo rendering: the Mini Plus (640×480) and Mini Flip (752×560) JPEGs are upside down, letterboxing works, and menu images shrink to each screen without growing and keep transparency. Kit tests import a synthetic owner folder: a generated `MinUI.zip` with stock pak `launch.sh` files, extras, collections with a BOM and CRLF, and images. They check that:
+
+- other devices' folders (including the A30's `my282`) and the release `Roms` are skipped;
+- the two devices' shared `miyoomini` platform is imported once;
+- cores and stock tools are recorded;
+- a repeat import leaves no staging folders;
+- a newer release becomes the default and an older one can be chosen;
+- an older kit's `release/` moves into `releases/`;
+- the built-in defaults are written out and restored after the stamp changes;
+- `map.txt` files can be uploaded, saved without overwriting, and reset;
+- menu and ROM folder images can be chosen, flipped and reset;
+- a logo can be flipped;
+- no extra tools are bundled;
+- another tool can be added from its `.pak` folder and replaced with a new version. Folders without `.pak` or `launch.sh`, release tool names and duplicates are refused, and an added tool can be removed;
+- chosen menu images are saved once per distinct file, can be used on either menu slot (not a ROM folder slot) and removed without changing the images in use, and menu images chosen before the saved list are added to it once.
+
+Plan tests
+
+Plan tests run on synthetic cards under `target/test-fixtures` and check that:
+
+- a preview writes nothing;
+- an install adds MinUI, the device's boot folder only, the layout ROM folders, `map.txt` files, images and rewritten collections, and adds tools outside the keep list as `.pak.disabled`; a second preview adds nothing;
+- existing files, existing differently named folders and owner-enabled tools are kept;
+- an installed card gets `MinUI.zip` only for a different version;
+- tools are renamed both ways with Bootlogo untouched;
+- shortcuts follow the card's folder tag and replace only a file whose bytes are unchanged;
+- the boot logo enables a disabled Bootlogo pak and replaces an earlier `logo.jpg` (such as the other device's size) only through a reviewed replacement, and comments out the stock `launch.sh` firmware version check once (`bootlogo::without_version_check` keeps line endings, leaves edited or unknown scripts alone, and refuses an unclosed block);
+- an install places the built-in `map.txt` files and images, and an added tool as `.pak.disabled`;
+- the customizations step needs one of the owner's files, then replaces card copies of chosen images, `map.txt` files and tool files (also in a `.pak.disabled` folder) only after review. It notes a missing layout folder and keeps everything on a second review, and a fresh install uses the owner's files directly;
+- a failed card check or a file that appeared since the preview stops the apply without writing.
+
+`src/demo/demo-minui.spec.ts` and `e2e/minui.spec.ts` cover the demo kit and step rail, the section's own progress, the map.txt format and saved-file popups (the demo refuses to open folders), adding tools, saved menu images, error popups (a repeat map.txt save), the first-boot popup after an install (Later; Continue to Compare; Continue after Eject refused until the card is back), releases, logos and flipping, images, `map.txt` upload and saving, tool versions, previews, applying, and the stale-plan error.
+
+The owner checklist is [minui-page-manual-tests.html](../testing/UI/minui-page-manual-tests.html). It imports from `D:\RetroGames\OS\MinUI`, checks the built-in defaults, the release list, images, and `map.txt` files, reviews the example card without writing, and sets up a blank card. It then ejects the card from the first-boot popup and, after the device checks, continues to Compare. On-device checks cover booting, the Tools list, flashing the boot logo, and the Y/X fast-forward buttons. It also checks whether minarch accepts a `minarch.cfg` that holds only the two bind lines, which has not been verified on a device yet.

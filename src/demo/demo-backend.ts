@@ -13,6 +13,7 @@ import { libraryDisplayDefaults } from '../library-display';
 import { artReference, artworkPacket, fetchArt, referenceEntry } from './demo-artwork';
 import { compareInventories, compareList, Inventory, type CompareOutcome, type SideItem } from './demo-compare';
 import { DemoGamers } from './demo-gamers';
+import { DemoMinui, layoutFolderFor } from './demo-minui';
 import { DemoSaveAutomation } from './demo-save-automation';
 import { DemoSaveBackups } from './demo-save-backups';
 import { DemoSavesLibrary } from './demo-saves-library';
@@ -111,6 +112,7 @@ export class DemoBackend extends Backend {
   private readonly savesLibrary: DemoSavesLibrary;
   private readonly saveRestore: DemoSaveRestore;
   private readonly automation: DemoSaveAutomation;
+  private readonly minui: DemoMinui;
 
   constructor(
     readonly state = new DemoState(),
@@ -122,6 +124,7 @@ export class DemoBackend extends Backend {
     this.saveBackups = new DemoSaveBackups(state, this.gamers);
     this.savesLibrary = new DemoSavesLibrary(state, this.gamers);
     this.saveRestore = new DemoSaveRestore(state, this.gamers, this.saveBackups, this.savesLibrary);
+    this.minui = new DemoMinui(state);
     this.automation = new DemoSaveAutomation(state, this.gamers, this.saveBackups, this.savesLibrary, {
       pause: ms => this.pause(ms),
       stepMs: () => this.timing.stepMs,
@@ -166,6 +169,7 @@ export class DemoBackend extends Backend {
     this.savesLibrary.reset();
     this.saveRestore.reset();
     this.automation.reset();
+    this.minui.reset();
     this.state.reset();
   }
 
@@ -704,10 +708,14 @@ export class DemoBackend extends Backend {
       this.checkSelections(session, request.selections.map(selection => selection.index));
       const systems = [...new Set(request.selections.map(selection => session.items[selection.index].system))];
       return systems.filter(system => !this.folderOf(target, system)).map(system => {
-        const proposed = systemById.get(system)?.preferredFolder ?? system;
+        const generic = systemById.get(system)?.preferredFolder ?? system;
+        const proposed = layoutFolderFor(Object.values(target.folders), system, id => {
+          const entry = systemById.get(id);
+          return entry ? [entry.label, ...entry.aliases].map(name => name.toLowerCase()) : [];
+        }) ?? generic;
         return {
           key: system, direction: 'to-card' as const, system, label: titleOf(system), candidates: [],
-          proposed, createOptions: [proposed],
+          proposed, createOptions: proposed === generic ? [generic] : [proposed, generic],
         };
       });
     },
@@ -745,8 +753,10 @@ export class DemoBackend extends Backend {
     copy_roms: async ({ request, jobId, progress }) => {
       const session = this.requireSession(request.session);
       const target = this.destinationTarget(session);
-      const indexes = request.selections.map(selection => selection.index);
-      this.checkSelections(session, indexes);
+      this.checkSelections(session, request.selections.map(selection => selection.index));
+      if (request.biosOnly && (!request.bios || request.artworkOnly || request.artReview)) fail('A BIOS-only upload needs a reviewed BIOS proposal and nothing else.');
+      // A BIOS-only upload's proposal covers the selected ROMs but copies only the BIOS.
+      const indexes = request.biosOnly ? [] : request.selections.map(selection => selection.index);
       const card = session.destination.kind === 'card' ? target as DemoCard : null;
       const biosPlan = request.bios ? this.biosPlans.get(request.biosPlanId ?? '') : undefined;
       if (request.bios && (!card || !biosPlan || biosPlan.session !== session.id || biosPlan.card !== card)) fail('Review the BIOS files again before copying.');
@@ -1097,6 +1107,28 @@ export class DemoBackend extends Backend {
     save_scraper_account: () => fail('ScreenScraper accounts are disabled in the browser demo. Nothing was sent or stored.'),
     test_scraper_account: () => fail('No ScreenScraper account can be configured in the browser demo.'),
     disconnect_scraper_account: () => ({ configured: false }),
+
+    // ----- MinUI card setup -----
+    minui_kit_status: () => this.minui.kitStatus(),
+    import_minui_kit: ({ folder }) => this.minui.importKit(folder),
+    set_default_minui_release: ({ version }) => this.minui.setDefaultRelease(version),
+    add_minui_boot_logos: ({ paths }) => this.minui.addLogos(paths),
+    flip_minui_boot_logo: ({ id }) => this.minui.flipLogo(id),
+    remove_minui_boot_logo: ({ id }) => this.minui.removeLogo(id),
+    set_minui_image: ({ slot, path }) => this.minui.setImage(slot, path),
+    flip_minui_image: ({ slot }) => this.minui.flipImage(slot),
+    reset_minui_image: ({ slot }) => this.minui.resetImage(slot),
+    use_saved_minui_image: ({ slot, id }) => this.minui.useSavedImage(slot, id),
+    remove_saved_minui_image: ({ id }) => this.minui.removeSavedImage(id),
+    set_minui_map: ({ key, path }) => this.minui.setMap(key, path),
+    reset_minui_map: ({ key }) => this.minui.resetMap(key),
+    export_minui_map: ({ key, folder }) => this.minui.exportMap(key, folder),
+    set_minui_pak: ({ platform, name, folder }) => this.minui.setPak(platform, name, folder),
+    add_minui_pak: ({ platform, folder }) => this.minui.addPak(platform, folder),
+    reset_minui_pak: ({ platform, name }) => this.minui.resetPak(platform, name),
+    open_minui_export_folder: () => this.minui.openExportFolder(),
+    preview_minui_plan: ({ cardId, request }) => this.minui.preview(cardId, request),
+    apply_minui_plan: ({ planId, progress }) => this.minui.apply(planId, progress, () => this.pause(this.timing.stepMs)),
 
     // ----- BIOS -----
     scan_bios: async ({ folder }) => {

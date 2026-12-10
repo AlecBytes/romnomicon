@@ -692,7 +692,7 @@ mod tests {
     #[cfg(windows)]
     mod windows {
         use super::*;
-        use crate::workflow::copy_reviewed_bios;
+        use crate::workflow::{copy_reviewed_bios, copy_reviewed_bios_with};
         use std::cell::Cell;
 
         // Ordinary text fixtures with synthetic reference hashes.
@@ -854,6 +854,43 @@ mod tests {
             )
             .unwrap();
             assert!(plan.jobs().any(|row| row.system == "pcecd"));
+        }
+
+        #[test]
+        fn bios_for_selected_roms_can_be_copied_with_them_or_on_its_own() {
+            let fixture = Fixture::new();
+            put(&fixture.library, "PS1/Selected.chd", b"rom");
+            put(&fixture.bios, "local/PS firmware", PS_BYTES);
+            let items = [ListItem::from_library("PS1/Selected.chd").unwrap()];
+            let selections = [CopySelection {
+                index: 0,
+                direction: CopyDirection::ToCard,
+            }];
+            let options = BiosOptions {
+                firmware: Firmware::Adam,
+                generic_folder: None,
+            };
+            let inputs = fixture.inputs(&items, &selections, &options);
+            let reference = references();
+            let preview = || preview_with_catalog(&inputs, &reference, &|| Ok(()));
+            let plan = preview().unwrap();
+            assert_eq!(plan.jobs().map(|row| row.system.as_str()).collect::<Vec<_>>(), ["psx"]);
+            let control = CopyControl {
+                cancelled: &|| false,
+                progress: &|_| {},
+                destinations: &BTreeMap::new(),
+            };
+            // BIOS only: the selected ROM's BIOS is added and the ROM is not copied.
+            let report = copy_reviewed_bios_with(&inputs, &plan.id, || Ok(()), &control, false, preview).unwrap();
+            assert_eq!((report.copied, report.bios_copied), (0, 1), "{:?}", report.issues);
+            assert_eq!(fs::read(fixture.card.join("bios/SCPH1001.BIN")).unwrap(), PS_BYTES);
+            assert!(!fixture.roms.join("PS1").exists() && !fixture.roms.join("PS").exists());
+            // With the ROMs: the same proposal (now present) copies the ROM.
+            let destinations = BTreeMap::from([("to-card:psx".to_owned(), "PS".to_owned())]);
+            let control = CopyControl { destinations: &destinations, ..control };
+            let plan = preview().unwrap();
+            let report = copy_reviewed_bios(&inputs, &plan.id, || Ok(()), &control, preview).unwrap();
+            assert_eq!((report.copied, report.bios_copied), (1, 0), "{:?}", report.issues);
         }
 
         #[test]

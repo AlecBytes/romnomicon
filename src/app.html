@@ -20,6 +20,7 @@
     <button type="button" [attr.aria-current]="page === 'lists' ? 'page' : null" (click)="showLists()" [disabled]="!!busy || !settings.left">ROM Lists</button>
     <button type="button" [attr.aria-current]="page === 'art' ? 'page' : null" (click)="showArtworkLibrary()" [disabled]="!!busy || !settings.left">Art</button>
     <button type="button" [attr.aria-current]="page === 'bios' ? 'page' : null" (click)="showBios()" [disabled]="!!busy">BIOS</button>
+    <button type="button" [attr.aria-current]="page === 'minui' ? 'page' : null" (click)="showMinui()" [disabled]="!!busy">MinUI</button>
     <button type="button" [attr.aria-current]="page === 'settings' ? 'page' : null" (click)="showSettings()" [disabled]="!!busy">Settings</button>
   </nav>
 </div></header>
@@ -75,6 +76,8 @@
       (activity)="busy=$event" (settingsChanged)="cardSettingsChanged()" (compare)="openCompareFromCard($event)"
       (importFrom)="pickLibrary($event)" (ejected)="cardEjected($event)" (viewSaves)="showSaves($event)"
       (restoreSaves)="showSaves($event, true)"></sd-cards>
+  } @else if (page === 'minui') {
+    <minui-page (activity)="busy=$event" (compare)="openCompareFromCard($event)" (ejected)="cardEjected($event)"></minui-page>
   } @else if (page === 'saves') {
     <saves-page [libraryFolder]="settings.left" [systems]="systems" [focusCard]="savesFocus" [restoreCard]="savesRestore"
       (activity)="busy=$event" (openCard)="showCards($event)"></saves-page>
@@ -284,10 +287,10 @@
       }
       @if (copyReport; as report) {
       <div class="result-status" [class.error]="report.issues.length" aria-label="Copy result" role="status">
-        <strong>{{report.cancelled ? 'Copy cancelled. ' : report.issues.length ? 'Copy finished with errors. ' : ''}}@if (report.bios_copied) {
-          {{report.bios_copied}} {{report.bios_copied === 1 ? 'BIOS file copied' : 'BIOS files copied'}}
-        } @else if (report.copied) {
-          {{report.copied}} {{report.copied === 1 ? 'ROM copied' : 'ROMs copied'}}
+        <strong>{{report.cancelled ? 'Copy cancelled. ' : report.issues.length ? 'Copy finished with errors. ' : ''}}@if (report.copied || report.bios_copied) {
+          @if (report.copied) { {{report.copied}} {{report.copied === 1 ? 'ROM copied' : 'ROMs copied'}} }
+          @if (report.copied && report.bios_copied) { · }
+          @if (report.bios_copied) { {{report.bios_copied}} {{report.bios_copied === 1 ? 'BIOS file copied' : 'BIOS files copied'}} }
         } @else if (!report.artwork_copied) { No files copied. }</strong>
         @if (report.artwork_copied) { <p>{{report.artwork_copied}} artwork files copied.</p> }
         @if (report.artwork_issues.length) {
@@ -1077,17 +1080,30 @@
     }
   </form>
 </dialog>
-<dialog #biosReviewDialog class="removal-dialog" aria-labelledby="bios-review-title" (close)="closeBiosReview(biosReviewDialog)">
+<dialog #biosReviewDialog id="bios-review" class="removal-dialog" aria-labelledby="bios-review-title" (close)="closeBiosReview(biosReviewDialog)">
   <form method="dialog">
-    <h2 id="bios-review-title">Review BIOS upload</h2>
-    @if (biosReview; as plan) {
-      <p>{{biosReady}} {{biosReady === 1 ? 'BIOS file' : 'BIOS files'}} will be added to /{{plan.folder}} on the SD card.</p>
-      <ng-container [ngTemplateOutlet]="biosPlanRows" [ngTemplateOutletContext]="{ $implicit: plan }"/>
+    @if (biosWithCopy; as pending) {
+      <h2 id="bios-review-title">Copy BIOS with the ROMs</h2>
+      @if (biosReview; as plan) {
+        <p>{{biosReviewReady}} {{biosReviewReady === 1 ? 'BIOS file' : 'BIOS files'}} can be added to /{{plan.folder}} on the SD card in the same copy, for the {{pending.transfer.selections.length === 1 ? 'ROM' : pending.transfer.selections.length + ' ROMs'}} you are copying and the games already on the card.</p>
+        <ng-container [ngTemplateOutlet]="biosPlanRows" [ngTemplateOutletContext]="{ $implicit: plan }"/>
+      }
+      <div class="dialog-actions">
+        <button type="submit" value="cancel">Cancel</button>
+        <button type="submit" value="roms">Copy ROMs only</button>
+        <button type="submit" class="primary" value="both" autofocus [disabled]="!!busy || !biosReviewReady">Copy ROMs and BIOS</button>
+      </div>
+    } @else {
+      <h2 id="bios-review-title">Review BIOS upload</h2>
+      @if (biosReview; as plan) {
+        <p>{{biosReviewReady}} {{biosReviewReady === 1 ? 'BIOS file' : 'BIOS files'}} will be added to /{{plan.folder}} on the SD card, including BIOS for ROMs not copied yet. No ROMs are copied.</p>
+        <ng-container [ngTemplateOutlet]="biosPlanRows" [ngTemplateOutletContext]="{ $implicit: plan }"/>
+      }
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" autofocus>Cancel</button>
+        <button type="submit" class="primary" value="upload" [disabled]="!!busy || !biosReviewReady">Upload BIOS</button>
+      </div>
     }
-    <div class="dialog-actions">
-      <button type="submit" value="cancel" autofocus>Cancel</button>
-      <button type="submit" class="primary" value="upload" [disabled]="!!busy || !biosReady">Upload BIOS</button>
-    </div>
   </form>
 </dialog>
 <dialog #ejectDialog aria-labelledby="eject-reader-title" (close)="onEjectDialogClose(ejectDialog)">

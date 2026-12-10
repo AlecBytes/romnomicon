@@ -121,7 +121,7 @@ pub(crate) fn system_for_tag(tag: &str) -> Option<&'static str> {
 }
 
 /// Removes a leading sort prefix such as `01) ` used to order folders on MinUI cards.
-fn strip_sort_prefix(folder: &str) -> &str {
+pub(crate) fn strip_sort_prefix(folder: &str) -> &str {
     let trimmed = folder.trim_start();
     let digits = trimmed.len() - trimmed.trim_start_matches(|c: char| c.is_ascii_digit()).len();
     if digits == 0 {
@@ -134,7 +134,7 @@ fn strip_sort_prefix(folder: &str) -> &str {
 }
 
 /// The display name before a terminal `(TAG)`, e.g. `Game Boy` from `Game Boy (MGBA)`.
-fn name_before_tag(folder: &str) -> Option<&str> {
+pub(crate) fn name_before_tag(folder: &str) -> Option<&str> {
     terminal_tag(folder)?;
     let (name, _) = folder.trim_end().rsplit_once('(')?;
     let name = name.trim();
@@ -571,6 +571,9 @@ mod catalogue_tests {
         assert_eq!(known_system("04) Sega Game Gear (GG)"), Some("gg"));
         assert_eq!(known_system("08) Nintendo 64 (N64)"), Some("n64"));
         assert_eq!(known_system("09) Sony Playstation 1 (PS)"), Some("psx"));
+        assert_eq!(known_system("05) Sega Genesis (MD)"), Some("megadrive"));
+        assert_eq!(known_system("09) Sega 32X (MD)"), Some("sega32x"));
+        assert_eq!(known_system("10) Sega CD (MD)"), Some("segacd"));
         assert_eq!(known_system("Unknown shelf (MGBA)"), Some("gba"));
         assert_eq!(known_system("2048"), None);
     }

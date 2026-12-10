@@ -294,3 +294,42 @@ test.describe('viewport advisories in the demo banner', () => {
     expect(await page.evaluate(() => (window as unknown as { advisoryMarker?: boolean }).advisoryMarker)).toBe(true);
   });
 });
+
+test('copies the BIOS that the uploaded ROMs need in the same upload', async ({ page }) => {
+  await openDemo(page);
+  await nav(page, 'BIOS');
+  await page.getByRole('button', { name: 'Choose BIOS folder' }).click();
+  await nav(page, 'Compare');
+  const setup = page.getByRole('region', { name: 'Comparison setup' });
+  await setup.getByLabel('Source type').selectOption('library');
+  await setup.getByLabel('Destination type').selectOption('card');
+  await setup.getByLabel('Destination SD card').selectOption('F:\\');
+  await page.locator('#sd-firmware').selectOption('onion');
+  const include = page.getByRole('checkbox', { name: 'Include BIOS' });
+  if (!(await include.isChecked())) await include.check();
+  await setup.getByRole('button', { name: /^Compare( again)?$/ }).click();
+  await expect(page.locator('#comparison-title')).toBeVisible();
+  await idle(page);
+  // The BIOS results already cover games that are only in the library, such as PlayStation.
+  const biosToggle = page.locator('#bios-results-heading button');
+  await expect(biosToggle).toContainText('ready to upload');
+  await biosToggle.click();
+  await expect(page.locator('#bios-results')).toContainText('PlayStation');
+
+  // A smaller upload: the Pocket Classics list, whose card already has Game Boy games.
+  await setup.getByLabel('Source type').selectOption('list');
+  await setup.locator('#list').selectOption({ label: 'Pocket Classics · 26 ROMs' });
+  await setup.getByRole('button', { name: /^Compare( again)?$/ }).click();
+  await expect(page.getByRole('button', { name: 'Upload ROMs (6)' })).toBeVisible();
+  await idle(page);
+  await page.getByRole('button', { name: 'Upload ROMs (6)' }).click();
+  const biosDialog = page.getByRole('dialog', { name: 'Copy BIOS with the ROMs' });
+  await expect(biosDialog).toContainText('in the same copy');
+  await biosDialog.getByRole('button', { name: 'Copy ROMs and BIOS' }).click();
+  const review = page.locator('#art-transfer-review');
+  await expect(review).toBeVisible();
+  await review.getByRole('button', { name: 'Confirm upload' }).click();
+  const result = page.getByRole('status', { name: 'Copy result' });
+  await expect(result).toContainText('ROMs copied');
+  await expect(result).toContainText('BIOS file');
+});

@@ -661,6 +661,17 @@
     "Choose where to create the library": "E:\\",
     "Open an existing managed library": "E:\\ROMnomicon Library",
     "Choose where to export the save": "C:\\Demo\\Save exports",
+    "Choose your MinUI folder": "C:\\Demo\\MinUI",
+    "Choose the folder with the new MinUI release": "C:\\Demo\\MinUI-next",
+    "Choose an image": "C:\\Demo\\MinUI\\images\\Recently Played.png",
+    "Choose a map.txt file": "C:\\Demo\\Maps\\Game Boy map.txt",
+    "Choose a folder to save the map.txt in": "C:\\Demo\\Saved maps",
+    "Choose the new tool folder": "C:\\Demo\\Downloads\\MinPoke.pak",
+    "Choose the .pak folder of the tool to add": "C:\\Demo\\Downloads\\Retro Clock.pak",
+    "Choose boot logo images": [
+      "C:\\Demo\\MinUI\\boot logos\\logo_star.png",
+      "C:\\Demo\\MinUI\\boot logos\\logo_photo.jpg"
+    ],
     "Choose ROM source folders": [
       "C:\\Demo\\New Finds"
     ]

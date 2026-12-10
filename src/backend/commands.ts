@@ -17,6 +17,9 @@ import type {
   LibraryArtworkRow, LibraryLocation, ListArt, ListItem, MaintenanceAction, MenuPosition, RemovalPreview, RemovalReport,
   ReferenceStatus, Settings, Systems, Theme, TransferArtwork, TransferRequest,
 } from './contracts';
+import type {
+  MinuiApplyProgress, MinuiApplyReport, MinuiImageSlotId, MinuiKitUpdate, MinuiPlanRequest, MinuiPreview,
+} from './minui';
 import type { SaveBackupHistory, SaveBackupPreview, SaveBackupProgress, SaveBackupSession } from './save-backup';
 import type { SaveDiscoveryRequest } from './save-discovery';
 import type { SaveRestorePreview, SaveRestoreProgress, SaveRestoreReport } from './save-restore';
@@ -163,6 +166,31 @@ export interface BackendCommands {
   save_scraper_account: Command<{ credentials: { username?: string; password?: string } }, ScraperAccount>;
   test_scraper_account: Command<void, ScraperAccount>;
   disconnect_scraper_account: Command<void, ScraperAccount>;
+
+  // MinUI card setup
+  minui_kit_status: Command<void, MinuiKitUpdate>;
+  import_minui_kit: Command<{ folder: string }, MinuiKitUpdate>;
+  set_default_minui_release: Command<{ version: string }, MinuiKitUpdate>;
+  add_minui_boot_logos: Command<{ paths: string[] }, MinuiKitUpdate>;
+  flip_minui_boot_logo: Command<{ id: string }, MinuiKitUpdate>;
+  remove_minui_boot_logo: Command<{ id: string }, MinuiKitUpdate>;
+  set_minui_image: Command<{ slot: MinuiImageSlotId; path: string }, MinuiKitUpdate>;
+  flip_minui_image: Command<{ slot: MinuiImageSlotId }, MinuiKitUpdate>;
+  reset_minui_image: Command<{ slot: MinuiImageSlotId }, MinuiKitUpdate>;
+  use_saved_minui_image: Command<{ slot: MinuiImageSlotId; id: string }, MinuiKitUpdate>;
+  remove_saved_minui_image: Command<{ id: string }, MinuiKitUpdate>;
+  set_minui_map: Command<{ key: string; path: string }, MinuiKitUpdate>;
+  reset_minui_map: Command<{ key: string }, MinuiKitUpdate>;
+  /** Saves a copy of a folder's map.txt in `folder`; returns the new file's path. */
+  export_minui_map: Command<{ key: string; folder: string }, string>;
+  /** Opens the folder of the map.txt copy saved last. */
+  open_minui_export_folder: Command<void, void>;
+  set_minui_pak: Command<{ platform: string; name: string; folder: string }, MinuiKitUpdate>;
+  /** Adds a tool from its `<Name>.pak` folder; the summary names it. */
+  add_minui_pak: Command<{ platform: string; folder: string }, MinuiKitUpdate>;
+  reset_minui_pak: Command<{ platform: string; name: string }, MinuiKitUpdate>;
+  preview_minui_plan: Command<{ cardId: string; request: MinuiPlanRequest }, MinuiPreview>;
+  apply_minui_plan: Command<{ planId: string; progress: ProgressSink<MinuiApplyProgress> }, MinuiApplyReport>;
 }
 
 export type CommandName = keyof BackendCommands;

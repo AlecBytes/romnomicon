@@ -88,6 +88,8 @@ export interface TransferOptions {
   existingDestinations?: string[];
   bios: BiosOptions | null;
   biosPlanId: string | null; artworkOnly?: boolean; artApproval?: ArtApproval[]; artReview?: ArtReview;
+  /** Upload the reviewed BIOS proposal (which may cover the selected ROMs) without copying ROMs. */
+  biosOnly?: boolean;
 }
 export type TransferRequest = ComparisonRequest & TransferOptions;
 export interface CopyReport {

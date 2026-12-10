@@ -11,6 +11,8 @@ pub mod gamers;
 mod artwork;
 pub mod bios;
 pub mod cards;
+#[cfg(windows)]
+pub mod minui;
 pub mod native;
 pub mod reference;
 pub mod saves;
@@ -40,7 +42,7 @@ pub use workflow::{
 };
 #[cfg(windows)]
 pub use workflow::{
-    art_upload_targets, copy_missing_with, copy_with_bios, CopyControl,
+    art_upload_targets, copy_bios_only, copy_missing_with, copy_with_bios, CopyControl,
 };
 #[cfg(windows)]
 pub use workflow::{preview_removal, remove_unlisted};

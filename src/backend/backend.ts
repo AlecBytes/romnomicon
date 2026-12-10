@@ -11,6 +11,11 @@ export abstract class Backend {
 }
 
 export interface FolderPickerOptions { title: string; defaultPath?: string; }
+export interface FilePickerOptions extends FolderPickerOptions {
+  filters: { name: string; extensions: string[] }[];
+  /** Allow choosing several files (default true). */
+  multiple?: boolean;
+}
 
 /** Desktop shell capabilities that are not backend commands: pickers and the window. */
 export abstract class NativePlatform {
@@ -20,6 +25,8 @@ export abstract class NativePlatform {
   abstract chooseFolder(options: FolderPickerOptions): Promise<string | null>;
   /** Asks for one or more folders; `null` when the picker is dismissed. */
   abstract chooseFolders(options: FolderPickerOptions): Promise<string[] | null>;
+  /** Asks for one or more files; `null` when the picker is dismissed. */
+  abstract chooseFiles(options: FilePickerOptions): Promise<string[] | null>;
   /** Calls `listener` whenever the app window is resized. Resolves to an unsubscribe function. */
   abstract onWindowResized(listener: () => void): Promise<() => void>;
   /** Current inner window size in logical pixels. */

@@ -16,6 +16,8 @@ mod library_display;
 mod lists;
 mod managed;
 mod mappings;
+#[cfg(windows)]
+mod minui;
 mod saves;
 mod saves_automation;
 mod saves_page;
@@ -204,7 +206,47 @@ fn main() {
             bios_commands::preview_bios,
             transfer::cancel_copy,
             transfer::preview_removal,
-            transfer::remove_unlisted
+            transfer::remove_unlisted,
+            #[cfg(windows)]
+            minui::minui_kit_status,
+            #[cfg(windows)]
+            minui::import_minui_kit,
+            #[cfg(windows)]
+            minui::set_default_minui_release,
+            #[cfg(windows)]
+            minui::add_minui_boot_logos,
+            #[cfg(windows)]
+            minui::flip_minui_boot_logo,
+            #[cfg(windows)]
+            minui::remove_minui_boot_logo,
+            #[cfg(windows)]
+            minui::set_minui_image,
+            #[cfg(windows)]
+            minui::flip_minui_image,
+            #[cfg(windows)]
+            minui::reset_minui_image,
+            #[cfg(windows)]
+            minui::use_saved_minui_image,
+            #[cfg(windows)]
+            minui::remove_saved_minui_image,
+            #[cfg(windows)]
+            minui::set_minui_map,
+            #[cfg(windows)]
+            minui::reset_minui_map,
+            #[cfg(windows)]
+            minui::export_minui_map,
+            #[cfg(windows)]
+            minui::open_minui_export_folder,
+            #[cfg(windows)]
+            minui::set_minui_pak,
+            #[cfg(windows)]
+            minui::add_minui_pak,
+            #[cfg(windows)]
+            minui::reset_minui_pak,
+            #[cfg(windows)]
+            minui::preview_minui_plan,
+            #[cfg(windows)]
+            minui::apply_minui_plan
         ])
         .build(tauri::generate_context!())
         .expect("Could not start ROMnomicon")

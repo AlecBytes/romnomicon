@@ -140,7 +140,7 @@ On **Refresh**:
 4. Detect duplicate `cardId` values across all mounted candidates.
 5. Combine valid portable metadata with current Windows observations for the UI.
 
-A valid card record may also qualify a Windows-removable generic USB volume as a card candidate when its storage descriptor does not explicitly say SD and no root `Roms` folder exists. This fallback requires all of the following:
+**Superseded (2026-12-09):** every USB volume with removable media is now a card candidate, so this fallback is no longer needed; see the [decision index](DECISIONS.md). The original design required all of the following:
 
 - Windows reports removable media;
 - `.romnomicon/card.json` is a regular file in a real directory and passes the complete schema validation;
