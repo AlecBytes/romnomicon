@@ -82,11 +82,36 @@ pub fn copy_with_bios(
     })
 }
 
+/// Uploads a reviewed BIOS proposal without copying ROMs. The proposal may
+/// still cover the selected ROMs (`inputs.selections`), so BIOS for games about
+/// to be copied can be uploaded on its own.
+pub fn copy_bios_only(
+    inputs: &bios::BiosInputs<'_>,
+    approved_id: &str,
+    check_card: impl Fn() -> Outcome<()>,
+    control: &CopyControl<'_>,
+) -> Outcome<CopyReport> {
+    copy_reviewed_bios_with(inputs, approved_id, check_card, control, false, || {
+        bios::preview(inputs, &|| control.check())
+    })
+}
+
 pub(crate) fn copy_reviewed_bios(
     inputs: &bios::BiosInputs<'_>,
     approved_id: &str,
     check_card: impl Fn() -> Outcome<()>,
     control: &CopyControl<'_>,
+    preview: impl FnOnce() -> Outcome<bios::BiosPreview>,
+) -> Outcome<CopyReport> {
+    copy_reviewed_bios_with(inputs, approved_id, check_card, control, true, preview)
+}
+
+pub(crate) fn copy_reviewed_bios_with(
+    inputs: &bios::BiosInputs<'_>,
+    approved_id: &str,
+    check_card: impl Fn() -> Outcome<()>,
+    control: &CopyControl<'_>,
+    copy_roms: bool,
     preview: impl FnOnce() -> Outcome<bios::BiosPreview>,
 ) -> Outcome<CopyReport> {
     finish_copy((|| {
@@ -102,7 +127,7 @@ pub(crate) fn copy_reviewed_bios(
             inputs.library,
             inputs.sd_roms,
             inputs.items,
-            inputs.selections,
+            if copy_roms { inputs.selections } else { &[] },
             Some((inputs, &plan)),
             check_card,
             control,

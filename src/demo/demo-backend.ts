@@ -753,8 +753,10 @@ export class DemoBackend extends Backend {
     copy_roms: async ({ request, jobId, progress }) => {
       const session = this.requireSession(request.session);
       const target = this.destinationTarget(session);
-      const indexes = request.selections.map(selection => selection.index);
-      this.checkSelections(session, indexes);
+      this.checkSelections(session, request.selections.map(selection => selection.index));
+      if (request.biosOnly && (!request.bios || request.artworkOnly || request.artReview)) fail('A BIOS-only upload needs a reviewed BIOS proposal and nothing else.');
+      // A BIOS-only upload's proposal covers the selected ROMs but copies only the BIOS.
+      const indexes = request.biosOnly ? [] : request.selections.map(selection => selection.index);
       const card = session.destination.kind === 'card' ? target as DemoCard : null;
       const biosPlan = request.bios ? this.biosPlans.get(request.biosPlanId ?? '') : undefined;
       if (request.bios && (!card || !biosPlan || biosPlan.session !== session.id || biosPlan.card !== card)) fail('Review the BIOS files again before copying.');

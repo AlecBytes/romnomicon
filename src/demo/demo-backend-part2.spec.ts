@@ -178,4 +178,48 @@ describe('DemoBackend BIOS simulation', () => {
       request: { ...request, selections: [], destinations: {}, bios, biosPlanId: preview.id }, jobId: 5, progress: () => {},
     })).rejects.toMatch(/Review the BIOS files again/);
   });
+
+  it('covers ROMs still to be copied and uploads their BIOS on its own or with them', async () => {
+    const demo = backend();
+    await demo.call('scan_bios', { folder: 'C:\\Demo\\BIOS' });
+    const drive = (await demo.call('list_drives')).find(item => item.label === 'ONION')!;
+    const folder = await demo.call('resolve_sd_folder', { root: drive.root, identity: drive.identity, fallback: null });
+    const comparison = await demo.call('compare_endpoints', {
+      source: { kind: 'library' }, destination: { kind: 'card', root: drive.root, identity: drive.identity, fallback: null, folder }, jobId: 1,
+      artworkFirmware: 'onion', transferArtwork: 'none', progress: () => {},
+    });
+    const request = { session: comparison.session, artworkFirmware: 'onion' as const, transferArtwork: 'none' as const };
+    const bios = { firmware: 'onion' as const, genericFolder: null };
+    const pending = comparison.rows.flatMap((row, index) => row.status === 'only-a' ? [{ index, direction: 'to-card' as const }] : []);
+    const psx = pending.filter(selection => comparison.rows[selection.index].system === 'psx');
+    expect(psx.length).toBeGreaterThan(0);
+    // The card has no PlayStation games, so only the pending ROMs bring in PlayStation BIOS.
+    const onCard = await demo.call('preview_bios', { request: { ...request, selections: [], bios } });
+    expect(onCard.rows.some(row => row.system === 'psx')).toBe(false);
+    const all = await demo.call('preview_bios', { request: { ...request, selections: pending, bios } });
+    expect(all.rows.filter(row => row.system === 'psx').map(row => row.status)).toEqual(['ready']);
+
+    const before = pending.length;
+    const biosOnly = await demo.call('copy_roms', {
+      request: { ...request, selections: pending, destinations: {}, existingDestinations: [], bios, biosPlanId: all.id, biosOnly: true }, jobId: 3, progress: () => {},
+    });
+    expect([biosOnly.copied, biosOnly.bios_copied > 0]).toEqual([0, true]);
+    await expect(demo.call('copy_roms', {
+      request: { ...request, selections: pending, destinations: {}, bios: null, biosPlanId: null, biosOnly: true }, jobId: 4, progress: () => {},
+    })).rejects.toMatch(/BIOS-only upload/);
+
+    // Copying PlayStation ROMs with their reviewed BIOS writes both in one transfer.
+    const again = await demo.call('compare_endpoints', {
+      source: { kind: 'library' }, destination: { kind: 'card', root: drive.root, identity: drive.identity, fallback: null, folder }, jobId: 5,
+      artworkFirmware: 'onion', transferArtwork: 'none', progress: () => {},
+    });
+    expect(again.rows.filter(row => row.status === 'only-a').length).toBe(before);
+    const one = again.rows.findIndex(row => row.status === 'only-a' && row.system === 'psx');
+    const selection = [{ index: one, direction: 'to-card' as const }];
+    const plan = await demo.call('preview_bios', { request: { ...request, session: again.session, selections: selection, bios } });
+    const report = await demo.call('copy_roms', {
+      request: { ...request, session: again.session, selections: selection, destinations: {}, existingDestinations: [], bios, biosPlanId: plan.id }, jobId: 6, progress: () => {},
+    });
+    expect(report.copied).toBe(1);
+  });
 });

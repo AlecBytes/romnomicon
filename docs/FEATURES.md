@@ -227,7 +227,8 @@ Review ambiguous matches in the job results. When ROMs need attention, the resul
 
 1. Open **BIOS** and choose a local BIOS folder separate from your ROM library. ROMnomicon scans subfolders and groups files by verified content hash. Expand **Unidentified** to see files outside the bundled catalog.
 2. In **Compare**, turn on **Include BIOS** and select your card's firmware. For **Generic RetroArch**, choose the existing BIOS folder configured for that installation on the selected card.
-3. Expand the **BIOS** results to see the proposal for games already on the card, including games outside the list. Choose **Upload BIOS** to review and approve the additions. To check BIOS for games you are adding, upload the ROMs first so Compare can refresh the proposal. **Download BIOS** is currently unavailable.
+3. Expand the **BIOS** results to see the proposal for games already on the card, including games outside the list, and for every ROM in the comparison that is not on the card yet. Choose **Upload BIOS** to review and approve the additions on their own; no ROMs are copied.
+4. When you upload ROMs with **Include BIOS** on, Compare checks the BIOS those ROMs (and the games already on the card) need. If any are ready, **Copy BIOS with the ROMs** opens first: **Copy ROMs and BIOS** copies both in one transfer, **Copy ROMs only** skips the BIOS, and **Cancel** copies nothing. The copy result counts both. **Download BIOS** is currently unavailable.
 
 The BIOS page shows the last saved scan and its timestamp. Select **Rescan** after changing files in the local BIOS folder.
 

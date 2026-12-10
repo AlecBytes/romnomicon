@@ -14,6 +14,9 @@ pub(crate) struct CopyRequest {
     pub(crate) transfer_artwork: core::TransferArtwork,
     #[serde(default)]
     pub(crate) artwork_only: bool,
+    /// Upload the reviewed BIOS proposal without copying the selected ROMs.
+    #[serde(default)]
+    pub(crate) bios_only: bool,
     #[cfg(windows)]
     #[serde(default)]
     pub(crate) art_approval: Vec<artwork::ArtApproval>,
@@ -311,27 +314,40 @@ pub(crate) async fn copy_roms(
                 },
                 destinations: &request.destinations,
             };
+            if request.bios_only && (request.bios.is_none() || request.artwork_only || request.art_review.is_some()) {
+                return Err("A BIOS-only upload needs a reviewed BIOS proposal and nothing else.".into());
+            }
             let report = match (&request.bios, &request.bios_plan_id) {
-                (Some(_), Some(id)) => core::copy_with_bios(
+                // The proposal covers the selected ROMs; a BIOS-only upload adds just the BIOS.
+                (Some(_), Some(id)) if request.bios_only => core::copy_bios_only(
                     &bios_inputs(&request, &settings, &session, &right)?,
                     id,
                     check,
                     &control,
                 ),
-                (None, None) => {
-                    if request.artwork_only && !request.selections.is_empty() {
-                        return Err("An artwork-only upload cannot include ROM selections.".into());
+                (bios, id) if bios.is_some() == id.is_some() => {
+                    if request.artwork_only && (!request.selections.is_empty() || bios.is_some()) {
+                        return Err("An artwork-only upload cannot include ROM selections or BIOS.".into());
                     }
                     check()?;
                     let artwork_plan = plan_artwork(&state, &settings, &session, &request, (&left, &right), &control)?;
-                    let mut report = core::copy_missing_with(
-                        &left,
-                        &right,
-                        &session.items,
-                        &request.selections,
-                        &check,
-                        &control,
-                    )?;
+                    // ROMs with their reviewed BIOS, or ROMs alone.
+                    let mut report = match id {
+                        Some(id) => core::copy_with_bios(
+                            &bios_inputs(&request, &settings, &session, &right)?,
+                            id,
+                            check,
+                            &control,
+                        )?,
+                        None => core::copy_missing_with(
+                            &left,
+                            &right,
+                            &session.items,
+                            &request.selections,
+                            check,
+                            &control,
+                        )?,
+                    };
                     if let Some(plan) = artwork_plan {
                         if !report.cancelled {
                             artwork::publish_art(

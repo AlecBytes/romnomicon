@@ -187,6 +187,8 @@ class RomCurator implements OnInit {
   genericBiosFolder: string | null = null;
   biosPreview: BiosPreview | null = null;
   biosReview: BiosPreview | null = null;
+  /** A ROM copy waiting on the review of the BIOS its ROMs need. */
+  biosWithCopy: { request: ReturnType<RomCurator['comparisonRequest']>; transfer: TransferOptions; cardExtras: boolean } | null = null;
   biosPreviewError = '';
   biosChecking = false;
   folderReview: { rowIndex?: number; plans: CopyFolderPlan[]; destinations: Map<string, string>; existingDestinations: Set<string> } | null = null;
@@ -297,6 +299,7 @@ class RomCurator implements OnInit {
       .sort((a, b) => Number(a.id === 'unidentified') - Number(b.id === 'unidentified'));
   }
   get biosReady() { return this.biosPreview?.rows.filter(row => row.status === 'ready').length ?? 0; }
+  get biosReviewReady() { return this.biosReview?.rows.filter(row => row.status === 'ready').length ?? 0; }
   get biosAttention() { return this.biosPreview?.rows.filter(row => row.status !== 'ready' && row.status !== 'present').length ?? 0; }
   biosStatusLabel(status: BiosPreviewRow['status']) { return this.biosStatus[status]; }
   get firmwareFolder() { return this.firmwareOptions.find(option => option.id === this.firmware)?.folder ?? ''; }
@@ -1403,7 +1406,9 @@ class RomCurator implements OnInit {
       this.biosChecking = true;
       this.change.markForCheck();
       try {
-        const preview = await this.backend.call('preview_bios', { request: { ...this.comparisonRequest(), selections: [], bios: this.biosOptions } });
+        // Cover the ROMs still to be copied as well as those already on the card.
+        const selections = copySelections(this.comparison?.rows ?? []);
+        const preview = await this.backend.call('preview_bios', { request: { ...this.comparisonRequest(), selections, bios: this.biosOptions } });
         if (revision === this.transferRevision) this.biosPreview = preview;
       } catch (error) {
         if (revision === this.transferRevision) this.biosPreviewError = errorMessage(error);
@@ -1444,11 +1449,22 @@ class RomCurator implements OnInit {
 
   closeBiosReview(dialog: HTMLDialogElement) {
     const plan = this.biosReview;
+    const withCopy = this.biosWithCopy;
     this.biosReview = null;
+    this.biosWithCopy = null;
     const bios = this.biosOptions;
+    if (withCopy) {
+      if (dialog.returnValue === 'roms') return this.perform('Copying ROMs…', () => this.continueCopy(withCopy), true);
+      if (dialog.returnValue !== 'both' || !plan || !bios) return;
+      return this.perform('Copying ROMs and BIOS…', () => this.continueCopy({
+        ...withCopy, transfer: { ...withCopy.transfer, bios, biosPlanId: plan.id },
+      }), true);
+    }
     if (dialog.returnValue !== 'upload' || !this.comparison || !plan || plan !== this.biosPreview || !bios) return;
+    // The proposal covers the ROMs still to be copied; this uploads the BIOS alone.
+    const selections = copySelections(this.comparison.rows);
     return this.perform('Checking BIOS files for upload…', async () => {
-      await this.runTransfer(this.comparisonRequest(), { selections: [], destinations: {}, existingDestinations: [], bios, biosPlanId: plan.id });
+      await this.runTransfer(this.comparisonRequest(), { selections, destinations: {}, existingDestinations: [], bios, biosPlanId: plan.id, biosOnly: true });
     }, true);
   }
 
@@ -1539,10 +1555,28 @@ class RomCurator implements OnInit {
           return;
         }
       }
-      const transfer = { selections, destinations: approvedDestinations ?? {}, existingDestinations, bios: null, biosPlanId: null };
-      if (capabilities.cardExtras) await this.prepareArtUpload(request, transfer);
-      else await this.runTransfer(request, transfer);
+      const transfer: TransferOptions = { selections, destinations: approvedDestinations ?? {}, existingDestinations, bios: null, biosPlanId: null };
+      const pending = { request, transfer, cardExtras: capabilities.cardExtras };
+      // BIOS the copied ROMs need is reviewed now and copied in the same transfer.
+      const bios = this.biosOptions;
+      if (capabilities.cardExtras && this.cardOptionsApply && this.includeBios && bios && !this.biosSetupIssue) {
+        const plan = await this.backend.call('preview_bios', { request: { ...request, selections, bios } });
+        if (revision !== this.transferRevision) return;
+        if (plan.rows.some(row => row.status === 'ready')) {
+          this.biosWithCopy = pending;
+          this.biosReview = plan;
+          const dialog = document.getElementById('bios-review') as HTMLDialogElement;
+          dialog.returnValue = 'cancel';
+          dialog.showModal();
+          return;
+        }
+      }
+      await this.continueCopy(pending);
     }, true);
+  }
+
+  private continueCopy({ request, transfer, cardExtras }: NonNullable<RomCurator['biosWithCopy']>) {
+    return cardExtras ? this.prepareArtUpload(request, transfer) : this.runTransfer(request, transfer);
   }
 
   uploadArtwork() {
