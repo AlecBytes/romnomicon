@@ -1,9 +1,8 @@
-<header class="intro"><p class="muted" id="minui-heading" tabindex="-1">Set up a MinUI card from your own MinUI kit. Each step shows what it will add, replace or rename, and nothing is written until you apply it.</p></header>
-@if (error) { <p class="message error" role="alert">{{error}}</p> }
+<header class="intro"><p class="muted" id="minui-heading" tabindex="-1">Set up a MinUI card from your own MinUI kit. Work down the steps: a green check means a step is done. Each card change shows what it will add, replace or rename, and nothing is written until you apply it.</p></header>
 @if (busy && !preview) { <p class="message" role="status">{{busy}}</p> }
 @else if (notice) { <p class="message" role="status">{{notice}}</p> }
 @if (summary; as result) {
-  <div class="setup-note minui-summary" role="status">
+  <div class="message minui-summary" role="status">
     <p>Imported: {{result.imported.join('; ') || 'nothing'}}.</p>
     @if (result.skipped.length) {
       <details><summary>{{result.skipped.length}} skipped</summary><ul>@for (line of result.skipped; track $index) { <li>{{line}}</li> }</ul></details>
@@ -11,156 +10,416 @@
   </div>
 }
 
-<section class="panel minui-panel" aria-labelledby="minui-card-title">
-  <header class="cards-header">
-    <div>
-      <h2 id="minui-card-title">Card</h2>
-      <p class="muted">Choose a registered card and the handheld it is for.</p>
-    </div>
-    <button type="button" class="quiet" (click)="refresh()" [disabled]="!!busy">Refresh</button>
-  </header>
-  @if (!cards.length) {
-    <p class="muted">No registered cards. Register the card on SD Cards first.</p>
-  } @else {
-    <div class="minui-fields">
-      <label class="field">
-        <span class="field-label">SD card</span>
-        <select id="minui-card" [value]="cardId" (change)="selectCard($any($event.target).value)" [disabled]="!!busy">
-          @if (!cardId) { <option value="" selected>Choose a card</option> }
-          @for (option of cards; track option.cardId) {
-            <option [value]="option.cardId" [selected]="option.cardId === cardId" [disabled]="!!option.reason">
-              {{option.name}}@if (option.device) { ({{option.device}}) }@if (option.reason) { — {{option.reason}} }
-            </option>
-          }
-        </select>
-      </label>
-      <label class="field">
-        <span class="field-label">Device</span>
-        <select id="minui-device" [value]="deviceId" (change)="deviceId = $any($event.target).value" [disabled]="!!busy">
-          @for (device of devices; track device.id) {
-            <option [value]="device.id" [selected]="device.id === deviceId">{{device.label}}</option>
-          }
-        </select>
-      </label>
-    </div>
-  }
-</section>
+<ng-template #marker let-step let-index="index">
+  <span class="minui-marker" aria-hidden="true">
+    @if (step.state === 'done') {
+      <svg viewBox="0 0 16 16" width="14" height="14"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    } @else { {{index}} }
+  </span>
+</ng-template>
 
-<section class="panel minui-panel" aria-labelledby="minui-kit-title">
-  <header class="cards-header">
-    <div>
-      <h2 id="minui-kit-title">MinUI kit</h2>
-      <p class="muted">Your MinUI files, copied into ROMnomicon so card setup does not depend on where the originals are.</p>
-    </div>
-  </header>
-  <dl class="minui-kit">
-    <div>
-      <dt>Release</dt>
-      <dd>
-        @if (kit?.release; as release) { {{release.version}} <small class="muted">from {{release.source}}</small> }
-        @else { <span class="muted">Not imported</span> }
-      </dd>
-    </div>
-    <div>
-      <dt>Collections and images</dt>
-      <dd>
-        @if (kit?.assets; as assets) {
-          {{assets.collections.length}} collections, {{assets.collectionImages}} collection images, {{assets.genericImages}} generic system images
-        } @else { <span class="muted">Not imported</span> }
-      </dd>
-    </div>
-    <div>
-      <dt>From a reference card</dt>
-      <dd>
-        @if (kit?.card; as card) {
-          {{card.maps.length}} map.txt files, {{card.systemImages.length}} system images@if (card.paks.length) {, tools: {{card.paks.join(', ')}}}
-          <small class="muted">from {{card.source}}</small>
-        } @else { <span class="muted">Not imported</span> }
-      </dd>
-    </div>
-  </dl>
-  <div class="actions">
-    <button type="button" id="minui-import-kit" (click)="importKit()" [disabled]="!!busy">Import MinUI folder…</button>
-    <button type="button" id="minui-import-card" (click)="importFromCard()" [disabled]="!!busy || !kit?.release || !card || !!card.reason"
-      title="Copies map.txt files, system and menu images, and tools the release does not include from the selected card">Import from selected card</button>
-  </div>
-  <p class="muted minui-hint">Choose the folder that holds <code>MinUI-&lt;version&gt;-base</code> and <code>-extras</code>, <code>Collections</code> and <code>images</code>. The card import only reads the card.</p>
-</section>
-
-<section class="panel minui-panel" aria-labelledby="minui-logos-title">
-  <header class="cards-header">
-    <div>
-      <h2 id="minui-logos-title">Boot logos</h2>
-      <p class="muted">Logos are shown upright. Rotate one until it looks right; ROMnomicon turns and resizes it for each device.</p>
-    </div>
-    <button type="button" id="minui-add-logos" (click)="addLogos()" [disabled]="!!busy">Add images…</button>
-  </header>
-  @if (kit?.logos?.length) {
-    <ul class="minui-logos" aria-label="Boot logos">
-      @for (logo of kit!.logos; track logo.id) {
-        @let issue = logoIssue(logo);
-        <li [class.selected]="logo.id === logoId" [class.unusable]="!!issue">
-          <label>
-            <input type="radio" name="minui-logo" [value]="logo.id" [checked]="logo.id === logoId" (change)="logoId = logo.id" [disabled]="!!busy">
-            @if (logo.thumbnail) { <img [src]="logo.thumbnail" alt="" width="160" height="120"> }
-            <span class="minui-logo-name">{{logo.name}}</span>
+@if (kit) {
+<ol class="minui-rail" aria-label="Setup steps">
+  @let kitStep = step('kit');
+  <li [class]="'minui-step ' + kitStep.state">
+    <ng-container *ngTemplateOutlet="marker; context: { $implicit: kitStep, index: 1 }" />
+    <section class="panel cards-panel minui-panel" aria-labelledby="minui-kit-title">
+      <header class="cards-header">
+        <div>
+          <h2 id="minui-kit-title">MinUI release</h2>
+          <p class="minui-status" id="minui-kit-status">{{kitStep.state === 'done' ? 'Done' : 'Needed'}}: {{kitStep.status}}</p>
+          <p class="muted">ROMnomicon keeps a copy of each MinUI release you import, so card setup does not depend on where the originals are.</p>
+        </div>
+      </header>
+      @if (kit.releases.length) {
+        <div class="minui-fields">
+          <label class="field">
+            <span class="field-label">Release to install</span>
+            <select id="minui-release" [value]="kit.release?.version ?? ''" (change)="setDefaultRelease($any($event.target).value)" [disabled]="!!busy">
+              @for (release of kit.releases; track release.version) {
+                <option [value]="release.version" [selected]="release.version === kit.release?.version">{{release.version}}</option>
+              }
+            </select>
           </label>
-          @if (issue) { <small class="minui-logo-issue">Not for the {{device?.label}}: {{issue}}</small> }
+          <div class="minui-field-action">
+            <button type="button" id="minui-import-kit" (click)="importKit()" [disabled]="!!busy">Import new release…</button>
+          </div>
+        </div>
+        @if (kit.release; as release) { <p class="muted minui-hint">From {{release.source}}. A new release becomes the default; you can switch back here.</p> }
+        <p class="minui-assets">
+          @if (kit.assets; as assets) {
+            Collections and images: {{assets.collections.length}} collections, {{assets.collectionImages}} collection images, {{assets.genericImages}} generic system images
+          } @else { <span class="muted">No collections or images imported.</span> }
+        </p>
+      } @else {
+        <div class="actions">
+          <button type="button" class="primary" id="minui-import-kit" (click)="importKit()" [disabled]="!!busy">Import MinUI folder…</button>
+        </div>
+        <p class="muted minui-hint">Choose the folder that holds <code>MinUI-&lt;version&gt;-base</code> and <code>-extras</code>, and optionally <code>Collections</code> and <code>images</code>.</p>
+      }
+    </section>
+  </li>
+
+  @let cardStep = step('card');
+  <li [class]="'minui-step ' + cardStep.state">
+    <ng-container *ngTemplateOutlet="marker; context: { $implicit: cardStep, index: 2 }" />
+    <section class="panel cards-panel minui-panel" aria-labelledby="minui-card-title">
+      <header class="cards-header">
+        <div>
+          <h2 id="minui-card-title">Card</h2>
+          <p class="minui-status" id="minui-card-status">{{cardStep.state === 'done' ? 'Done' : 'Needed'}}: {{cardStep.status}}</p>
+          <p class="muted">Choose a registered card and the handheld it is for.</p>
+        </div>
+        <button type="button" class="quiet" (click)="refresh()" [disabled]="!!busy">Refresh</button>
+      </header>
+      @if (!cards.length) {
+        <p class="muted">No registered cards. Register the card on SD Cards first.</p>
+      } @else {
+        <div class="minui-fields">
+          <label class="field">
+            <span class="field-label">SD card</span>
+            <select id="minui-card" [value]="cardId" (change)="selectCard($any($event.target).value)" [disabled]="!!busy">
+              @if (!cardId) { <option value="" selected>Choose a card</option> }
+              @for (option of cards; track option.cardId) {
+                <option [value]="option.cardId" [selected]="option.cardId === cardId" [disabled]="!!option.reason">
+                  {{option.name}}@if (option.device) { ({{option.device}}) }@if (option.reason) { — {{option.reason}} }
+                </option>
+              }
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">Device</span>
+            <select id="minui-device" [value]="deviceId" (change)="deviceId = $any($event.target).value" [disabled]="!!busy">
+              @for (device of devices; track device.id) {
+                <option [value]="device.id" [selected]="device.id === deviceId">{{device.label}}</option>
+              }
+            </select>
+          </label>
+        </div>
+      }
+    </section>
+  </li>
+
+  @let logoStep = step('logos');
+  <li [class]="'minui-step ' + logoStep.state">
+    <ng-container *ngTemplateOutlet="marker; context: { $implicit: logoStep, index: 3 }" />
+    <section class="panel cards-panel minui-panel" aria-labelledby="minui-logos-title">
+      <header class="cards-header">
+        <div>
+          <h2 id="minui-logos-title">Boot logo</h2>
+          <p class="minui-status">{{logoStep.state === 'done' ? 'Chosen' : 'Optional'}}@if (logo) {: {{logo.name}}}</p>
+          <p class="muted">Logos are shown as they will look at boot. If one is upside down (a file already turned for the device), press Flip. ROMnomicon resizes and turns each one for the device.</p>
+        </div>
+        <button type="button" id="minui-add-logos" (click)="addLogos()" [disabled]="!!busy">Add images…</button>
+      </header>
+      @if (kit.logos.length) {
+        <ul class="minui-logos" aria-label="Boot logos">
+          @for (item of kit.logos; track item.id) {
+            @let issue = logoIssue(item);
+            <li [class.selected]="item.id === logoId" [class.unusable]="!!issue">
+              <label>
+                <input type="radio" name="minui-logo" [value]="item.id" [checked]="item.id === logoId" (change)="logoId = item.id" [disabled]="!!busy">
+                @if (thumbnail(item); as src) { <img [src]="src" alt="" width="160" height="120"> }
+                <span class="minui-logo-name">{{item.name}}</span>
+              </label>
+              @if (issue) { <small class="minui-logo-issue">Not for the {{device?.label}}: {{issue}}</small> }
+              <div class="minui-logo-actions">
+                <button type="button" class="quiet" (click)="flipLogo(item.id)" [disabled]="!!busy" [attr.aria-label]="'Flip ' + item.name" [attr.aria-pressed]="item.flipped">Flip</button>
+                <button type="button" class="quiet" (click)="removeLogo(item.id)" [disabled]="!!busy" [attr.aria-label]="'Remove ' + item.name">Remove</button>
+              </div>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">No boot logos yet. Add PNG, JPEG or WebP images.</p>
+      }
+    </section>
+  </li>
+
+  @let imageStep = step('images');
+  <li [class]="'minui-step ' + imageStep.state">
+    <ng-container *ngTemplateOutlet="marker; context: { $implicit: imageStep, index: 4 }" />
+    <section class="panel cards-panel minui-panel" aria-labelledby="minui-images-title">
+      <header class="cards-header">
+        <div>
+          <h2 id="minui-images-title">Images</h2>
+          <p class="minui-status">Done: {{imageStep.status}}</p>
+          <p class="muted">The pictures in MinUI's main menu and beside each ROM folder. ROMnomicon includes a set; choose your own to replace any of them.
+            They are shown as they will look; ROMnomicon shrinks them to fit each screen and keeps transparency.</p>
+        </div>
+      </header>
+      <h3 class="minui-subhead" id="minui-menu-title">Menu</h3>
+      <ul class="minui-logos minui-images" aria-labelledby="minui-menu-title">
+        @for (image of kit.menu; track image.slot) {
+          <ng-container *ngTemplateOutlet="imageCard; context: { $implicit: image }" />
+        }
+      </ul>
+      <h3 class="minui-subhead" id="minui-systems-title">ROM folders</h3>
+      <ul class="minui-logos minui-images" aria-labelledby="minui-systems-title">
+        @for (image of kit.systems; track image.slot) {
+          <ng-container *ngTemplateOutlet="imageCard; context: { $implicit: image }" />
+        }
+      </ul>
+    </section>
+  </li>
+
+  @let mapStep = step('maps');
+  <li [class]="'minui-step ' + mapStep.state">
+    <ng-container *ngTemplateOutlet="marker; context: { $implicit: mapStep, index: 5 }" />
+    <section class="panel cards-panel minui-panel" aria-labelledby="minui-maps-title">
+      <header class="cards-header">
+        <div>
+          <h2 id="minui-maps-title">Map files</h2>
+          <p class="minui-status">Done: {{mapStep.status}}</p>
+          <p class="muted">A folder's <code>map.txt</code> gives MinUI the names to show for its ROMs. ROMnomicon places it as it is; your ROM files keep their names.
+            <button type="button" class="quiet minui-link" id="minui-map-format" (click)="showMapFormat()">File format</button></p>
+        </div>
+      </header>
+      <table class="minui-maps">
+        <thead><tr><th scope="col">ROM folder</th><th scope="col">map.txt</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>
+          @for (map of kit.maps; track map.key) {
+            <tr>
+              <th scope="row">{{map.name}} <small class="muted">{{map.folder}}</small></th>
+              <td>
+                {{mapSourceLabels[map.source]}}@if (map.sourceName) {: {{map.sourceName}}}
+                @if (map.entries) { <small class="muted">· {{map.entries}} {{map.entries === 1 ? 'name' : 'names'}}</small> }
+              </td>
+              <td class="minui-row-actions">
+                <button type="button" class="quiet" (click)="exportMap(map)" [disabled]="!!busy || map.source === 'none'" [attr.aria-label]="'Save a copy of the ' + map.name + ' map.txt'">Save copy…</button>
+                <button type="button" class="quiet" (click)="uploadMap(map)" [disabled]="!!busy" [attr.aria-label]="'Upload a map.txt for ' + map.name">Upload…</button>
+                @if (map.source === 'custom') {
+                  <button type="button" class="quiet" (click)="resetMap(map)" [disabled]="!!busy" [attr.aria-label]="'Reset the ' + map.name + ' map.txt'">Reset</button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  </li>
+
+  @if (showExtraTools) {
+  @let toolStep = step('tools');
+  <li [class]="'minui-step ' + toolStep.state">
+    <ng-container *ngTemplateOutlet="marker; context: { $implicit: toolStep, index: 6 }" />
+    <section class="panel cards-panel minui-panel" aria-labelledby="minui-paks-title">
+      <header class="cards-header">
+        <div>
+          <h2 id="minui-paks-title">Extra tools</h2>
+          <p class="minui-status">Done: {{toolStep.status}}</p>
+          <p class="muted">Tools MinUI does not include, put on cards with the release's own tools. Add another tool or load a newer version from its <code>.pak</code> folder.</p>
+        </div>
+        <button type="button" id="minui-add-pak" (click)="addPak()" [disabled]="!!busy || !device">Add tool…</button>
+      </header>
+      @if (paks.length) {
+        <ul class="minui-paks" aria-label="Extra tools">
+          @for (pak of paks; track pak.name) {
+            <li>
+              <span class="minui-logo-name">{{pak.name}}</span>
+              <small class="muted">{{!pak.bundled ? 'Added by you' : pak.source === 'custom' ? 'Your version' : 'Built in'}}@if (pak.sourceName) {: {{pak.sourceName}}}</small>
+              <span class="minui-row-actions">
+                <button type="button" class="quiet" (click)="loadPak(pak)" [disabled]="!!busy" [attr.aria-label]="'Load a new version of ' + pak.name">Load new version…</button>
+                @if (!pak.bundled) {
+                  <button type="button" class="quiet" (click)="resetPak(pak)" [disabled]="!!busy" [attr.aria-label]="'Remove ' + pak.name">Remove</button>
+                } @else if (pak.source === 'custom') {
+                  <button type="button" class="quiet" (click)="resetPak(pak)" [disabled]="!!busy" [attr.aria-label]="'Reset ' + pak.name + ' to the built-in version'">Reset</button>
+                }
+              </span>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">No extra tools for the {{device?.label}}.</p>
+      }
+    </section>
+  </li>
+  }
+
+  @let setupStep = step('setup');
+  <li [class]="'minui-step ' + setupStep.state">
+    <ng-container *ngTemplateOutlet="marker; context: { $implicit: setupStep, index: showExtraTools ? 7 : 6 }" />
+    <section class="panel cards-panel minui-panel" aria-labelledby="minui-steps-title">
+      <header class="cards-header">
+        <div>
+          <h2 id="minui-steps-title">Set up the card</h2>
+          <p class="minui-status" id="minui-setup-status">{{setupStep.state === 'done' ? 'Ready' : 'Not ready'}}: {{setupStep.status}}</p>
+          <p class="muted">Run these in order on a new card. Each one can be run again; it only fills in what is missing.</p>
+        </div>
+      </header>
+      <div class="minui-setup-progress" aria-labelledby="minui-setup-progress-label">
+        <p id="minui-setup-progress-label"><strong>{{setupDone}} of {{setupActions.length}}</strong> steps done on {{card?.name || 'this card'}} in this session</p>
+        <progress id="minui-setup-progress" [value]="setupDone" [max]="setupActions.length"></progress>
+        @if (activeAction) {
+          <div class="minui-live" role="status" id="minui-setup-live">
+            @if (progress && !report) {
+              <span>{{actionLabels[activeAction].title}}: writing {{progress.done}} of {{progress.total}}@if (progress.path) { · {{progress.path}} }</span>
+              <progress [value]="progress.done" [max]="progress.total || 1"></progress>
+            } @else if (report) {
+              <span>{{actionLabels[activeAction].title}}: {{reportLine(report)}}</span>
+            } @else if (preview) {
+              <span>{{actionLabels[activeAction].title}}: review open</span>
+            } @else if (busy) {
+              <span>{{busy}}</span>
+            }
+          </div>
+        }
+      </div>
+      <ol class="minui-steps">
+        <li [class.done]="!!setupOutcomes.install" [class.active]="activeAction === 'install'">
+          <h3>Install MinUI</h3>
+          @if (setupOutcomes.install; as outcome) { <p class="minui-outcome">{{outcome}}</p> }
+          <p class="muted">Copies MinUI {{kit.release?.version}} and its boot folder for the {{device?.label}}, Bios, Saves, emulators and tools, creates your ROM folders
+            ({{kit.config.folders.length}}), and adds map.txt files, system and collection images and your collections. Existing files are kept.</p>
+          <button type="button" class="primary" id="minui-install" (click)="review('install')" [disabled]="!!busy || !cardReady || !kit.release">Review install…</button>
+        </li>
+        <li [class.done]="!!setupOutcomes.tools" [class.active]="activeAction === 'tools'">
+          <h3>Tools</h3>
+          @if (setupOutcomes.tools; as outcome) { <p class="minui-outcome">{{outcome}}</p> }
+          <fieldset class="minui-tools">
+            <legend class="muted">Leave enabled:</legend>
+            @for (tool of toolChoices; track tool) {
+              <label><input type="checkbox" [checked]="keepTools.has(tool)" (change)="toggleTool(tool, $any($event.target).checked)" [disabled]="!!busy"> {{tool}}</label>
+            }
+          </fieldset>
+          <p class="muted">Others are disabled by renaming them to <code>.pak.disabled</code>. Install uses this list too. Bootlogo is handled by the next step.</p>
+          <button type="button" id="minui-tools" (click)="review('tools')" [disabled]="!!busy || !cardReady">Review tools…</button>
+        </li>
+        <li [class.done]="!!setupOutcomes.bootLogo" [class.active]="activeAction === 'bootLogo'">
+          <h3>Boot logo</h3>
+          @if (setupOutcomes.bootLogo; as outcome) { <p class="minui-outcome">{{outcome}}</p> }
+          <p class="muted">
+            @if (logo; as chosen) { Puts <strong>{{chosen.name}}</strong> in the Bootlogo tool. Then run Tools &gt; Bootlogo on the device to flash it. }
+            @else { Choose a boot logo above. }
+          </p>
+          <button type="button" id="minui-boot-logo" (click)="review('bootLogo')" [disabled]="!!busy || !cardReady || !logo || !!(logo && logoIssue(logo))">Review boot logo…</button>
+        </li>
+        <li [class.done]="!!setupOutcomes.customizations" [class.active]="activeAction === 'customizations'">
+          <h3>Your customizations</h3>
+          @if (setupOutcomes.customizations; as outcome) { <p class="minui-outcome">{{outcome}}</p> }
+          <p class="muted">
+            @if (customizations) { Puts your {{customizations}} own {{customizations === 1 ? 'image, map.txt file or tool' : 'images, map.txt files and tools'}} on a card that already has MinUI,
+              replacing earlier versions after you review them. Install already uses them on a new card. }
+            @else { Install uses the built-in images, map.txt files and tools. Choose your own above to update a card that already has MinUI. }
+          </p>
+          <button type="button" id="minui-customizations" (click)="review('customizations')" [disabled]="!!busy || !cardReady || !customizations">Review customizations…</button>
+        </li>
+        <li [class.done]="!!setupOutcomes.shortcuts" [class.active]="activeAction === 'shortcuts'">
+          <h3>Fast-forward shortcuts</h3>
+          @if (setupOutcomes.shortcuts; as outcome) { <p class="minui-outcome">{{outcome}}</p> }
+          <p class="muted">For {{kit.config.shortcuts.tags.join(', ')}}:
+            @for (bind of kit.config.shortcuts.binds; track bind.name; let last = $last) { {{bind.button}} = {{bind.name}}@if (!last) {, } }.
+            Another action on the same button is set to NONE.</p>
+          <button type="button" id="minui-shortcuts" (click)="review('shortcuts')" [disabled]="!!busy || !cardReady || !kit.release">Review shortcuts…</button>
+        </li>
+      </ol>
+    </section>
+  </li>
+</ol>
+}
+
+<ng-template #imageCard let-image>
+  <li>
+    @if (thumbnail(image); as src) { <img [src]="src" alt="" width="160" height="120"> }
+    @else { <div class="minui-menu-empty" aria-hidden="true"></div> }
+    <span class="minui-logo-name">{{image.name}}</span>
+    <small class="muted">{{imageSourceLabel(image)}}@if (image.sourceName) {: {{image.sourceName}}}</small>
+    <div class="minui-logo-actions">
+      <button type="button" class="quiet" (click)="chooseImage(image)" [disabled]="!!busy" [attr.aria-label]="'Choose image for ' + image.name">Choose…</button>
+      @if (image.slot.startsWith('menu/') && savedCount) {
+        <button type="button" class="quiet" (click)="openSavedPicker(image)" [disabled]="!!busy" [attr.aria-label]="'Choose a saved image for ' + image.name">Saved…</button>
+      }
+      @if (image.source === 'custom') {
+        <button type="button" class="quiet" (click)="flipImage(image.slot)" [disabled]="!!busy" [attr.aria-label]="'Flip ' + image.name" [attr.aria-pressed]="image.flipped">Flip</button>
+        <button type="button" class="quiet" (click)="resetImage(image.slot)" [disabled]="!!busy" [attr.aria-label]="'Reset ' + image.name + ' to the default'">Reset</button>
+      }
+    </div>
+  </li>
+</ng-template>
+
+<dialog #errorDialog class="removal-dialog" aria-labelledby="minui-error-title" (close)="failure = null">
+  @if (failure; as failed) {
+    <h2 id="minui-error-title">That did not work</h2>
+    <p class="muted">{{failed.action}}</p>
+    <p class="message error" role="alert">{{failed.message}}</p>
+  }
+  <div class="dialog-actions"><button type="button" class="primary" (click)="closeFailure()">OK</button></div>
+</dialog>
+
+<dialog #savedPickerDialog class="removal-dialog minui-dialog" aria-labelledby="minui-saved-picker-title" (close)="savedFor = null">
+  @if (savedFor; as target) {
+    <h2 id="minui-saved-picker-title">Saved images for {{target.name}}</h2>
+    <p class="muted">Every image you choose for Collections or Recently Played is kept here, so you can switch back to it later.</p>
+    <ul class="minui-logos minui-images" aria-label="Saved images">
+      @for (saved of kit?.savedImages ?? []; track saved.id) {
+        <li>
+          @if (savedThumbnail(saved); as src) { <img [src]="src" alt="" width="160" height="120"> }
+          @else { <div class="minui-menu-empty" aria-hidden="true"></div> }
+          <span class="minui-logo-name">{{saved.name}}</span>
           <div class="minui-logo-actions">
-            <button type="button" class="quiet" (click)="rotateLogo(logo.id)" [disabled]="!!busy" [attr.aria-label]="'Rotate ' + logo.name">Rotate</button>
-            <button type="button" class="quiet" (click)="removeLogo(logo.id)" [disabled]="!!busy" [attr.aria-label]="'Remove ' + logo.name">Remove</button>
+            <button type="button" class="quiet" (click)="useSavedImage(saved)" [disabled]="!!busy" [attr.aria-label]="'Use ' + saved.name">Use</button>
+            <button type="button" class="quiet" (click)="removeSavedImage(saved)" [disabled]="!!busy" [attr.aria-label]="'Remove saved ' + saved.name">Remove</button>
           </div>
         </li>
+      } @empty {
+        <li class="muted">No saved images left.</li>
       }
     </ul>
-  } @else {
-    <p class="muted">No boot logos yet. Add PNG, JPEG or WebP images.</p>
   }
-</section>
+  <div class="dialog-actions"><button type="button" (click)="closeSavedPicker()">Close</button></div>
+</dialog>
 
-<section class="panel minui-panel" aria-labelledby="minui-steps-title">
-  <header class="cards-header">
-    <div>
-      <h2 id="minui-steps-title">Set up the card</h2>
-      <p class="muted">Run these in order on a new card. Each one can be run again; it only fills in what is missing.</p>
+<dialog #firstBootDialog class="removal-dialog minui-dialog" aria-labelledby="minui-first-boot-title" (close)="firstBoot = null">
+  @if (firstBoot; as boot) {
+    <h2 id="minui-first-boot-title">Finish the install on the {{boot.device}}</h2>
+    <p>MinUI finishes installing itself the first time the handheld starts from the card.</p>
+    <ol class="minui-first-boot">
+      <li>
+        Eject <strong>{{boot.name}}</strong> from this PC.
+        @if (boot.ejected) { <span class="minui-outcome" role="status">Safe to remove.</span> }
+        @else if (boot.confirmReader) {
+          <span class="minui-reader">This reader ejects all its slots together, so any other card in it is disconnected too.
+            <button type="button" (click)="ejectForFirstBoot(true)">Eject reader</button></span>
+        } @else { <button type="button" id="minui-first-boot-eject" (click)="ejectForFirstBoot()">Eject card</button> }
+      </li>
+      <li>Put the card in the {{boot.device}} and turn it on. Wait until MinUI has finished installing and shows its main menu.</li>
+      <li>Turn the handheld off, take the card out and put it back into this PC.</li>
+      <li>Press <b>Continue</b> to compare your ROMs with the card on the Compare page.</li>
+    </ol>
+    @if (boot.error) { <p class="message error" role="alert">{{boot.error}}</p> }
+    <div class="dialog-actions">
+      <button type="button" (click)="closeFirstBoot()">Later</button>
+      <button type="button" class="primary" id="minui-first-boot-continue" (click)="continueAfterFirstBoot()">Continue</button>
     </div>
-  </header>
-  @if (!cardReady) { <p class="setup-note">Choose a connected registered card and a device above.</p> }
-  <ol class="minui-steps">
-    <li>
-      <h3>Install MinUI</h3>
-      <p class="muted">Copies MinUI and its boot folder for the {{device?.label}}, Bios, Saves, emulators and tools, creates your ROM folders
-        ({{kit?.config?.folders?.length ?? 0}}), and adds map.txt files, system and collection images and your collections. Existing files are kept.</p>
-      <button type="button" class="primary" id="minui-install" (click)="review('install')" [disabled]="!!busy || !cardReady || !kit?.release">Review install…</button>
-    </li>
-    <li>
-      <h3>Tools</h3>
-      <fieldset class="minui-tools">
-        <legend class="muted">Leave enabled:</legend>
-        @for (tool of toolChoices; track tool) {
-          <label><input type="checkbox" [checked]="keepTools.has(tool)" (change)="toggleTool(tool, $any($event.target).checked)" [disabled]="!!busy"> {{tool}}</label>
-        }
-      </fieldset>
-      <p class="muted">Others are disabled by renaming them to <code>.pak.disabled</code>. Install uses this list too. Bootlogo is handled by the next step.</p>
-      <button type="button" id="minui-tools" (click)="review('tools')" [disabled]="!!busy || !cardReady">Review tools…</button>
-    </li>
-    <li>
-      <h3>Boot logo</h3>
-      <p class="muted">
-        @if (logo; as chosen) { Puts <strong>{{chosen.name}}</strong> in the Bootlogo tool. Then run Tools &gt; Bootlogo on the device to flash it. }
-        @else { Choose a boot logo above. }
-      </p>
-      <button type="button" id="minui-boot-logo" (click)="review('bootLogo')" [disabled]="!!busy || !cardReady || !logo || !!(logo && logoIssue(logo))">Review boot logo…</button>
-    </li>
-    <li>
-      <h3>Fast-forward shortcuts</h3>
-      <p class="muted">For {{kit?.config?.shortcuts?.tags?.join(', ')}}:
-        @for (bind of kit?.config?.shortcuts?.binds ?? []; track bind.name; let last = $last) { {{bind.button}} = {{bind.name}}@if (!last) {, } }.
-        Another action on the same button is set to NONE.</p>
-      <button type="button" id="minui-shortcuts" (click)="review('shortcuts')" [disabled]="!!busy || !cardReady || !kit?.release">Review shortcuts…</button>
-    </li>
-  </ol>
-</section>
+  }
+</dialog>
+
+<dialog #mapFormatDialog class="removal-dialog minui-dialog" aria-labelledby="minui-map-format-title">
+  <h2 id="minui-map-format-title">The map.txt file format</h2>
+  <p>A <code>map.txt</code> in a ROM folder tells MinUI which name to show for each game. Your ROM files, saves and artwork keep their names.</p>
+  <ul class="minui-help">
+    <li>One game per line: the exact file name, one <strong>tab</strong> character, then the name to show.</li>
+    <li>The file name must match the file in that folder exactly, including capitals and the extension.</li>
+    <li>Use a real tab, not spaces or the characters <code>\t</code>.</li>
+    <li>Games not listed keep their normal names.</li>
+    <li>Start a name with <code>.</code> to hide that game from the menu without deleting it.</li>
+    <li>Save it as plain UTF-8 text named <code>map.txt</code> (not <code>map.txt.txt</code>), in the ROM folder it describes.</li>
+  </ul>
+  <p>Example, for <code>Roms/06) NES (FC)/map.txt</code> (the gap is one tab):</p>
+  <pre class="minui-example">Castlevania II - Simon's Quest (USA).nes&#9;Castlevania II
+Super Mario Bros. (World).nes&#9;Super Mario Bros.
+Test Cart (USA).nes&#9;.Test Cart</pre>
+  <p class="muted">ROMnomicon copies the file to the card as it is. Use <b>Save copy…</b> to start from an existing one, edit it in a text editor, then <b>Upload…</b> it.</p>
+  <div class="dialog-actions"><button type="button" class="primary" (click)="closeMapFormat()">Close</button></div>
+</dialog>
+
+<dialog #savedDialog class="removal-dialog" aria-labelledby="minui-saved-title" (close)="savedPath = null">
+  <h2 id="minui-saved-title">map.txt saved</h2>
+  <p>The file was saved to <code class="file-name">{{savedPath}}</code>.</p>
+  <p><button type="button" class="quiet minui-link" id="minui-open-saved" (click)="openSavedFolder()">Open containing folder</button></p>
+  @if (savedError) { <p class="message error" role="alert">{{savedError}}</p> }
+  <div class="dialog-actions"><button type="button" class="primary" (click)="closeSaved()">Close</button></div>
+</dialog>
 
 <dialog #previewDialog class="removal-dialog minui-dialog" aria-labelledby="minui-preview-title" (cancel)="busy && $event.preventDefault()" (close)="onPreviewClose()">
   @if (preview; as plan) {

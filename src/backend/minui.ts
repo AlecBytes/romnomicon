@@ -1,8 +1,7 @@
 /** MinUI card setup contracts; mirrors `core/src/minui` and `src-tauri/src/minui.rs`. */
 
-export type MinuiLogoFormat = 'jpeg' | 'bmp';
 export interface MinuiBootLogoSpec {
-  file: string; format: MinuiLogoFormat; width: number; height: number; rotation: number; gzipLimit: number | null;
+  file: string; width: number; height: number; rotation: number;
 }
 export interface MinuiDevice {
   id: string; label: string; bootstrap: string; platform: string; flags: string[]; bootLogo: MinuiBootLogoSpec;
@@ -18,27 +17,71 @@ export interface MinuiReleaseView { version: string; source: string; importedAt:
 export interface MinuiAssetsView {
   source: string; importedAt: string; collections: string[]; collectionImages: number; genericImages: number; menuImages: string[];
 }
-export interface MinuiCardImportView {
-  source: string; importedAt: string; maps: string[]; systemImages: string[]; paks: string[]; menuImages: string[];
-}
 export interface MinuiBootLogo {
-  id: string; name: string; rotation: number;
-  /** An upright PNG preview as a data URL. */
+  id: string; name: string;
+  /** Turned 180° because the chosen file is stored upside down. */
+  flipped: boolean;
+  /** A PNG preview as a data URL, the way the logo looks on the device's screen. */
   thumbnail: string | null;
   /** Per device: why the logo cannot be used there, or `null` when it is ready. */
   devices: { device: string; issue: string | null }[];
 }
 export interface MinuiKitStatus {
   config: MinuiConfig;
+  /** The release card setup uses (the default). */
   release: MinuiReleaseView | null;
+  /** Every imported release, oldest first. */
+  releases: MinuiReleaseView[];
   assets: MinuiAssetsView | null;
-  card: MinuiCardImportView | null;
   logos: MinuiBootLogo[];
+  /** `.res/Collections.png` and `.res/Recently Played.png`. */
+  menu: MinuiImageSlot[];
+  /** Menu images chosen before, newest first; either menu image can use them again. */
+  savedImages: MinuiSavedImage[];
+  /** `Roms/.res/<folder>.png`, one per layout folder. */
+  systems: MinuiImageSlot[];
+  maps: MinuiMap[];
+  /** Tools the release does not include. */
+  paks: MinuiPak[];
+}
+/** The menu images MinUI reads from the card's `.res` folder. */
+export type MinuiMenuName = 'Collections.png' | 'Recently Played.png';
+/** `menu/<MinuiMenuName>` or `system/<folder key>`. */
+export type MinuiImageSlotId = `menu/${MinuiMenuName}` | `system/${string}`;
+export interface MinuiImageSlot {
+  slot: MinuiImageSlotId;
+  name: string;
+  /** `custom` (chosen on the page), `folder` (the MinUI folder), `default` (built into the app) or `none`. */
+  source: 'custom' | 'folder' | 'default' | 'none';
+  /** The chosen file's name, for a custom image. */
+  sourceName: string | null;
+  flipped: boolean;
+  thumbnail: string | null;
+}
+export interface MinuiSavedImage { id: string; name: string; thumbnail: string | null; addedAt: string; }
+export interface MinuiMap {
+  /** The folder's display key, such as `nes`. */
+  key: string;
+  folder: string;
+  name: string;
+  source: 'custom' | 'default' | 'none';
+  sourceName: string | null;
+  /** Lines naming a ROM. */
+  entries: number;
+}
+export interface MinuiPak {
+  platform: string;
+  name: string;
+  /** Built into the app: Reset goes back to the built-in copy. Otherwise the owner added it and Remove drops it. */
+  bundled: boolean;
+  source: 'custom' | 'default';
+  sourceName: string | null;
+  addedAt: string | null;
 }
 export interface MinuiImportSummary { imported: string[]; skipped: string[]; }
 export interface MinuiKitUpdate { status: MinuiKitStatus; summary: MinuiImportSummary | null; }
 
-export type MinuiAction = 'install' | 'bootLogo' | 'tools' | 'shortcuts';
+export type MinuiAction = 'install' | 'bootLogo' | 'customizations' | 'tools' | 'shortcuts';
 export interface MinuiPlanRequest {
   action: MinuiAction; device: string; logoId?: string | null; keepTools?: string[] | null;
 }

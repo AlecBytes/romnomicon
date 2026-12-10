@@ -16,7 +16,11 @@ export class TauriPlatform extends NativePlatform {
     return folders ?? null;
   }
 
-  async chooseFiles({ title, defaultPath, filters }: FilePickerOptions) {
+  async chooseFiles({ title, defaultPath, filters, multiple = true }: FilePickerOptions) {
+    if (!multiple) {
+      const file = await open({ directory: false, multiple: false, title, defaultPath, filters });
+      return file ? [file] : null;
+    }
     const files = await open({ directory: false, multiple: true, title, defaultPath, filters });
     return files ?? null;
   }

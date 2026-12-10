@@ -13,7 +13,7 @@ import { libraryDisplayDefaults } from '../library-display';
 import { artReference, artworkPacket, fetchArt, referenceEntry } from './demo-artwork';
 import { compareInventories, compareList, Inventory, type CompareOutcome, type SideItem } from './demo-compare';
 import { DemoGamers } from './demo-gamers';
-import { DemoMinui } from './demo-minui';
+import { DemoMinui, layoutFolderFor } from './demo-minui';
 import { DemoSaveAutomation } from './demo-save-automation';
 import { DemoSaveBackups } from './demo-save-backups';
 import { DemoSavesLibrary } from './demo-saves-library';
@@ -708,10 +708,14 @@ export class DemoBackend extends Backend {
       this.checkSelections(session, request.selections.map(selection => selection.index));
       const systems = [...new Set(request.selections.map(selection => session.items[selection.index].system))];
       return systems.filter(system => !this.folderOf(target, system)).map(system => {
-        const proposed = systemById.get(system)?.preferredFolder ?? system;
+        const generic = systemById.get(system)?.preferredFolder ?? system;
+        const proposed = layoutFolderFor(Object.values(target.folders), system, id => {
+          const entry = systemById.get(id);
+          return entry ? [entry.label, ...entry.aliases].map(name => name.toLowerCase()) : [];
+        }) ?? generic;
         return {
           key: system, direction: 'to-card' as const, system, label: titleOf(system), candidates: [],
-          proposed, createOptions: [proposed],
+          proposed, createOptions: proposed === generic ? [generic] : [proposed, generic],
         };
       });
     },
@@ -1105,10 +1109,22 @@ export class DemoBackend extends Backend {
     // ----- MinUI card setup -----
     minui_kit_status: () => this.minui.kitStatus(),
     import_minui_kit: ({ folder }) => this.minui.importKit(folder),
-    import_minui_from_card: ({ cardId }) => this.minui.importFromCard(cardId),
+    set_default_minui_release: ({ version }) => this.minui.setDefaultRelease(version),
     add_minui_boot_logos: ({ paths }) => this.minui.addLogos(paths),
-    rotate_minui_boot_logo: ({ id }) => this.minui.rotateLogo(id),
+    flip_minui_boot_logo: ({ id }) => this.minui.flipLogo(id),
     remove_minui_boot_logo: ({ id }) => this.minui.removeLogo(id),
+    set_minui_image: ({ slot, path }) => this.minui.setImage(slot, path),
+    flip_minui_image: ({ slot }) => this.minui.flipImage(slot),
+    reset_minui_image: ({ slot }) => this.minui.resetImage(slot),
+    use_saved_minui_image: ({ slot, id }) => this.minui.useSavedImage(slot, id),
+    remove_saved_minui_image: ({ id }) => this.minui.removeSavedImage(id),
+    set_minui_map: ({ key, path }) => this.minui.setMap(key, path),
+    reset_minui_map: ({ key }) => this.minui.resetMap(key),
+    export_minui_map: ({ key, folder }) => this.minui.exportMap(key, folder),
+    set_minui_pak: ({ platform, name, folder }) => this.minui.setPak(platform, name, folder),
+    add_minui_pak: ({ platform, folder }) => this.minui.addPak(platform, folder),
+    reset_minui_pak: ({ platform, name }) => this.minui.resetPak(platform, name),
+    open_minui_export_folder: () => this.minui.openExportFolder(),
     preview_minui_plan: ({ cardId, request }) => this.minui.preview(cardId, request),
     apply_minui_plan: ({ planId, progress }) => this.minui.apply(planId, progress, () => this.pause(this.timing.stepMs)),
 

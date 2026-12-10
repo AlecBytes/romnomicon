@@ -77,7 +77,7 @@
       (importFrom)="pickLibrary($event)" (ejected)="cardEjected($event)" (viewSaves)="showSaves($event)"
       (restoreSaves)="showSaves($event, true)"></sd-cards>
   } @else if (page === 'minui') {
-    <minui-page (activity)="busy=$event"></minui-page>
+    <minui-page (activity)="busy=$event" (compare)="openCompareFromCard($event)" (ejected)="cardEjected($event)"></minui-page>
   } @else if (page === 'saves') {
     <saves-page [libraryFolder]="settings.left" [systems]="systems" [focusCard]="savesFocus" [restoreCard]="savesRestore"
       (activity)="busy=$event" (openCard)="showCards($event)"></saves-page>

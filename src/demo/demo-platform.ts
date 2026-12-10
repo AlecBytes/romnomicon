@@ -26,9 +26,10 @@ export class DemoPlatform extends NativePlatform {
     return typeof answer === 'string' ? [answer] : Array.isArray(answer) && answer.length ? [...answer] : null;
   }
 
-  async chooseFiles({ title }: FilePickerOptions) {
+  async chooseFiles({ title, multiple = true }: FilePickerOptions) {
     const answer = this.state.pickers[title];
-    return typeof answer === 'string' ? [answer] : Array.isArray(answer) && answer.length ? [...answer] : null;
+    const files = typeof answer === 'string' ? [answer] : Array.isArray(answer) && answer.length ? [...answer] : null;
+    return files && !multiple ? files.slice(0, 1) : files;
   }
 
   async onWindowResized(listener: () => void) {

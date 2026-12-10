@@ -11,7 +11,11 @@ export abstract class Backend {
 }
 
 export interface FolderPickerOptions { title: string; defaultPath?: string; }
-export interface FilePickerOptions extends FolderPickerOptions { filters: { name: string; extensions: string[] }[]; }
+export interface FilePickerOptions extends FolderPickerOptions {
+  filters: { name: string; extensions: string[] }[];
+  /** Allow choosing several files (default true). */
+  multiple?: boolean;
+}
 
 /** Desktop shell capabilities that are not backend commands: pickers and the window. */
 export abstract class NativePlatform {

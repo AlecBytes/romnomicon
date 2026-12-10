@@ -2024,25 +2024,76 @@ save-backup-settings { display: block; min-width: 0; }
 }
 
 /* MinUI page */
-.minui-panel { margin-bottom: 16px; }
+.minui-panel { margin-bottom: 14px; }
+/* Step rail: a marker per section joined by a line; green when done, amber when needed. */
+.minui-rail { list-style: none; margin: 0; padding: 0; }
+.minui-step { position: relative; padding-left: 40px; }
+.minui-step::before { content: ""; position: absolute; left: 13px; top: 30px; bottom: -2px; width: 2px; background: var(--line); }
+.minui-step:last-child::before { display: none; }
+.minui-step.done::before { background: var(--success); }
+.minui-marker { position: absolute; left: 0; top: 18px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 13px; font-weight: 700; background: var(--surface); border: 2px solid var(--line); color: var(--muted); box-sizing: border-box; }
+.minui-step.done .minui-marker { background: var(--success); border-color: var(--success); color: var(--surface); }
+.minui-step.needed .minui-marker { border-color: var(--amber); color: var(--amber); }
+.minui-step.optional .minui-marker { border-style: dashed; }
+.minui-step > .minui-panel { border-left: 4px solid var(--line); }
+.minui-step.done > .minui-panel { border-left-color: var(--success); }
+.minui-step.needed > .minui-panel { border-left-color: var(--amber); }
+.minui-status { margin: 2px 0 4px; font-weight: 600; font-size: 13px; color: var(--muted); }
+.minui-step.done .minui-status { color: var(--success); }
+.minui-step.needed .minui-status { color: var(--amber); }
+.minui-field-action { display: flex; align-items: flex-end; }
+.minui-assets { margin: 8px 0 0; }
+.minui-subhead { margin: 4px 0 8px; font-size: 14px; }
+.minui-images + .minui-subhead { margin-top: 16px; }
+.minui-images { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.minui-maps { width: 100%; border-collapse: collapse; }
+.minui-maps th, .minui-maps td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.minui-maps thead th { font-size: 12px; color: var(--muted); font-weight: 600; }
+.minui-maps tbody th { font-weight: 600; }
+.minui-maps tbody th small { display: block; font-weight: 400; }
+.minui-row-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.minui-paks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.minui-paks li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.minui-paks .minui-row-actions { margin-left: auto; }
 .minui-fields { display: flex; flex-wrap: wrap; gap: 16px; }
 .minui-fields .field { min-width: 240px; }
-.minui-kit { display: grid; gap: 6px; margin: 0 0 12px; }
+.minui-kit { display: grid; gap: 6px; margin: 0; }
 .minui-kit > div { display: grid; grid-template-columns: 200px 1fr; gap: 12px; }
 .minui-kit dt { font-weight: 600; }
 .minui-kit dd { margin: 0; overflow-wrap: anywhere; }
 .minui-hint { margin-top: 8px; font-size: 12px; }
+.minui-summary { margin-bottom: 14px; }
+.minui-summary p { margin: 0; }
 .minui-summary ul { margin: 4px 0 0; }
-.minui-logos { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; list-style: none; padding: 0; margin: 0; }
+.minui-logos { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; list-style: none; padding: 0; margin: 0; }
 .minui-logos li { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: grid; gap: 6px; }
 .minui-logos li.selected { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue-soft); }
 .minui-logos li.unusable img { opacity: 0.55; }
 .minui-logos label { display: grid; gap: 6px; cursor: pointer; }
 .minui-logos img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: contain; background: #000; border-radius: 4px; }
-.minui-logo-name { font-weight: 600; overflow-wrap: anywhere; }
+.minui-logo-name { font-weight: 600; overflow-wrap: break-word; }
 .minui-logo-issue { color: var(--amber); }
-.minui-logo-actions { display: flex; gap: 6px; }
-.minui-steps { display: grid; gap: 14px; padding-left: 20px; margin: 0; }
+.minui-logo-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.minui-menu-empty { aspect-ratio: 4 / 3; background: #000; border-radius: 4px; }
+.minui-steps { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; counter-reset: minui-step; }
+.minui-steps > li { position: relative; padding-left: 34px; counter-increment: minui-step; }
+.minui-steps > li::before { content: counter(minui-step); position: absolute; left: 0; top: 0; width: 22px; height: 22px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 12px; font-weight: 700; border: 2px solid var(--line); color: var(--muted); box-sizing: border-box; }
+.minui-steps > li.done::before { content: "\2713"; background: var(--success); border-color: var(--success); color: var(--surface); }
+.minui-steps > li.active::before { border-color: var(--blue); color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+.minui-outcome { color: var(--success); font-weight: 600; font-size: 13px; }
+.minui-setup-progress { display: grid; gap: 6px; margin: 0 0 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.minui-setup-progress p { margin: 0; }
+.minui-setup-progress progress, .minui-live progress { width: 100%; }
+.minui-live { display: grid; gap: 4px; font-size: 13px; color: var(--blue); }
+.minui-link { background: none; border: 0; padding: 0; color: var(--blue); text-decoration: underline; cursor: pointer; font: inherit; }
+.minui-link:hover { text-decoration: none; }
+.minui-first-boot { display: grid; gap: 10px; padding-left: 20px; margin: 0 0 12px; }
+.minui-first-boot button { margin-left: 8px; }
+.minui-reader { display: block; margin-top: 4px; color: var(--amber); }
+.minui-help { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 4px; }
+.minui-example { background: var(--line); padding: 8px 10px; border-radius: 6px; overflow-x: auto; tab-size: 8; white-space: pre; }
 .minui-steps h3 { margin: 0 0 4px; }
 .minui-steps p { margin: 0 0 8px; }
 .minui-tools { display: flex; flex-wrap: wrap; gap: 6px 16px; border: 0; padding: 0; margin: 0 0 6px; }
