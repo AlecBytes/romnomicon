@@ -1,6 +1,17 @@
 # ROM reference data
 
-ROMnomicon identifies cartridge ROMs and PlayStation/Sega CD discs offline against a bundled reference database derived from [No-Intro](https://www.no-intro.org) (cartridges) and [Redump](http://redump.org) (discs) DAT files. Users never load DATs. A developer regenerates the database from newer snapshots and ships it with the next release.
+ROMnomicon bundles No-Intro cartridge metadata only. The disc matcher is optional.
+
+## Local discs on Windows
+
+Close the app. Place an extracted Redump XML DAT named `psx.dat` (Sony - PlayStation)
+or `segacd.dat` (Sega - Mega CD & Sega CD), or both, in
+`%APPDATA%\local.romcurator.desktop\reference` after first launch. Use only files you
+are authorized to use. Restart and check Settings under ROM reference database.
+No ZIP, external database or network connection is needed. The app opens regular
+files only and builds a separate in-memory index. If validation fails, both local
+files are ignored for that session. Move them out and restart to revert. Systems
+without data import discs unidentified. Existing managed names do not change.
 
 ## What ships
 
@@ -17,19 +28,8 @@ At startup the app installs the embedded copy into `%APPDATA%\local.romcurator.d
 
 ## Regenerate from a newer snapshot
 
-1. Download the No-Intro snapshot yourself from [DAT-o-MATIC](https://datomatic.no-intro.org/) and the Redump **Datfile** archives for each mapped disc system from [redump.org/downloads](http://redump.org/downloads/). Store them outside the repository, for example `D:\RetroGames\DAT\`. The Cuesheets archives are not needed. Read each provider's current terms and check that the snapshot carries no dataset-specific terms.
-2. From the project root, run the builder. Inputs before the first `--mapping` use `no-intro-systems.json`. Each `--mapping` starts a new provider group, and `--snapshot` names the current group:
-
-   ```powershell
-   cargo run -p reference-builder --release -- `
-     "D:\RetroGames\DAT\No-Intro Love Pack (DAT) (Aftermarket) (2026-11-29).zip" `
-     --mapping reference/redump-systems.json `
-     "D:\RetroGames\DAT\Sony - PlayStation - Datfile (10914) (2026-06-15 11-55-46).zip" `
-     "D:\RetroGames\DAT\Sega - Mega CD & Sega CD - Datfile (549) (2026-05-28 18-06-58).zip" `
-     --snapshot "Redump Sony - PlayStation (2026-06-15) and Sega - Mega CD & Sega CD (2026-05-28)"
-   ```
-
-   Each input is a `.zip` or an extracted directory. A group's snapshot defaults to its archive file stems. `--out` and `--report` default to the files in `reference/`.
+1. Obtain an owner-approved No-Intro archive outside the repo. Recheck the [terms](https://datomatic.no-intro.org/terms.html) and dataset headers.
+2. Run `cargo run --locked -p reference-builder --release -- "D:\DAT\No-Intro.zip"`. Never use `--mapping` to add local data to a distributable database.
 3. Read `reference/BUILD_REPORT.md`:
    - **Mapped but not found** should be empty. A non-empty list usually means a provider renamed a DAT header; update its mapping file.
    - **Conflicting entries** lists identical cartridge digests under different filenames. Those ROMs show as possible matches and are never renamed automatically. Disc tracks shared between releases are expected and not listed.

@@ -3,8 +3,8 @@ import {
   activity, chooseGamer, detail, gameRow, gamerSwitcher, gamesList, histories, openActivity, openGame, openLine, openSaves, showFilters, versions,
 } from './saves-helpers';
 
-const GOLD = 'Pokemon - Gold Version (USA, Europe) (SGB Enhanced) (GB Compatible)';
-const KART = 'Mario Kart SC (Fan Translation).gba';
+const GOLD = 'Prism Orchard';
+const KART = 'Meteor Rally SC (Fan Translation).gba';
 const OLD_MIYOO = 'Miyoo Mini - Hand-me-down';
 const RETROID = 'Retroid Pocket - Archive';
 const RETROID_ID = '6f1d2c3a-1b4e-4c55-9a77-0d1e2f3a4b04';
@@ -19,7 +19,7 @@ test('lists games first and keeps each gamer\'s divergent histories of one game 
   const filter = await showFilters(page);
   await expect(filter.getByLabel('Card').locator('option', { hasText: `${OLD_MIYOO} (forgotten)` })).toHaveCount(1);
 
-  // One game row for Pokemon Gold, with its separate histories and gamers.
+  // One game row for Prism Orchard, with its separate histories and gamers.
   await expect(gameRow(page, GOLD)).toHaveCount(1);
   await expect(gameRow(page, GOLD)).toContainText('4 histories · 2 gamers');
   await openGame(page, GOLD);
@@ -69,7 +69,7 @@ test('lists games first and keeps each gamer\'s divergent histories of one game 
 test('searches, filters and sorts the game list, keeping the selection coherent', async ({ page }) => {
   await openSaves(page);
   const games = gamesList(page).locator('.saves-game-row');
-  await expect(games.first()).toContainText('Donkey Kong');
+  await expect(games.first()).toContainText('Copper Kite');
   await page.locator('.saves-sort select').selectOption({ label: 'Most recent' });
   await expect(games.first()).toContainText(GOLD);
 
@@ -138,7 +138,7 @@ test('the activity feed combines backups and restores with filters and navigatio
   await filters.getByLabel('Status').selectOption({ label: 'Any status' });
   await expect(activity(page)).toHaveCount(1);
   await activity(page).getByRole('button', { name: 'Show restored save' }).click();
-  await expect(page.locator('#save-detail-title')).toHaveText('Super Metroid (Japan, USA) (En,Ja)');
+  await expect(page.locator('#save-detail-title')).toHaveText('Star Quarry');
   await expect(histories(page, 'Alex').locator('.save-line-row[aria-current="true"]')).toContainText(RETROID);
   await expect(versions(page).first()).toBeVisible();
 });
@@ -182,10 +182,10 @@ test('associates an unmatched save with a library ROM after a review', async ({ 
   await expect(detail(page)).toContainText('No verified ROM matches this save');
   await detail(page).getByRole('button', { name: 'Associate ROM…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Associate a library ROM' });
-  await dialog.getByLabel('Search library ROMs').fill('Mario Kart');
-  await dialog.getByRole('listbox', { name: 'Library ROM' }).selectOption({ label: 'Mario Kart - Super Circuit (USA).gba' });
+  await dialog.getByLabel('Search library ROMs').fill('Meteor Rally');
+  await dialog.getByRole('listbox', { name: 'Library ROM' }).selectOption({ label: 'Meteor Rally - Sky Circuit.gba' });
   await dialog.getByRole('button', { name: 'Review' }).click();
-  await expect(dialog).toContainText('will be shown as Mario Kart - Super Circuit (USA)');
+  await expect(dialog).toContainText('will be shown as Meteor Rally - Sky Circuit');
   await expect(dialog).toContainText('The detected name and every stored version stay as they are');
   await dialog.getByRole('button', { name: 'Associate', exact: true }).click();
   await expect(dialog).toBeHidden();
@@ -194,7 +194,7 @@ test('associates an unmatched save with a library ROM after a review', async ({ 
   await expect(gamesList(page)).toContainText('No games match these filters.');
 
   await page.getByRole('button', { name: 'Clear filters' }).click();
-  await openGame(page, 'Mario Kart - Super Circuit (USA)');
+  await openGame(page, 'Meteor Rally - Sky Circuit');
   await expect(detail(page).locator('.saves-versions-head')).toContainText('Associated');
   await expect(detail(page)).toContainText(KART);
   await detail(page).getByRole('button', { name: 'Clear association' }).click();
@@ -259,7 +259,7 @@ test('opens a card\'s history from SD Cards', async ({ page }) => {
   await expect(page.locator('#saves-panel-browse .saves-filter-summary')).toContainText('4 games · 4 histories (of 13)');
   await expect(gamesList(page).locator('.saves-game-row', { hasText: 'Missing on card' })).toHaveCount(1);
   // Grandpa Lou is archived; his history stays browsable.
-  await openGame(page, 'Golf (World)');
+  await openGame(page, 'Glider Grove');
   await expect(detail(page).locator('.saves-history-gamer')).toContainText('Archived');
   await expect(detail(page)).toContainText('Grandpa Lou is archived. Their history is kept');
 });

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, nav, openDemo, test } from './fixtures';
 import { activity, openActivity, openLine, versions } from './saves-helpers';
 
-const GOLD = 'Pokemon - Gold Version (USA, Europe) (SGB Enhanced) (GB Compatible)';
+const GOLD = 'Prism Orchard';
 const OLD_MIYOO = 'Miyoo Mini - Hand-me-down';
 const MIYOO = 'Miyoo Mini Plus - Main';
 

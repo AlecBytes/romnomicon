@@ -8,7 +8,7 @@ ROMnomicon is a local Windows desktop app for organizing ROM lists and maintaini
 
 ## Features
 
-- **Managed Library:** Import copies from several sources, identify cartridges and PlayStation/Sega CD discs offline with bundled No-Intro and Redump reference data, review naming and duplicates, and verify the collection offline.
+- **Managed Library:** Import copies from several sources, identify cartridges and PlayStation/Sega CD discs offline with bundled No-Intro and [optional local disc data](docs/REFERENCE_DATA.md), review naming and duplicates, and verify the collection offline.
 - **ROM lists:** Create reusable selections from a library or card, organize games by system, and choose artwork for each list.
 - **Compare and transfer:** Compare a ROM list, the library, a folder or an SD card against another folder or card, and add the missing games with their required disc dependencies.
 - **System folder recognition:** Match firmware folder aliases and remember your choices for unfamiliar folders.

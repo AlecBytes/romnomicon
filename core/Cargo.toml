@@ -1,4 +1,5 @@
 [package]
+license = "GPL-3.0-only"
 name = "rom-curator-core"
 version = "1.3.0"
 edition = "2021"

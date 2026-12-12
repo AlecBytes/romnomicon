@@ -20,14 +20,14 @@ describe('DemoBackend Setup simulation', () => {
     await demo.call('save_folder_mapping', { folder: 'Pocket Misc', system: 'gbc' });
     const plan = await demo.call('preview_library_import', { roots: ['C:\\Demo\\New Finds'], art: true, progress: () => {} });
     expect(plan.unmapped).toEqual([]);
-    expect(plan.items.map(item => item.path)).toContain('gbc/Shantae (USA).gbc');
+    expect(plan.items.map(item => item.path)).toContain('gbc/Lantern Bay.gbc');
 
     const selected = plan.items.flatMap((item, index) => !item.duplicate || item.path.startsWith('n64/') ? [index] : []);
     const report = await demo.call('execute_library_import', { id: plan.id, selected, progress: () => {} });
     expect(report).toEqual({ imported: 4, duplicates: 1, issues: [] });
     const status = await demo.call('library_status');
     expect(status.records).toHaveLength(372);
-    expect(status.records.some(record => record.path === 'gb/Tetris (World) (Rev 1).gb')).toBe(true);
+    expect(status.records.some(record => record.path === 'gb/Tile River.gb')).toBe(true);
     await expect(demo.call('execute_library_import', { id: plan.id, selected, progress: () => {} })).rejects.toBe('Review the import again.');
   });
 
@@ -84,7 +84,7 @@ describe('DemoBackend Setup simulation', () => {
 });
 
 describe('DemoBackend Art simulation', () => {
-  it('reveals libretro box art for a system by scraping it', async () => {
+  it('reveals local box art for a system by scraping it', async () => {
     const demo = backend();
     const before = await demo.call('art_catalogue', { media: 'boxArt' });
     expect(before.filter(item => item.system === 'n64' && item.artwork)).toHaveLength(0);

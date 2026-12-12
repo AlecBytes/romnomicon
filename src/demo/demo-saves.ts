@@ -89,7 +89,7 @@ function onion(card: DemoCard, romRoot: string): SaveDiscovery {
     }
   });
   // Link's Awakening DX has only an auto-resume state on this card (it was played with save states).
-  const resume = card.files.find(file => file.system === 'gbc' && file.item.startsWith('Legend of Zelda, The - Link\'s Awakening DX'));
+  const resume = card.files.find(file => file.system === 'gbc' && file.item.startsWith('Lumen Lake'));
   if (resume) {
     const name = stem(resume.item);
     const rom = matched(romRoot, card.folders['gbc'] ?? 'GBC', resume, 'stem');

@@ -33,6 +33,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: python3 scripts/check-publication.py
       - run: npm ci
       - name: Shared UI imports no native runtime
         run: npm run check:native-boundary
@@ -85,6 +86,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Compare locked Windows dependency and notice inventory
+        run: python scripts/licenses.py
       # Tauri embeds dist/rom-curator/browser at compile time.
       - name: Desktop frontend build
         run: npm run build

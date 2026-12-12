@@ -11,7 +11,7 @@ const SAM = '3f6c2a10-7b4d-4e8a-9c1f-2d5e6a7b8c03';
 const ONION = '6f1d2c3a-1b4e-4c55-9a77-0d1e2f3a4b01';
 const MINUI = '6f1d2c3a-1b4e-4c55-9a77-0d1e2f3a4b02';
 const RETROID = '6f1d2c3a-1b4e-4c55-9a77-0d1e2f3a4b04';
-const GOLD = 'Pokemon - Gold Version (USA, Europe) (SGB Enhanced) (GB Compatible)';
+const GOLD = 'Prism Orchard';
 const session = (n: number) => `5e55a0de-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const backend = (timing = instant) => new DemoBackend(new DemoState(), timing, (async () => new Response(null, { status: 404 })) as unknown as typeof fetch);
 const policy = (maxVersions: number | null, maxAgeDays: number | null = null, autoCleanup = false): RetentionPolicy => ({ maxVersions, maxAgeDays, autoCleanup });
@@ -274,7 +274,7 @@ describe('DemoBackend retention and cleanup', () => {
     await allow(demo);
     const status = await demo.call('save_automation_status');
     expect(status.lastCleanup?.versionsRemoved).toBeGreaterThanOrEqual(2);
-    // Riley's earlier Emerald and Mario Kart versions left the history; Alex was not touched.
+    // Riley's earlier Emerald and Meteor Rally versions left the history; Alex was not touched.
     const lines = (await demo.call('list_saves')).lines;
     expect(lines.filter(line => line.gamerId === RILEY).every(line => line.versions === 1)).toBe(true);
     expect((await demo.call('save_line', { lineId: (await goldLine(demo)).id })).versions).toHaveLength(4);
@@ -304,7 +304,7 @@ describe('DemoBackend save storage', () => {
     lou.blobs.delete(golf);
     lou.blobs.add('f'.repeat(64));
     const damaged = await demo.call('verify_save_storage', { jobId: 2, progress: noProgress });
-    expect(damaged.missing).toEqual([{ gamerId: LOU, sha256: golf, lineIds: [expect.stringContaining('golf (world).srm')] }]);
+    expect(damaged.missing).toEqual([{ gamerId: LOU, sha256: golf, lineIds: [expect.stringContaining('glider grove.srm')] }]);
     expect(damaged.unreferenced).toBe(1);
     expect((await demo.call('save_storage_report')).gamers.find(gamer => gamer.gamerId === LOU)?.unreferencedBlobs).toBe(1);
   });

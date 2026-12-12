@@ -1,6 +1,7 @@
 import type { LibrarySeed, ScenarioSeed, SeedFile } from './seed-types';
 
-export const ART_PREFIX = 'https://raw.githubusercontent.com/libretro-thumbnails/';
+export const ART_PREFIX = 'assets/covers/';
+export const isCover = (path: string) => /^assets\/covers\/[a-z0-9]+\.png$/.test(path);
 
 /**
  * Checks the seed before the demo uses it, so a broken edit fails loudly instead
@@ -23,7 +24,7 @@ export function seedProblems(library: LibrarySeed, scenario: ScenarioSeed, syste
     const system = entry.path.slice(0, entry.path.indexOf('/'));
     if (!systems.has(system)) problem(`Library entry ${entry.path} uses unknown system "${system}".`);
     if (!entry.files.length) problem(`Library entry ${entry.path} has no files.`);
-    if (entry.boxArt !== null && !entry.boxArt.startsWith(ART_PREFIX)) {
+    if (entry.boxArt !== null && !isCover(entry.boxArt)) {
       problem(`Library entry ${entry.path} box art must come from ${ART_PREFIX}.`);
     }
     if (/[A-Z]:\\Users|RetroGames/i.test(entry.sources.join('|'))) problem(`Library entry ${entry.path} exposes a personal source path.`);
@@ -116,7 +117,7 @@ export function seedProblems(library: LibrarySeed, scenario: ScenarioSeed, syste
       sources.add(file.source.toLowerCase());
       if (!(file.bytes > 0)) problem(`${owner} needs a positive "bytes" size.`);
       if (!/^[^\\/]+\.[^\\/.]+$/.test(file.name)) problem(`${owner} needs a plain library filename.`);
-      if (file.boxArt !== null && !file.boxArt.startsWith(ART_PREFIX)) problem(`${owner} box art must come from ${ART_PREFIX}.`);
+      if (file.boxArt !== null && !isCover(file.boxArt)) problem(`${owner} box art must come from ${ART_PREFIX}.`);
     }
   }
   for (const missing of scenario.artwork.missing) {

@@ -47,6 +47,13 @@ test('opens on Library under /romnomicon/ with the banner, logos and box art', a
   await expect(banner.getByRole('button', { name: 'Reset demo' })).toBeVisible();
   await expect(page.getByText('E:\\ROMnomicon Library')).toBeVisible();
 
+  for (const [name, file] of [['Licenses', 'NOTICES.txt'], ['Source', 'SOURCE.zip']]) {
+    await expect(banner.getByRole('link', { name })).toHaveAttribute('href', file);
+    const response = await page.request.get(new URL(file, page.url()).href);
+    expect(response.ok()).toBe(true);
+    if (name === 'Source') expect((await response.body()).subarray(0, 2).toString()).toBe('PK');
+    else expect(await response.text()).toContain('GNU GENERAL PUBLIC LICENSE');
+  }
   const logo = page.locator('img[src^="assets/system-logos/"]').first();
   await expect(logo).toBeVisible();
   expect(await logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
@@ -73,11 +80,11 @@ test('filters ROMs within a system', async ({ page }) => {
   await openDemo(page);
   await page.getByRole('complementary', { name: 'Systems' }).getByRole('button', { name: /^Game Boy Advance/ }).click();
   await expect(page.getByRole('heading', { name: 'Game Boy Advance', level: 2 })).toBeVisible();
-  await page.getByRole('searchbox', { name: 'Search this system' }).fill('Castlevania');
+  await page.getByRole('searchbox', { name: 'Search this system' }).fill('Cloudforge');
   const rows = page.locator('table.library-table tbody tr');
   await expect(rows).toHaveCount(3);
   await rows.first().click();
-  await expect(page.getByRole('complementary', { name: 'ROM details' })).toContainText('Castlevania');
+  await expect(page.getByRole('complementary', { name: 'ROM details' })).toContainText('Cloudforge');
 });
 
 test('creates and renames a ROM list that Compare can use', async ({ page }) => {
@@ -139,7 +146,7 @@ test('removes unlisted ROMs only after the review is confirmed', async ({ page }
   await page.getByRole('button', { name: 'Remove Unlisted ROMs…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Remove unlisted ROMs' });
   await expect(dialog.getByRole('list', { name: 'Files to remove' }).getByRole('listitem')).toHaveCount(4);
-  await expect(dialog).toContainText('GB/Tobu Tobu Girl (World).gb');
+  await expect(dialog).toContainText('GB/Cloud Sled.gb');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: 'Remove Unlisted ROMs…' }).click();

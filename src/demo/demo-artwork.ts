@@ -1,4 +1,4 @@
-import { ART_PREFIX } from './seed-validate';
+import { isCover } from './seed-validate';
 
 /** Artwork reference for a library entry; resolved only by this backend. */
 export const artReference = (entryId: string) => `demo:${entryId}`;
@@ -6,12 +6,12 @@ export const referenceEntry = (reference: string) => (reference.startsWith('demo
 
 const cache = new Map<string, Promise<Uint8Array>>();
 
-/** Downloads public libretro box art once per page load. Rejects anything else. */
+/** Loads local box art once per page load. Rejects anything else. */
 export function fetchArt(url: string, fetcher: typeof fetch = fetch): Promise<Uint8Array> {
-  if (!url.startsWith(ART_PREFIX)) return Promise.reject('Demo artwork must come from libretro-thumbnails.');
+  if (!isCover(url)) return Promise.reject('Demo artwork must be a local cover.');
   let pending = cache.get(url);
   if (!pending) {
-    pending = fetcher(url).then(async response => {
+    pending = fetcher(url, { redirect: "error", mode: "same-origin" }).then(async response => {
       if (!response.ok) throw `Artwork request returned HTTP ${response.status}.`;
       return new Uint8Array(await response.arrayBuffer());
     });

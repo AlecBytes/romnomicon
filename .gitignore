@@ -16,6 +16,9 @@ Thumbs.db
 # Excluded from distribution until redistribution rights are confirmed.
 /Imgs/systems/
 /Imgs/backgrounds/
+/docs/images/saves-redesign/
+**/psx.dat
+**/segacd.dat
 
 # Personal manual-test output (lists the owner's ROM filenames and hashes).
 /testing/UI/results/
@@ -39,3 +42,4 @@ Thumbs.db
 /playwright-report/
 /blob-report/
 
+__pycache__/

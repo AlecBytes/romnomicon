@@ -1,11 +1,6 @@
 import { test as base, expect, type Page } from '@playwright/test';
 
 const APP = 'http://localhost:4310/romnomicon/';
-/** The demo's only permitted external host: public libretro box art. */
-export const ART_PREFIX = 'https://raw.githubusercontent.com/libretro-thumbnails/';
-/** A 1×1 PNG served instead of real box art, so tests never depend on the network. */
-const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-
 /** What a test page did that it must not: errors, failed requests or unexpected network access. */
 export interface Monitor { problems: string[]; artRequests: string[]; }
 
@@ -13,11 +8,8 @@ export async function watch(page: Page): Promise<Monitor> {
   const monitor: Monitor = { problems: [], artRequests: [] };
   await page.route('**/*', route => {
     const url = route.request().url();
+    if (url.startsWith(APP + 'assets/covers/')) monitor.artRequests.push(url);
     if (url.startsWith(APP) || url.startsWith('data:') || url.startsWith('blob:')) return route.continue();
-    if (url.startsWith(ART_PREFIX)) {
-      monitor.artRequests.push(url);
-      return route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL, headers: { 'access-control-allow-origin': '*' } });
-    }
     monitor.problems.push(`Unexpected network request: ${url}`);
     return route.abort();
   });

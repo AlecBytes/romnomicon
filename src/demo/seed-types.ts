@@ -20,7 +20,7 @@ export interface LibrarySeedEntry {
   files: { path: string; hashes: Hashes }[];
   sources: string[];
   evidence: string;
-  /** Public libretro-thumbnails URL, loaded at runtime; `null` when none was found. */
+  /** Local cover path, loaded at runtime; `null` when none was found. */
   boxArt: string | null;
 }
 

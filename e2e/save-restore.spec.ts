@@ -2,9 +2,9 @@ import type { Page } from '@playwright/test';
 import { expect, nav, openDemo, test } from './fixtures';
 import { activity, chooseGamer, gameRow, histories, openActivity, openGame, openLine, openSaves, versions } from './saves-helpers';
 
-const ZELDA = "Legend of Zelda, The - Link's Awakening DX (USA, Europe) (Rev 2) (SGB Enhanced) (GB Compatible)";
-const GOLD = 'Pokemon - Gold Version (USA, Europe) (SGB Enhanced) (GB Compatible)';
-const KONG = 'Donkey Kong (World) (SGB Enhanced)';
+const ZELDA = "Lumen Lake";
+const GOLD = 'Prism Orchard';
+const KONG = 'Copper Kite';
 const OLD_MIYOO = 'Miyoo Mini - Hand-me-down';
 const MAIN = 'Miyoo Mini Plus - Main';
 const MAIN_ID = '6f1d2c3a-1b4e-4c55-9a77-0d1e2f3a4b01';

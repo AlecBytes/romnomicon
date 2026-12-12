@@ -30,10 +30,10 @@ const STOCK_TOOLS: Record<string, string[]> = {
 };
 const EMUS = ['GG.pak', 'MGBA.pak', 'NGPC.pak', 'PCE.pak', 'SMS.pak', 'SUPA.pak'];
 const CORES: Record<string, string> = { GB: 'gambatte', GBC: 'gambatte', GBA: 'gpsp', MGBA: 'mgba' };
-const COLLECTIONS = ['Marios.txt', 'Zeldas.txt'];
+const COLLECTIONS = ['Rallies.txt', 'Quests.txt'];
 const MENU_IMAGES: MinuiMenuName[] = ['Collections.png', 'Recently Played.png'];
 /** Built-in map.txt files: folder key → named ROMs. */
-const BUNDLED_MAPS: Record<string, number> = { nes: 23, snes: 31, 'sony playstation 1': 12 };
+const BUNDLED_MAPS: Record<string, number> = { nes: 1, snes: 1, 'sony playstation 1': 1 };
 /** Built-in tools the release does not include. */
 const BUNDLED_PAKS: { platform: string; name: string }[] = [];
 const STOCK_NAMES = new Set(Object.values({ miyoomini: ['ADBD', 'Bootlogo', 'Clock', 'Files', 'IP', 'Input', 'Remove Loading', 'Toggle 560p'] }).flat());

@@ -37,6 +37,8 @@ jobs:
       ref: ${{ inputs.ref || github.sha }}
 
   publish:
+    # Hold distribution until rights and corresponding source are cleared.
+    if: ${{ false }}
     name: Build and publish the demo
     needs: validate
     runs-on: ubuntu-latest

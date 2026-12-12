@@ -1,5 +1,6 @@
 {
   "name": "romnomicon",
+  "license": "GPL-3.0-only",
   "description": "Retro game library and handheld management.",
   "version": "1.3.0",
   "private": true,
@@ -7,7 +8,9 @@
     "start": "ng serve --host localhost --port 4200",
     "build": "ng build",
     "start:demo": "ng serve --configuration demo --host localhost --port 4300",
-    "build:demo": "ng build --configuration demo",
+    "build:demo": "node scripts/build-demo.cjs",
+    "check:licenses": "python scripts/licenses.py",
+    "package:windows": "python scripts/package-windows.py",
     "check:native-boundary": "node scripts/check-native-boundary.cjs",
     "test": "ng test",
     "test:e2e": "npm run build:demo && playwright test",

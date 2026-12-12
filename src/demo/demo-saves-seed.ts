@@ -5,18 +5,18 @@
  * so outcomes, reused blobs and previous-session links follow the same rules as
  * `DemoSaveBackups.run`.
  *
- * - Alex: Pokemon Gold on a forgotten Miyoo Mini card (four versions, one
+ * - Alex: Prism Orchard on a forgotten Miyoo Mini card (four versions, one
  *   returning to earlier contents, with a clock companion) and, separately, on
  *   the disconnected Retroid card; a partial session with a failed file; a save
  *   now missing from the Retroid card.
- * - Riley: an independent Pokemon Gold history on a forgotten TrimUI card, a
- *   state with a preview companion and an unmatched (patched) Mario Kart save.
+ * - Riley: an independent Prism Orchard history on a forgotten TrimUI card, a
+ *   state with a preview companion and an unmatched (patched) Meteor Rally save.
  * - Grandpa Lou (archived): Retroid history, including an interrupted session.
  * - Sam: no history.
  *
  * Restore scenarios right after a reset: Alex's Link's Awakening DX save restores to the connected Miyoo Mini Plus
- * card (same verified ROM, same OnionOS save format); Alex's Donkey Kong save is a different revision from the one on
- * that card (blocked); his Pokemon Gold auto-resume state cannot move between cards (blocked). One earlier restore
+ * card (same verified ROM, same OnionOS save format); Alex's Copper Kite save is a different revision from the one on
+ * that card (blocked); his Prism Orchard auto-resume state cannot move between cards (blocked). One earlier restore
  * to the Retroid card never recorded a result, so it reads as incomplete.
  */
 import type { CardSlot, Firmware } from '../cards-shared';
@@ -81,15 +81,15 @@ const at = (month: number, day: number, hour: number, minute = 0) => Date.UTC(20
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z');
 const sessionId = (n: number) => `5e55a0de-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-const GOLD = 'gbc/Pokemon - Gold Version (USA, Europe) (SGB Enhanced) (GB Compatible).gbc';
-const ZELDA = 'gbc/Legend of Zelda, The - Link\'s Awakening DX (USA, Europe) (Rev 2) (SGB Enhanced) (GB Compatible).gbc';
-const METROID = 'snes/Super Metroid (Japan, USA) (En,Ja).sfc';
-const EMERALD = 'gba/Pokemon - Emerald Version (USA, Europe).gba';
-const KIRBY = 'gba/Kirby & The Amazing Mirror (USA).gba';
-const GOLF = 'gb/Golf (World).gb';
-const HARVEST = 'snes/Harvest Moon (USA).sfc';
+const GOLD = 'gbc/Prism Orchard.gbc';
+const ZELDA = 'gbc/Lumen Lake.gbc';
+const METROID = 'snes/Star Quarry.sfc';
+const EMERALD = 'gba/Jade Lagoon.gba';
+const KIRBY = 'gba/Kettle Knight.gba';
+const GOLF = 'gb/Glider Grove.gb';
+const HARVEST = 'snes/Honey Harbor.sfc';
 /** Not in the demo library; the Miyoo Mini Plus card has the (Rev 1) release instead. */
-const DONKEY_KONG = 'gb/Donkey Kong (World) (SGB Enhanced).gb';
+const DONKEY_KONG = 'gb/Copper Kite.gb';
 const DONKEY_KONG_SHA1 = 'd0c5e1a7f00d0000000000000000000000000d0c';
 
 
@@ -122,8 +122,8 @@ function minuiSave(rom: string, tag: string, content: string | null, modifiedMs:
 const ONION_WARNING = 'OnionOS save folders were checked against v4.3.1-1. This card reports 4.2.3, so the layout is unverified for it.';
 const RETROARCH_WARNING = 'Generic RetroArch save folders were read from the card\'s retroarch.cfg and have not been checked on this card.';
 
-/** Unmatched Mario Kart save: the patched ROM on the TrimUI card has no reference match. */
-const PATCHED_KART = 'Mario Kart SC (Fan Translation).gba';
+/** Unmatched Meteor Rally save: the patched ROM on the TrimUI card has no reference match. */
+const PATCHED_KART = 'Meteor Rally SC (Fan Translation).gba';
 
 function sessions(): SeedSession[] {
   const emeraldState = (content: string, modifiedMs: number): SeedFile[] => {
@@ -207,7 +207,7 @@ function sessions(): SeedSession[] {
         kart('riley-kart-2', at(11, 21, 19)),
         ...emeraldState('riley-emerald-state-1', at(11, 21, 20, 30)),
       ] },
-    // Super Metroid is no longer on the Retroid card.
+    // Star Quarry is no longer on the Retroid card.
     { id: sessionId(10), gamerId: SEED_GAMERS.alex, gamerSource: 'override', card: cards.retroid, rule: rules.retroarch,
       finishedMs: at(11, 26, 19, 30), warnings: [RETROARCH_WARNING], files: [
         retroarchSave(GOLD, 'Gambatte', 'alex-retroid-gold-2', at(11, 26, 18)),
@@ -273,7 +273,7 @@ export function seedSaveHistories(libraryId: string, entries: Map<string, DemoEn
   return stores;
 }
 
-/** An earlier restore of Super Metroid to the Retroid card that started writing but never recorded a result. */
+/** An earlier restore of Star Quarry to the Retroid card that started writing but never recorded a result. */
 function seedRestores(): SaveRestoreSummary[] {
   const metroid = retroarchSave(METROID, 'Snes9x', null, null);
   return [{

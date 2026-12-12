@@ -15,7 +15,7 @@ export interface LibraryStatus {
 export interface Progress { phase: string; current: string; items_done: number; items_total: number; bytes_done: number; bytes_total: number; }
 
 export const STATUS: Record<string, { label: string; help: string }> = {
-  identified: { label: 'Identified', help: 'Matched the bundled reference data (No-Intro for cartridges, Redump for discs). Cartridges and single CHDs are copied under their official name; cue/bin and M3U sets keep their filenames.' },
+  identified: { label: 'Identified', help: 'Matched reference data (bundled No-Intro for cartridges, optional local Redump for discs). Cartridges and single CHDs are copied under their official name; cue/bin and M3U sets keep their filenames.' },
   unidentified: { label: 'Unidentified', help: 'Not found in the bundled reference data (for example a hack, translation, bad dump, or a system it does not cover). Copied under its current filename.' },
   ambiguous: { label: 'Possible match', help: 'Only a weak (CRC-only) or conflicting reference match. Copied under its current filename.' },
   'unsupported identification': { label: 'Not identifiable', help: 'Archives, arcade sets, standalone ISOs and discs of systems without disc reference data cannot be identified in this release. Copied as-is.' },
