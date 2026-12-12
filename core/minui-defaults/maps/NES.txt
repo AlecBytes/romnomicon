@@ -1,10 +1,1 @@
-Castlevania II - Simon's Quest (USA).nes	Castlevania II - Simon's Quest
-Castlevania III - Dracula's Curse (USA).nes	Castlevania III - Dracula's Curse
-Mega Man 2 (USA).nes	Mega Man 2
-Mega Man 3 (USA).nes	Mega Man 3
-Metroid (USA).nes	Metroid
-Super Mario Bros (Japan, USA).nes	Super Mario Bros
-Super Mario Bros 2 (USA).nes	Super Mario Bros
-Super Mario Bros 3 (USA).nes	Super Mario Bros
-Super Mario World.nes	Super Mario World
-Zelda II - The Adventure of Link (USA).nes	Zelda II
+Lantern Bay (NES).nes	Lantern Bay

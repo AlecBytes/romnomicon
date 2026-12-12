@@ -282,6 +282,11 @@ pub struct SourceInfo {
 /// Build a reference database at `out` (which must not exist) from one or more
 /// provider sources. A mapped DAT that fails to parse aborts the build.
 pub fn build(sources: Vec<BuildSource>, out: &Path, check: Check) -> Outcome<BuildReport> {
+    File::create_new(out).map_err(describe)?;
+    populate(sources, &mut Connection::open(out).map_err(describe)?, check)
+}
+
+fn populate(sources: Vec<BuildSource>, db: &mut Connection, check: Check) -> Outcome<BuildReport> {
     if sources.is_empty() {
         return Err("No reference sources.".into());
     }
@@ -292,8 +297,6 @@ pub fn build(sources: Vec<BuildSource>, out: &Path, check: Check) -> Outcome<Bui
             return Err(format!("Provider {} is listed twice.", s.mapping.provider));
         }
     }
-    File::create_new(out).map_err(describe)?;
-    let mut db = Connection::open(out).map_err(describe)?;
     db.execute_batch("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA page_size=4096;")
         .map_err(describe)?;
     db.execute_batch(SCHEMA).map_err(describe)?;
@@ -467,10 +470,87 @@ pub struct DiscMatch {
 /// An opened, read-only reference database.
 pub struct Reference {
     db: Connection,
+    discs: Option<LocalDiscs>,
     pub info: ReferenceInfo,
 }
 
+#[derive(Clone)]
+pub struct LocalDiscs(std::sync::Arc<std::sync::Mutex<Reference>>);
+
+impl LocalDiscs {
+    fn read(&self) -> Outcome<std::sync::MutexGuard<'_, Reference>> {
+        self.0.lock().map_err(|_| "Local disc index unavailable.".into())
+    }
+
+    /// Only fixed filenames are accepted. No external SQLite databases or archives.
+    pub fn load(dir: &Path) -> Outcome<Option<Self>> {
+        let _guards = crate::native::lock_path(dir)?;
+        let mut inputs = Vec::new();
+        for name in ["psx.dat", "segacd.dat"] {
+            let path = dir.join(name);
+            match fs::symlink_metadata(&path) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(describe(e)),
+                Ok(_) => {}
+            }
+            let mut bytes = Vec::new();
+            crate::native::open_regular(&path)?.take(MAX_DAT_BYTES as u64 + 1)
+                .read_to_end(&mut bytes).map_err(describe)?;
+            inputs.push(BuildInput { source: name.into(), bytes });
+        }
+        if inputs.is_empty() { return Ok(None); }
+        Self::index(inputs).map(Some)
+    }
+
+    fn index(inputs: Vec<BuildInput>) -> Outcome<Self> {
+        let mapping: Mapping = serde_json::from_str(include_str!("../../reference/redump-systems.json")).map_err(describe)?;
+        let mut digest = Sha256::new();
+        for input in &inputs {
+            digest.update(input.source.as_bytes());
+            digest.update(Sha256::digest(&input.bytes));
+        }
+        let options = BuildOptions {
+            snapshot: "Local disc DATs".into(), archive: "Local files".into(),
+            archive_sha256: format!("{:x}", digest.finalize()), generator: "local-v1".into(),
+        };
+        let count = inputs.len();
+        let source = BuildSource { mapping, options, inputs: inputs.into_iter().map(Ok).collect() };
+        let mut db = Connection::open_in_memory().map_err(describe)?;
+        let report = populate(vec![source], &mut db, &|| Ok(()))?;
+        if report.datasets.len() != count || report.datasets.iter().any(|d| d.source != format!("{}.dat", d.system)) {
+            return Err("Check disc DAT headers and filenames.".into());
+        }
+        {
+            let mut stmt = db.prepare("SELECT DISTINCT game FROM release").map_err(describe)?;
+            let games = stmt.query_map([], |r| r.get::<_, String>(0)).map_err(describe)?;
+            for game in games {
+                let name = game.map_err(describe)?;
+                if name.trim().is_empty() || name.contains(['/', '\\']) || crate::relative(&format!("{name}.chd")).is_err() {
+                    return Err("Invalid disc title in local DAT.".into());
+                }
+            }
+        }
+        let index = Reference::from_db(db, Path::new("local DATs"), true)?;
+        Ok(Self(std::sync::Arc::new(std::sync::Mutex::new(index))))
+    }
+}
+
 impl Reference {
+    pub fn with_discs(mut self, discs: LocalDiscs) -> Outcome<Self> {
+        {
+            let local = discs.read()?;
+            let info = &local.info;
+            self.info.sources.extend(info.sources.clone());
+            self.info.systems.extend(info.systems.clone());
+            self.info.records += info.records;
+            self.info.provider.push_str(", Redump (local)");
+            self.info.snapshot.push_str("; Local disc DATs");
+            self.info.id = format!("{:x}", Sha256::digest(format!("{}:{}", self.info.id, info.id)));
+        }
+        self.discs = Some(discs);
+        Ok(self)
+    }
+
     /// Opens and fully checks reference data, including its record count.
     pub fn open(path: &Path) -> Outcome<Self> {
         Self::open_with(path, true)
@@ -486,6 +566,11 @@ impl Reference {
         let invalid = |e: String| format!("Reference data at {} is invalid: {e}", path.display());
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)
             .map_err(|e| invalid(e.to_string()))?;
+        Self::from_db(db, path, count_records)
+    }
+
+    fn from_db(db: Connection, path: &Path, count_records: bool) -> Outcome<Self> {
+        let invalid = |e: String| format!("Reference data at {} is invalid: {e}", path.display());
         db.execute_batch("PRAGMA query_only=ON;").map_err(|e| invalid(e.to_string()))?;
         let meta = |key: &str| -> Outcome<String> {
             db.query_row("SELECT value FROM meta WHERE key=?", [key], |r| r.get(0))
@@ -520,7 +605,7 @@ impl Reference {
             sources: serde_json::from_str(&meta("sources")?).map_err(|e| invalid(e.to_string()))?,
             id: format!("{:x}", Sha256::digest(id.as_bytes())),
         };
-        Ok(Self { db, info })
+        Ok(Self { db, info, discs: None })
     }
 
     /// Candidate filenames matching size and every digest present in both the file
@@ -555,6 +640,7 @@ impl Reference {
     /// sheets are ignored, and a game counts only when all of its tracks are
     /// present. `tracks` may span several discs of one set.
     pub fn disc_games(&self, system: &str, tracks: &[RawHashes]) -> Outcome<DiscMatch> {
+        if let Some(local) = &self.discs { return local.read()?.disc_games(system, tracks); }
         let mut by_track = Vec::with_capacity(tracks.len());
         {
             let mut stmt = self
@@ -645,6 +731,7 @@ impl Reference {
             let label = format!("{provider} {}", versions.replace(',', ", "));
             out.entry(system).and_modify(|l| *l = format!("{l}; {label}")).or_insert(label);
         }
+        if let Some(local) = &self.discs { out.extend(local.read()?.datasets()?); }
         Ok(out)
     }
 }
@@ -747,6 +834,26 @@ mod tests {
         assert!(r.lookup("gbc", &known).unwrap().is_empty());
         let twin = RawHashes { size: 4, crc: "0".repeat(8), md5: "1".repeat(32), sha1: "c".repeat(40), sha256: "d".repeat(64) };
         assert_eq!(r.lookup("gb", &twin).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn local_discs_check_headers_titles_and_track_hashes() {
+        let input = |name: &str| BuildInput {
+            source: "psx.dat".into(),
+            bytes: dat("Sony - PlayStation", &format!(
+                r#"<game name="{name}"><rom name="track.bin" size="3" md5="900150983cd24fb0d6963f7d28e17f72"/></game>"#
+            )).bytes,
+        };
+        let mut wrong = input("Sample");
+        wrong.source = "segacd.dat".into();
+        assert!(LocalDiscs::index(vec![wrong]).is_err());
+        assert!(LocalDiscs::index(vec![input("../escape")]).is_err());
+        let local = LocalDiscs::index(vec![input("Sample")]).unwrap();
+        let r = local.read().unwrap();
+        let mut track = RawHashes { size: 3, crc: "352441c2".into(), md5: "900150983cd24fb0d6963f7d28e17f72".into(), sha1: "a".repeat(40), sha256: "b".repeat(64) };
+        assert!(r.disc_games("psx", &[track.clone()]).unwrap().identified);
+        track.size += 1;
+        assert!(!r.disc_games("psx", &[track]).unwrap().identified);
     }
 
     #[test]

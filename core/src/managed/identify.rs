@@ -92,6 +92,11 @@ impl Library {
         parts: &[IdPart],
         check: Check,
     ) -> Outcome<(String, Option<String>, String)> {
+        if !self.reference_datasets()?.contains_key(system) {
+            let evidence = json(&serde_json::json!({"profile":"disc-v1","system":system,
+                "problem":"No local disc reference for this system.","candidates":[]}))?;
+            return Ok(("unidentified".into(), None, evidence));
+        }
         let mut tracks = Vec::new();
         let mut problem = None;
         for p in parts {

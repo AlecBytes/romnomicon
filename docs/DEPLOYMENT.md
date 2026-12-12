@@ -1,5 +1,7 @@
 # Web demo deployment
 
+**Distribution hold.** The publish job is disabled, including manual dispatch. The instructions below describe the former process. Do not restore it until the source, rights and notices are cleared and the owner approves. Existing hosting is unaffected.
+
 The public web demo has two addresses, both serving the same deployment:
 
 - **https://www.alecbytes.com/romnomicon-demo** is the preferred address. The portfolio site proxies it; see [portfolio address](#portfolio-address).
@@ -30,7 +32,7 @@ The portfolio site ([AlecBytes/portfolio](https://github.com/AlecBytes/portfolio
 | `/romnomicon-demo` | `https://alecbytes.github.io/romnomicon-demo/` |
 | `/romnomicon-demo/:path*` | `https://alecbytes.github.io/romnomicon-demo/:path*` |
 
-- **One build serves both addresses.** The demo is built with the absolute base href `/romnomicon-demo/`, so its scripts, styles, fonts, logos and `version.json` resolve under the same path on either host. Box art loads directly from libretro-thumbnails.
+- **One build serves both addresses.** The demo is built with the absolute base href `/romnomicon-demo/`, so its scripts, styles, fonts, logos and `version.json` resolve under the same path on either host. Covers are local.
 - **Trailing slash:** the bare path's rewrite targets the Pages URL with its trailing slash, because GitHub Pages would otherwise redirect visitors to `github.io`. The portfolio keeps Next.js's default `trailingSlash: false`, so `/romnomicon-demo/` redirects to `/romnomicon-demo` on the same host, as `/chatbot` does. `alecbytes.com` redirects to `www.alecbytes.com`.
 - **No portfolio rebuild for demo updates.** Every successful ROMnomicon deployment reaches both addresses on its own; a failed deployment leaves the previous version at both.
 - **Caching:** GitHub Pages sends `Cache-Control: max-age=600`, and Vercel and browsers honor it. A new deployment can therefore take up to about 10 minutes to appear at the portfolio address. Compare `version.json` at both addresses to see which commit each serves.

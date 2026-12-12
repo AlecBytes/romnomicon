@@ -5,7 +5,7 @@ The browser demo (epic #9) runs the shared Angular UI against `DemoBackend` in `
 ## Rules
 
 - Nothing is persisted. `DemoState` clones the seed on construction and on `DemoBackend.reset()`, so every page load, reset and browser tab starts from the same data. No `localStorage`, `sessionStorage`, IndexedDB, cookies, accounts or server writes.
-- The only network access is box art from the public [libretro-thumbnails](https://github.com/libretro-thumbnails) repositories on `raw.githubusercontent.com`. `fetchArt` refuses any other URL. No images are stored in this repository.
+- Artwork is restricted to same-origin PNG covers under `assets/covers/`. Redirects are rejected.
 - `DemoBackend`'s handler table is typed to require every command in `src/backend/commands.ts`, so a new command without a simulation fails to compile. An unknown command name rejects with `"<command> is not available in the ROMnomicon demo."`.
 - Actions the browser cannot honestly perform reject with an explanation instead of reporting false success. These are File Explorer, opening websites, ScreenScraper sign-in, and choosing a scrape match by hand.
 - Rejections are plain strings, the same as Tauri commands, so the UI's messages read the same.
@@ -15,20 +15,14 @@ The browser demo (epic #9) runs the shared Angular UI against `DemoBackend` in `
 
 | File | Edited by | Contents |
 | --- | --- | --- |
-| `src/demo/seed/library.json` | Generated; do not edit | Every launch entry of the owner's managed library (368 entries, 12 systems): ID, `system/path`, hashes, files, identification evidence, fictional source path, resolved libretro box-art URL or `null`. |
+| `src/demo/seed/library.json` | Generated; do not edit | 368 fictional entries across 12 systems, synthetic digest fields, paths and local covers. |
 | `src/demo/seed/scenario.json` | Hand-edited | Settings, device profiles, saved lists, virtual cards and directories, picker answers and reference-data text. |
 
-`src/demo/seed-types.ts` defines both shapes. `seed-validate.ts` checks them whenever the demo starts and in `npm.cmd test`: schema versions, unique IDs, list and card references, known systems, sizes for files not in the library, capacity, devices, the box-art host, and that no personal path appears. Any problem stops the demo with a list of every issue.
+`src/demo/seed-types.ts` defines both shapes. `seed-validate.ts` checks them whenever the demo starts and in `npm.cmd test`: schema versions, unique IDs, list and card references, known systems, sizes for files not in the library, capacity, devices, the cover path, and that no personal path appears. Any problem stops the demo with a list of every issue.
 
 ### Regenerate the library
 
-The exporter reads the desktop app's read-only browse snapshot of the active library (`%APPDATA%\local.romcurator.desktop\library-<library id>.json`). It never opens `library.db` or the ROM files.
-
-```powershell
-node tools/demo-seed/export-demo-seed.mjs "$env:APPDATA\local.romcurator.desktop\library-<library id>.json"
-```
-
-It rewrites source paths to `C:\Demo\ROM Sources\…` and drops file timestamps. Box art is resolved with the desktop Libretro provider's rules (system repository and `thumbnail_name()` from `src-tauri/src/scrape/libretro.rs`), following libretro's symlinked aliases; misses are listed and stored as `null`. The script fails if the snapshot is not the expected 368 identified records or a personal path survives. `--offline` skips the artwork lookups. Update `EXPECTED_RECORDS` deliberately when the library changes.
+Run `node tools/demo-seed/export-demo-seed.mjs` from the root. It accepts no library input. Run `python tools/generate-art.py` with Pillow to regenerate the PNGs. The synthetic hashes identify fixture paths and do not describe real files.
 
 ### Edit the scenario
 
@@ -50,7 +44,7 @@ Files on cards and directories use the library's `system/path` form. A file that
   - its source path;
   - the `folder` that decides its system: a system ID, or a name such as `Pocket Misc` that Setup asks the owner to map;
   - the library filename, size and identification status;
-  - its libretro box art.
+  - its local cover.
 
   Files whose library path already exists import as duplicates. The seeded `C:\Demo\New Finds` has three new titles, one unidentified file, one file in an unmapped folder and three duplicates.
 - **Artwork** (`artwork`):
@@ -82,8 +76,8 @@ The seeded scenario has four cards:
 - **Gamers** (`src/demo/demo-gamers.ts`): the seed has Alex, Riley, Sam and the archived Grandpa Lou. The Miyoo card belongs to Riley, the RG35XX card is shared and the disconnected Retroid card still shows Grandpa Lou as archived. Catalogs are kept per library root, so a new library starts without gamers and a reopened one shows its own; create, edit, archive, restore, reattachment review and card assignment follow the desktop rules. Forgetting a card or assigning it a new ID clears its assignment.
 - **Saves**: save backup, restore and automatic backup previews discover fictional, typed results built from a registered, connected card's firmware and ROMs (`src/demo/demo-saves.ts`): Onion profiles, slots and companions; MinUI tag and full-filename matches with an unverified-release warning; and `needsConfiguration`, `unsupported` or `unknownFirmware` statuses. Unregistered and disconnected cards are refused. Custom folders, RetroArch settings and ROM hash checks reject because they would read real card contents.
 - **Save backups** (`src/demo/demo-save-backups.ts`): `preview_save_backup`, `run_save_backup`, `cancel_save_backup` and `card_save_backups` follow the desktop gamer rules (the Miyoo card defaults to Riley, the shared RG35XX card needs a choice, archived gamers are refused) and run only the latest reviewed plan with the reviewed gamer. Histories are kept in memory per library root and gamer and reset with the seed. File contents are fictional: each "hash" is derived from the card, path, size and time, so an identical run reports unchanged files. Cancellation keeps files copied before it, like the desktop. The card is never changed, and ROM hash checks reject as they do for discovery.
-- **Saves page** (`src/demo/demo-saves-library.ts`, seed in `src/demo/demo-saves-seed.ts`): `list_saves`, `save_line`, `save_session`, `annotate_save_version`, `associate_save`, `export_save`, `preview_save_removal` and `remove_save_versions` follow the desktop derivation and edit rules over the in-memory histories. The seed holds ten fictional sessions (`5e55a0de-0000-4000-8000-0000000000NN`): Alex's Pokemon Gold on the forgotten "Miyoo Mini - Hand-me-down" card (four versions with a clock companion, one returning to earlier contents), a partial session with a failed file and warnings, and a separate one-time line on the disconnected Retroid card with a save now missing; Riley's independent Pokemon Gold, a state with a preview and an unmatched "Mario Kart SC (Fan Translation).gba" save to associate on the forgotten "TrimUI Brick - Loaner" card; and archived Lou's history with an interrupted session. Sam has none, and the Miyoo Mini Plus - Main and RG35XX Plus cards start without backups. Export answers the `Choose where to export the save` picker with `C:\Demo\Save exports`, remembers exported names per folder and refuses repeats; nothing is written anywhere. Edits and exports reset with the seed.
-- **Save restore** (`src/demo/demo-save-restore.ts`): `preview_save_restore`, `run_save_restore` and `cancel_save_restore` follow the desktop rules, refusals and evidence. Restored files are kept per card in `DemoCard.saveWrites`, so later discoveries and backups see them; pre-restore backups are version 2 sessions of the destination gamer and restores appear in `list_saves().restores`. The demo treats save formats as matching when the rule IDs are equal. Right after reset: Alex's Link's Awakening DX from the forgotten OnionOS card restores to the Miyoo Mini Plus - Main card (which holds an auto-resume state for it, so the risk and the left-unchanged list appear), restoring an older version to the same card backs up the card's copy first, Alex's Pokemon Gold auto-resume state is blocked as a state, and Alex's `Donkey Kong (World) (SGB Enhanced)` save is blocked because the Main card holds the (Rev 1) release. A seeded restore of Super Metroid to the Retroid card is listed as incomplete. Everything resets with the seed.
+- **Saves page** (`src/demo/demo-saves-library.ts`, seed in `src/demo/demo-saves-seed.ts`): `list_saves`, `save_line`, `save_session`, `annotate_save_version`, `associate_save`, `export_save`, `preview_save_removal` and `remove_save_versions` follow the desktop derivation and edit rules over the in-memory histories. The seed holds ten fictional sessions (`5e55a0de-0000-4000-8000-0000000000NN`): Alex's Prism Orchard on the forgotten "Miyoo Mini - Hand-me-down" card (four versions with a clock companion, one returning to earlier contents), a partial session with a failed file and warnings, and a separate one-time line on the disconnected Retroid card with a save now missing; Riley's independent Prism Orchard, a state with a preview and an unmatched "Meteor Rally SC (Fan Translation).gba" save to associate on the forgotten "TrimUI Brick - Loaner" card; and archived Lou's history with an interrupted session. Sam has none, and the Miyoo Mini Plus - Main and RG35XX Plus cards start without backups. Export answers the `Choose where to export the save` picker with `C:\Demo\Save exports`, remembers exported names per folder and refuses repeats; nothing is written anywhere. Edits and exports reset with the seed.
+- **Save restore** (`src/demo/demo-save-restore.ts`): `preview_save_restore`, `run_save_restore` and `cancel_save_restore` follow the desktop rules, refusals and evidence. Restored files are kept per card in `DemoCard.saveWrites`, so later discoveries and backups see them; pre-restore backups are version 2 sessions of the destination gamer and restores appear in `list_saves().restores`. The demo treats save formats as matching when the rule IDs are equal. Right after reset: Alex's Link's Awakening DX from the forgotten OnionOS card restores to the Miyoo Mini Plus - Main card (which holds an auto-resume state for it, so the risk and the left-unchanged list appear), restoring an older version to the same card backs up the card's copy first, Alex's Prism Orchard auto-resume state is blocked as a state, and Alex's `Donkey Kong (World) (SGB Enhanced)` save is blocked because the Main card holds the (Rev 1) release. A seeded restore of Super Metroid to the Retroid card is listed as incomplete. Everything resets with the seed.
 - **Automatic backups and retention** (`src/demo/demo-save-automation.ts`): the nine automation commands follow the desktop eligibility, skip reasons, token rules and retention plan over the in-memory histories, with stored sizes taken from entry sizes. `DemoMode.setCardConnected` backs the demo-only **Simulate removing card** and **Simulate inserting card** buttons on SD Cards (hidden for the Retroid card, which has no simulated drive); inserting a confirmed card runs one automatic backup. No seeded card has automatic backups on, and policies, attempts, previews and cleanups reset with the seed.
 - **Settings**: appearance, window size, sidebar width and Library display.
 - **Setup**:
@@ -98,7 +92,7 @@ The seeded scenario has four cards:
   - Scraping simulates the Libretro provider for 2D box art. It contacts no server or account.
     - It reveals the hotlinked image for each title.
     - It skips art that is already stored, unless **Replace** is on.
-    - Titles without a libretro image are reported as unmatched, and so are other media types.
+    - Titles without a local cover are reported as unmatched, and so are other media types.
     - The ScreenScraper provider reports that its setup is missing.
   - Image import marks the reviewed local images as stored.
 - **BIOS**:

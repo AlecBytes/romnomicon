@@ -148,7 +148,7 @@ describe('DemoBackend', () => {
     const list: EndpointRequest = { kind: 'list', profileId: 'list-pocket-classics' };
     const comparison = await compare(demo, list, endpoint);
     const preview = await demo.call('preview_removal', { request: request(comparison.session) });
-    expect(preview.files.map(file => file.path)).toContain('GB/Tobu Tobu Girl (World).gb');
+    expect(preview.files.map(file => file.path)).toContain('GB/Cloud Sled.gb');
     expect(preview.files).toHaveLength(4);
     const before = await storage(demo, 'ONION');
     const result = await demo.call('remove_unlisted', { request: request(comparison.session), approved: preview });
@@ -245,7 +245,7 @@ describe('DemoBackend', () => {
     expect(comparison.capabilities.copyBlocker).toMatch(/read-only/);
   });
 
-  it('serves libretro box art as a cursor packet and nothing else', async () => {
+  it('serves local box art as a cursor packet and nothing else', async () => {
     const demo = backend();
     const entry = demo.state.entries.find(item => item.boxArt)!;
     const packet = new Uint8Array(await demo.call('read_rom_artwork', { reference: `demo:${entry.id}`, cursor: 0 }) as ArrayBuffer);

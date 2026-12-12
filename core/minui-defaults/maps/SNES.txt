@@ -1,15 +1,1 @@
-Donkey Kong Country (USA).sfc	Donkey Kong Country
-Donkey Kong Country 2 - Diddy's Kong Quest (USA) (En,Fr).sfc	Donkey Kong Country 2
-Donkey Kong Country 3 - Dixie Kong's Double Trouble! (USA).sfc	Donkey Kong Country 3
-Kirby's Dream Land 3 (USA).sfc	Kirby's Dream Land 3
-Lion King, The (USA).sfc	Lion King
-Megaman X (USA).sfc	Megaman X
-Star Fox.sfc	Star Fox
-Street Fighter II Turbo.sfc	Street Fighter II
-Super Bomberman 2 (USA).sfc	Super Bomberman 2
-Super Castlevania IV (USA).sfc	Super Castlevania IV
-Super Mario World 2 - Yoshi's Island (USA).sfc	Super Mario World 2
-Super Metroid (Japan, USA) (En,Ja).sfc	Super Metroid
-Teenage Mutant Ninja Turtles - Tournament Fighters (USA).sfc	TMNT - Tournament Fighters
-The Legend of Zelda - A Link to the Past.sfc	Zelda - A Link to the Past
-Ultimate Mortal Kombat 3 (USA).sfc	Ultimate Mortal Kombat 3
+Lantern Bay (SNES).sfc	Lantern Bay

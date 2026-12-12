@@ -7,8 +7,8 @@ const instant = { latencyMs: 0, stepMs: 0 };
 const { alex: ALEX, riley: RILEY, lou: LOU } = SEED_GAMERS;
 const SAM = '3f6c2a10-7b4d-4e8a-9c1f-2d5e6a7b8c03';
 const ONION = '6f1d2c3a-1b4e-4c55-9a77-0d1e2f3a4b01';
-const GOLD = 'Pokemon - Gold Version (USA, Europe) (SGB Enhanced) (GB Compatible)';
-const KART = 'Mario Kart SC (Fan Translation).gba';
+const GOLD = 'Prism Orchard';
+const KART = 'Meteor Rally SC (Fan Translation).gba';
 const plain: SaveDiscoveryRequest = { custom: [], retroarch: null, verifyRoms: false };
 const backend = () => new DemoBackend(new DemoState(), instant, (async () => new Response(null, { status: 404 })) as unknown as typeof fetch);
 
@@ -58,12 +58,12 @@ describe('DemoBackend Saves page', () => {
     expect(gold.versions).toBe(4);
     expect(detail.removed).toBe(0);
     // An unchanged capture extends the version it confirmed.
-    const zelda = await demo.call('save_line', { lineId: (await line(demo, ALEX, FORGOTTEN_CARDS.oldMiyoo, 'Legend of Zelda, The - Link\'s Awakening DX (USA, Europe) (Rev 2) (SGB Enhanced) (GB Compatible)')).id });
+    const zelda = await demo.call('save_line', { lineId: (await line(demo, ALEX, FORGOTTEN_CARDS.oldMiyoo, 'Lumen Lake')).id });
     expect(zelda.versions.length).toBe(2);
     expect(zelda.versions[1].seenUntil).not.toBe(zelda.versions[1].capturedAt);
     expect(zelda.line.missing).toBe(false);
 
-    const metroid = await line(demo, ALEX, RETROID_CARD, 'Super Metroid (Japan, USA) (En,Ja)');
+    const metroid = await line(demo, ALEX, RETROID_CARD, 'Star Quarry');
     expect(metroid.missing).toBe(true);
     const state = (await demo.call('list_saves')).lines.find(item => item.gamerId === RILEY && item.kind === 'state')!;
     const stateDetail = await demo.call('save_line', { lineId: state.id });
@@ -94,9 +94,9 @@ describe('DemoBackend Saves page', () => {
     const demo = backend();
     const kart = await line(demo, RILEY, FORGOTTEN_CARDS.trimui, KART);
     expect(kart).toMatchObject({ romIdentity: null, libraryRom: null, association: null });
-    const rom = { system: 'gba', path: 'Mario Kart - Super Circuit (USA).gba' };
+    const rom = { system: 'gba', path: 'Meteor Rally - Sky Circuit.gba' };
     const detail = await demo.call('associate_save', { lineId: kart.id, rom });
-    expect(detail.line).toMatchObject({ name: KART, title: 'Mario Kart - Super Circuit (USA)', libraryRom: rom, association: { rom } });
+    expect(detail.line).toMatchObject({ name: KART, title: 'Meteor Rally - Sky Circuit', libraryRom: rom, association: { rom } });
     const cleared = await demo.call('associate_save', { lineId: kart.id, rom: null });
     expect(cleared.line).toMatchObject({ title: KART, association: null, libraryRom: null });
     await expect(demo.call('associate_save', { lineId: kart.id, rom: null })).rejects.toMatch(/no ROM association/);
@@ -139,7 +139,7 @@ describe('DemoBackend Saves page', () => {
     await expect(demo.call('remove_save_versions', { token: preview.token })).rejects.toBe('Review the removal again.');
 
     // A version pinned after the review makes the review stale.
-    const zelda = (await demo.call('list_saves')).lines.find(item => item.gamerId === ALEX && item.title.startsWith('Legend of Zelda'))!;
+    const zelda = (await demo.call('list_saves')).lines.find(item => item.gamerId === ALEX && item.title.startsWith('Lumen Lake'))!;
     const older = (await demo.call('save_line', { lineId: zelda.id })).versions[1].sessionId;
     const second = await demo.call('preview_save_removal', { lineId: zelda.id, sessionIds: [older] });
     await demo.call('annotate_save_version', { lineId: zelda.id, sessionId: older, edit: { label: null, note: null, pinned: true } });
@@ -177,7 +177,7 @@ describe('DemoBackend Saves page', () => {
   it('reset restores the seeded history and drops edits and exports', async () => {
     const demo = backend();
     const kart = await line(demo, RILEY, FORGOTTEN_CARDS.trimui, KART);
-    await demo.call('associate_save', { lineId: kart.id, rom: { system: 'gba', path: 'Mario Kart - Super Circuit (USA).gba' } });
+    await demo.call('associate_save', { lineId: kart.id, rom: { system: 'gba', path: 'Meteor Rally - Sky Circuit.gba' } });
     const destination = 'C:\\Demo\\Save exports';
     await demo.call('export_save', { lineId: kart.id, sessionId: kart.latest.sessionId, includeCompanions: false, destination });
     const before = await demo.call('list_saves');

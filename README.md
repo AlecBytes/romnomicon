@@ -8,7 +8,7 @@ ROMnomicon is a local Windows desktop app for organizing ROM lists and maintaini
 
 ## Features
 
-- **Managed Library:** Import copies from several sources, identify cartridges and PlayStation/Sega CD discs offline with bundled No-Intro and Redump reference data, review naming and duplicates, and verify the collection offline.
+- **Managed Library:** Import copies from several sources, identify cartridges and PlayStation/Sega CD discs offline with bundled No-Intro and [optional local disc data](docs/REFERENCE_DATA.md), review naming and duplicates, and verify the collection offline.
 - **ROM lists:** Create reusable selections from a library or card, organize games by system, and choose artwork for each list.
 - **Compare and transfer:** Compare a ROM list, the library, a folder or an SD card against another folder or card, and add the missing games with their required disc dependencies.
 - **System folder recognition:** Match firmware folder aliases and remember your choices for unfamiliar folders.
@@ -44,4 +44,4 @@ Comparison is read-only. Transfers verify copied bytes and preserve existing des
 
 ## License and credits
 
-ROMnomicon's original application code is licensed under the [GNU General Public License v3](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for separately licensed assets and data, [contributing](CONTRIBUTING.md) for contribution guidelines, and [security](SECURITY.md) for private vulnerability reports. Third-party assets retain their own notices, including [console logos](Imgs/logos/LICENSE.txt), [Silkscreen](src/theme-assets/Silkscreen-OFL.txt), and [NES.css](src/theme-assets/NES.css-MIT.txt). Theme colors use GrafxKid’s [Sweetie 16 palette](https://lospec.com/palette-list/sweetie-16).
+ROMnomicon's original application code is licensed under the [GNU General Public License v3](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for separately licensed assets and data, [contributing](CONTRIBUTING.md) for contribution guidelines, and [security](SECURITY.md) for private vulnerability reports. Third-party assets retain their own notices, including [Silkscreen](src/theme-assets/Silkscreen-OFL.txt), and [NES.css](src/theme-assets/NES.css-MIT.txt). Theme colors use GrafxKid’s [Sweetie 16 palette](https://lospec.com/palette-list/sweetie-16).

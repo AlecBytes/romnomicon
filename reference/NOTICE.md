@@ -1,6 +1,6 @@
 # Bundled ROM reference data notice
 
-`rom-reference.sqlite.gz` is derived from DAT files published by [No-Intro](https://www.no-intro.org) (DAT-o-MATIC) for 17 cartridge systems and by [Redump](http://redump.org) for PlayStation and Sega CD/Mega CD discs. It contains game and file names, file sizes and checksums (CRC32, MD5, SHA-1, and SHA-256 where provided). It contains no ROM or disc data.
+`rom-reference.sqlite.gz` is derived from DAT files published by [No-Intro](https://www.no-intro.org) (DAT-o-MATIC) for 17 cartridge systems. It contains game and file names, file sizes and checksums (CRC32, MD5, SHA-1, and SHA-256 where provided). It contains no ROM or disc data.
 
 ## No-Intro
 
@@ -13,11 +13,8 @@
 
 Thanks to No-Intro and its contributors, credited in each DAT's `<author>` field, for maintaining this preservation data. No-Intro does not endorse ROMnomicon.
 
-## Redump
+## Local disc data
 
-- **Provider:** Redump, http://redump.org
-- **Snapshot:** Sony - PlayStation Datfile (2026-06-15 11-55-46, 10914 discs) and Sega - Mega CD & Sega CD Datfile (2026-05-28 18-06-58, 549 discs). Source SHA-256s and record counts are in [BUILD_REPORT.md](BUILD_REPORT.md).
-- **Terms: not verified.** Neither DAT header states terms of use, and redump.org could not be reached when this data was added on 2026-11-30. The owner approved adding Redump on that date. Confirm Redump's terms for redistributing DAT-derived data, record them here and in `reference/redump-systems.json`, and adjust or remove this data if needed before publishing a release.
-- **Trademarks:** game titles are trademarks of their respective owners.
-
-Thanks to Redump and its dumpers, credited in each DAT's `<author>` field, for maintaining this preservation data. Redump does not endorse ROMnomicon.
+Rechecked the [No-Intro terms](https://datomatic.no-intro.org/terms.html) on 2026-12-12.
+The shipped database excludes Redump. Local Redump DATs remain subject to their provider's
+terms. Redistribution of earlier snapshots is unresolved. Do not include them in archives.

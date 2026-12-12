@@ -39,7 +39,7 @@ A shared fixture fails any test with:
 
 - console or page errors;
 - HTTP errors or failed requests;
-- any network access other than the app itself and `raw.githubusercontent.com/libretro-thumbnails/`. Those art requests are answered with a stub image, so the tests never depend on the network.
+- any network access outside the app, including external artwork requests.
 
 Maintenance rules:
 

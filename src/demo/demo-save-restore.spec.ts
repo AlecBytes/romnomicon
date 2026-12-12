@@ -11,9 +11,9 @@ const { alex: ALEX, riley: RILEY, lou: LOU } = SEED_GAMERS;
 const ONION = '6f1d2c3a-1b4e-4c55-9a77-0d1e2f3a4b01';
 const MINUI = '6f1d2c3a-1b4e-4c55-9a77-0d1e2f3a4b02';
 const RETROID = '6f1d2c3a-1b4e-4c55-9a77-0d1e2f3a4b04';
-const ZELDA = 'Legend of Zelda, The - Link\'s Awakening DX (USA, Europe) (Rev 2) (SGB Enhanced) (GB Compatible)';
+const ZELDA = 'Lumen Lake';
 const ZELDA_TARGET = `Saves/CurrentProfile/saves/Gambatte/${ZELDA}.srm`;
-const GOLD = 'Pokemon - Gold Version (USA, Europe) (SGB Enhanced) (GB Compatible)';
+const GOLD = 'Prism Orchard';
 const plain: SaveDiscoveryRequest = { custom: [], retroarch: null, verifyRoms: false };
 const backend = (timing = instant) => new DemoBackend(new DemoState(), timing, (async () => new Response(null, { status: 404 })) as unknown as typeof fetch);
 const noProgress = () => {};
@@ -150,7 +150,7 @@ describe('DemoBackend save restore', () => {
     expect(blocked).toMatchObject({ planId: null, mode: 'sameFormat', blocked: 'Save states cannot be moved between cards. Export the version instead.', files: [] });
     expect(blocked.evidence).toEqual([{ label: expect.stringMatching(/^Battery save/), ok: false }]);
 
-    const kong = await line(demo, ALEX, FORGOTTEN_CARDS.oldMiyoo, 'Donkey Kong (World) (SGB Enhanced)');
+    const kong = await line(demo, ALEX, FORGOTTEN_CARDS.oldMiyoo, 'Copper Kite');
     expect(kong.romIdentity).not.toBeNull();
     const revision = await preview(demo, kong.id, kong.latest.sessionId, ONION);
     expect(revision.blocked).toBe('The destination card has a different revision of this game.');
@@ -165,7 +165,7 @@ describe('DemoBackend save restore', () => {
     const format = await preview(demo, zelda.id, zelda.latest.sessionId, MINUI, ALEX);
     expect(format.blocked).toBe('No validated save format mapping exists from OnionOS to MinUI.');
 
-    const unmatched = await line(demo, RILEY, FORGOTTEN_CARDS.trimui, 'Mario Kart SC (Fan Translation).gba');
+    const unmatched = await line(demo, RILEY, FORGOTTEN_CARDS.trimui, 'Meteor Rally SC (Fan Translation).gba');
     expect((await preview(demo, unmatched.id, unmatched.latest.sessionId, MINUI, RILEY)).blocked).toMatch(/no verified ROM identity/);
     await expect(run(demo, 'anything', ALEX)).rejects.toMatch(/no longer current/);
   });
