@@ -1,0 +1,30 @@
+# Third-party notices
+
+ROMnomicon's original application code is offered under [GNU GPL version 3](LICENSE). Third-party software, data, artwork, fonts and trademarks retain their own rights and terms. This inventory is preliminary; it is not a completed release notice bundle. See [publication readiness](docs/PUBLICATION_READINESS.md) for unresolved items.
+
+## Software and fonts
+
+| Component | License / source | Notice |
+| --- | --- | --- |
+| Angular, TypeScript, RxJS, Tauri and their dependencies | See the locked packages and upstream license texts | Collect the actual shipped dependency notices before release. |
+| SQLite | [Public domain](https://sqlite.org/copyright.html) | SQLite itself is public domain; Rust wrapper and other libraries have separate terms. |
+| Silkscreen | SIL OFL 1.1 | [Full notice](src/theme-assets/Silkscreen-OFL.txt); retain with each distribution. |
+| NES.css-derived controls | MIT | [Full notice](src/theme-assets/NES.css-MIT.txt); retain with each distribution. |
+| Sweetie 16 palette | [GrafxKid / Lospec](https://lospec.com/palette-list/sweetie-16) | Credit the palette creator; do not assume a license for unrelated artwork. |
+
+## Reference metadata
+
+- No-Intro: [Data Usage License](https://datomatic.no-intro.org/terms.html), last updated 2026-09-11. Permits reuse and redistribution of data within the rights controlled by the provider, including commercial uses, subject to dataset-specific terms. Retain provenance voluntarily.
+- Redump: [bundled reference notice](reference/NOTICE.md) and [build report](reference/BUILD_REPORT.md). Redistribution of the exact redump.org snapshots remains unresolved; a public statement on wiki.redump.info is relevant but is not conclusive for the separate original provider.
+- Reference data contains metadata and checksums, not game binaries. It is not automatically relicensed under GPL.
+
+## Artwork, firmware and services
+
+- Console logos: [PRO100BYTE console-logos](https://github.com/PRO100BYTE/console-logos), [MIT notice](Imgs/logos/LICENSE.txt). Upstream explicitly reserves the respective publishers' logo rights; MIT does not clear third-party trademark or copyright claims.
+- MinUI: [upstream project](https://github.com/shauninman/MinUI). User-imported firmware is separate; bundled defaults are listed in [their provenance record](core/minui-defaults/README.md). Redistribution rights for card-derived images and mappings must be verified or they must be replaced.
+- Libretro thumbnails and ScreenScraper: external metadata/artwork services; no blanket grant of publisher artwork rights is asserted. Review provider terms before public use, and keep external credentials out of distributed files.
+- Game/system names and logos remain the property of their respective rights holders; no affiliation or endorsement is implied.
+
+## Distribution
+
+Publish a complete, version-matched notice bundle (including required full license and copyright texts) with both the browser demo and desktop binaries. Supply corresponding source as required for GPL-covered code. This preliminary inventory alone does not satisfy every dependency's notice requirements.
