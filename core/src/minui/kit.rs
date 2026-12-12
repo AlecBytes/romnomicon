@@ -502,7 +502,7 @@ impl Kit {
 
     /// Imports a MinUI release (`MinUI-<version>-base` and `-extras`) and the
     /// owner's collections and images from a folder laid out like
-    /// `D:\RetroGames\OS\MinUI`. The release becomes the default.
+    /// `MinUI/`. The release becomes the default.
     pub fn import_folder(&self, folder: &Path) -> Outcome<ImportSummary> {
         let _lock = KIT_LOCK.lock().map_err(|_| "The MinUI kit is unavailable.")?;
         let mut manifest = self.load()?;
@@ -1365,7 +1365,7 @@ pub(crate) mod tests {
         writer.finish().unwrap().into_inner()
     }
 
-    /// A synthetic owner folder shaped like `D:\RetroGames\OS\MinUI`.
+    /// A synthetic owner folder shaped like `MinUI/`.
     pub(crate) fn owner_folder(root: &Path) {
         owner_folder_version(root, "MinUI-20990101-1");
     }

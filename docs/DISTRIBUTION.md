@@ -1,7 +1,7 @@
 # Private distribution checks
 
 **Hold all publication pending owner review.** Run from a disposable clean checkout.
-Use Python 3.11+, Node 22, the Windows Rust MSVC toolchain and cargo-deny 0.22.3.
+Packaging remaps compiler paths and refuses profile paths in the executable. Use Python 3.11+, Node 22, the Windows Rust MSVC toolchain and cargo-deny 0.22.3.
 Check Git identity, submodule status and ignored inputs separately. Never copy the
 working directory into a release. Do not add local credentials.
 

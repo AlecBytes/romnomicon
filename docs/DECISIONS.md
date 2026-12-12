@@ -16,7 +16,7 @@ This index records established product and architecture choices, not a backlog. 
 
 | Choice | Reason or constraint | Details |
 | --- | --- | --- |
-| Offline identification with bundled No-Intro cartridge and Redump disc metadata | Users do not import DATs. Owner approved these providers on 2026-11-30; regeneration uses owner-supplied snapshots, reviewed terms, and attribution. | [Reference-data workflow](REFERENCE_DATA.md), [notice](../reference/NOTICE.md) |
+| Offline identification with bundled cartridges and optional local discs (#50) | The prior bundled Redump decision is superseded. Regenerate No-Intro only and index local Redump DATs in memory. | [Reference-data workflow](REFERENCE_DATA.md), [notice](../reference/NOTICE.md) |
 | Read-only comparison; explicit additive uploads with verified publication without replacement | Preserve existing card contents. Revalidate identity, reviewed destinations, and required dependencies before writes. | [Card operations](ARCHITECTURE.md#card-operations) |
 | Separate BIOS review and upload; reference metadata only | ROM uploads do not implicitly authorize BIOS writes: BIOS is copied only from a reviewed proposal. Since 2026-12-09 (owner request) the proposal also covers ROMs in the comparison that are not on the card yet, and a ROM upload offers its BIOS for review so both copy in one transfer. Identification coverage and firmware placement coverage are separate. | [BIOS architecture](ARCHITECTURE.md#bios) |
 | Portable card UUID supplements live Windows volume identity | Friendly identity follows a card across drive letters; a portable record alone cannot authorize writes to a replaced volume. Device UUIDs are backend-generated. | [Metadata identity model](CARD_METADATA_FEATURE.md#identity-model) |
