@@ -16,7 +16,7 @@ ROOT_FILES = [
     'docs/DEVELOPMENT.md', 'docs/DISTRIBUTION.md', 'docs/REFERENCE_DATA.md',
 ]
 SOURCE_DIRS = ['src', 'src-tauri', 'core', 'reference', 'tools', 'scripts', 'Imgs/logos', 'notices', 'e2e']
-ASSETS = ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'reference/NOTICE.md',
+ASSETS = ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'reference/NOTICE.md', 'Imgs/logos/LICENSE.txt',
           'src/theme-assets/NES.css-MIT.txt', 'src/theme-assets/Silkscreen-OFL.txt']
 ALLOWED = {'.ts', '.js', '.rs', '.html', '.css', '.toml', '.lock', '.json', '.mjs',
            '.cjs', '.py', '.sql', '.md', '.svg', '.png', '.ttf', '.ico', '.txt'}

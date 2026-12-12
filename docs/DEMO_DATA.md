@@ -22,7 +22,7 @@ The browser demo (epic #9) runs the shared Angular UI against `DemoBackend` in `
 
 ### Regenerate the library
 
-Run `node tools/demo-seed/export-demo-seed.mjs` from the root. It accepts no library input. Run `python tools/generate-art.py` with Pillow to regenerate the PNGs. The synthetic hashes identify fixture paths and do not describe real files.
+Run `node tools/demo-seed/export-demo-seed.mjs` from the root. It accepts no library input. Run `python tools/generate-art.py` with Pillow to regenerate just the demo covers and MinUI menu PNGs. The synthetic hashes identify fixture paths and do not describe real files.
 
 ### Edit the scenario
 
