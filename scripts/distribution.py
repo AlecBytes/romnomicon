@@ -1,9 +1,8 @@
-"""Assemble local distribution material. No network or publishing."""
+"""Private desktop distribution only. Public demo builds use web_demo.py."""
 from pathlib import Path
 import io
 import json
 import re
-import sys
 import subprocess
 import zipfile
 
@@ -48,11 +47,11 @@ def source(commit):
 
 
 def materials(build, commit):
+    require(build == Path("dist/rom-curator"), "Desktop materials are private. Use web_demo.py for the demo.")
     angular = read(build / '3rdpartylicenses.txt')
     packages = set(re.findall(r'^Package: (.+)$', angular, re.M))
     expected = {'@angular/core', '@angular/common', '@angular/platform-browser', 'rxjs'}
-    if build.name == 'rom-curator':
-        expected.update(['@tauri-apps/api', '@tauri-apps/plugin-dialog'])
+    expected.update(['@tauri-apps/api', '@tauri-apps/plugin-dialog'])
     require(packages == expected, 'Review the emitted Angular package list.')
     inventory = json.loads(read(BASE / 'inventory.json'))
     for lock, value in inventory['locks'].items():
@@ -63,11 +62,3 @@ def materials(build, commit):
     return {'NOTICES.txt': '\n\n'.join(sections).encode(), 'SOURCE.zip': bundle,
             'inventory.json': (BASE / 'inventory.json').read_bytes(),
             'REVISION.txt': (commit + '\n').encode()}
-
-
-if __name__ == '__main__':
-    build = Path('dist/romnomicon-demo')
-    subprocess.run([sys.executable,
-                    'scripts/check-publication.py'], check=True)
-    for name, value in materials(build, revision()).items():
-        (build / 'browser' / name).write_bytes(value)
