@@ -1,123 +1,97 @@
 name: Deploy web demo
 
-# Publishes the static web demo to the public AlecBytes/romnomicon-demo repository,
-# whose GitHub Pages site serves https://alecbytes.github.io/romnomicon-demo/.
-# Every push to main (and every manual run) is validated by the full CI first;
-# a failed check stops the run before anything is published, so the last good
-# deployment stays live. Only the built static site leaves this private repository.
+# Review the exact main revision and scripts/web-files.json before dispatch.
+# No push trigger. This workflow never publishes desktop binaries or private history.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
-      ref:
-        description: Commit, tag or branch to deploy (leave empty for the latest main). Use a known-good commit to roll back.
+      revision:
+        description: Reviewed full main commit SHA
+        required: true
         type: string
-        default: ''
 
 permissions:
   contents: read
 
-# One deployment at a time; a queued run waits instead of cancelling a publish in progress.
 concurrency:
   group: demo-deploy
   cancel-in-progress: false
 
-env:
-  SITE_REPOSITORY: AlecBytes/romnomicon-demo
-  SITE_BRANCH: gh-pages
-  SITE_URL: https://alecbytes.github.io/romnomicon-demo/
-  BASE_HREF: /romnomicon-demo/
-
 jobs:
-  validate:
-    name: Validate
-    uses: ./.github/workflows/ci.yml
-    with:
-      ref: ${{ inputs.ref || github.sha }}
-
   publish:
-    # Hold distribution until rights and corresponding source are cleared.
-    if: ${{ false }}
-    name: Build and publish the demo
-    needs: validate
+    if: github.ref == 'refs/heads/main' && inputs.revision == github.sha
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    env:
+      BASE: /romnomicon-demo/
+      ORIGIN: https://alecbytes.github.io/romnomicon-demo/
+      PORTFOLIO: https://www.alecbytes.com/romnomicon-demo
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - name: Build the demo for the site path
-        run: npm run build:demo -- --base-href "$BASE_HREF"
-      - name: Check and stamp the site
-        id: site
+      - name: Export only reviewed public inputs
         run: |
           set -euo pipefail
-          site=dist/romnomicon-demo/browser
-          grep -q "<base href=\"$BASE_HREF\">" "$site/index.html"
-          if find "$site" -name '*.map' | grep -q .; then echo "Source maps must not be published." >&2; exit 1; fi
-          commit=$(git rev-parse HEAD)
-          printf '{"commit":"%s","builtAt":"%s"}\n' "$commit" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$site/version.json"
-          touch "$site/.nojekyll"
-          cp docs/DEMO_README.md "$site/README.md"
-          grep -R -F -q "ROMnomicon is an independent ROM library" "$site"
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "Publishing $(find "$site" -type f | wc -l) files for $commit"
-      - name: Publish to the site repository
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 scripts/web_demo.py --export "$RUNNER_TEMP/browser-source"
+          echo "SITE=$RUNNER_TEMP/browser-source/dist/romnomicon-demo/browser" >> "$GITHUB_ENV"
+      - name: Build outside the private checkout
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/browser-source"
+          npm ci
+          npm run build:demo -- --base-href "$BASE"
+      - name: Verify source, assets, notices and interactive workflows
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run check:native-boundary
+          npm run check:contract
+          npm test
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+          python3 scripts/verify-demo.py "$SITE"
+          node scripts/serve-demo.mjs "$SITE" 4311 "$BASE" &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused -o /dev/null "http://localhost:4311$BASE"
+          node scripts/smoke-demo.cjs "$GITHUB_SHA" "http://localhost:4311$BASE"
+      - name: Check out existing Pages history after verification
+        uses: actions/checkout@v4
+        with:
+          repository: AlecBytes/romnomicon-demo
+          ref: gh-pages
+          path: published
+          ssh-key: ${{ secrets.DEMO_DEPLOY_KEY }}
+      - name: Publish only the verified directory and retain the existing README
         env:
-          DEPLOY_KEY: ${{ secrets.DEMO_DEPLOY_KEY }}
-          COMMIT: ${{ steps.site.outputs.commit }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ -z "$DEPLOY_KEY" ]; then echo "The DEMO_DEPLOY_KEY secret is missing." >&2; exit 1; fi
-          mkdir -p ~/.ssh
-          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/demo_deploy_key
-          chmod 600 ~/.ssh/demo_deploy_key
-          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
-          export GIT_SSH_COMMAND="ssh -i ~/.ssh/demo_deploy_key -o IdentitiesOnly=yes"
-          cd dist/romnomicon-demo/browser
-          git init -q -b "$SITE_BRANCH"
-          git config user.name "romnomicon-deploy"
-          git config user.email "actions@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Deploy ROMnomicon web demo (${COMMIT:0:12})"
-          git push --force "git@github.com:${SITE_REPOSITORY}.git" "HEAD:${SITE_BRANCH}"
-          rm -f ~/.ssh/demo_deploy_key
-      - name: Wait for the live site to serve this build
-        env:
-          COMMIT: ${{ steps.site.outputs.commit }}
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test -s published/README.md
+          test ! -e "$SITE/README.md"
+          test -s "$SITE/SOURCE.zip"
+          test "$(cat "$SITE/REVISION.txt")" = "$GITHUB_SHA"
+          git -C published ls-files --error-unmatch README.md
+          rsync -a --delete --exclude='/.git' --exclude='/README.md' "$SITE/" published/
+          git -C published add -A
+          git -C published diff --cached --exit-code -- README.md
+          git -C published -c user.name=romnomicon-deploy -c user.email=actions@users.noreply.github.com commit --allow-empty -m "Deploy reviewed web demo $GITHUB_SHA"
+          git -C published push origin HEAD:gh-pages
+      - name: Verify Pages and portfolio after propagation
         run: |
           set -euo pipefail
-          for attempt in $(seq 1 40); do
-            live=$(curl -fsS "${SITE_URL}version.json?attempt=$attempt" 2>/dev/null || true)
-            # Avoid piping into grep -q: it exits on the first match, the writer
-            # fails with SIGPIPE/curl (23), and pipefail reports the match as a failure.
-            if grep -q "\"$COMMIT\"" <<<"$live"; then
-              for path in "" main.js styles.css assets/system-logos/gb.png; do
-                curl -fsS -o /dev/null "${SITE_URL}${path}"
-              done
-              index=$(curl -fsS "${SITE_URL}")
-              found=false
-              while IFS= read -r script; do
-                [ -n "$script" ] || continue
-                script=${script#/}
-                if curl -fsS -o "$RUNNER_TEMP/demo-script.js" "${SITE_URL}${script}" \
-                  && grep -F -q "ROMnomicon is an independent ROM library" "$RUNNER_TEMP/demo-script.js"; then
-                  found=true
-                  break
-                fi
-              done < <(printf '%s' "$index" | grep -oE '(src)="[^"]+\.js"' | sed -E 's/^src="//; s/"$//')
-              if [ "$found" = true ]; then
-                echo "Live: ${SITE_URL} serves $COMMIT with the demo disclaimer"
-                exit 0
-              fi
+          for attempt in {1..40}; do
+            if [[ "$(curl -fsSL "${ORIGIN}REVISION.txt" || true)" == "$GITHUB_SHA" &&
+                  "$(curl -fsSL "$PORTFOLIO/REVISION.txt" || true)" == "$GITHUB_SHA" ]]; then
+              if node scripts/smoke-demo.cjs "$GITHUB_SHA" "$ORIGIN" "$PORTFOLIO"; then exit 0; fi
             fi
             sleep 15
           done
-          echo "The site did not serve $COMMIT within 10 minutes. Check the Pages build in ${SITE_REPOSITORY}." >&2
           exit 1

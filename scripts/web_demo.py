@@ -42,7 +42,7 @@ def web_file(path):
         config = json.loads(data)
         targets = config['projects']['rom-curator']['architect']
         demo = targets['build']['configurations']['demo']
-        require([a['input'] for a in demo['assets']] == [*reversed(IMAGE_DIRS), 'src/theme-assets'],
+        require([a['input'] for a in demo['assets']] == ['src/demo/covers', 'src/demo/system-icons', 'src/theme-assets'],
                 'Unapproved demo asset inputs')
         targets['build']['options']['assets'] = demo['assets']
         targets['build']['defaultConfiguration'] = 'demo'
@@ -57,7 +57,7 @@ def web_file(path):
 
 def sources():
     standalone = Path('REVISION.txt')
-    if standalone.exists():
+    if standalone.exists() and not Path('.git').exists():
         rev = standalone.read_text().strip()
     else:
         require(not subprocess.check_output(['git', 'status', '--porcelain']),
@@ -70,7 +70,10 @@ def sources():
         require(path.as_posix() == name and not path.is_absolute() and '..' not in path.parts
                 and path.resolve().is_relative_to(Path.cwd()) and not path.is_symlink()
                 and not name.startswith(('Imgs/logos/', 'core/minui-defaults/', 'src-tauri/', 'reference/'))
-                and path.suffix not in ('.exe', '.dat', '.zip', '.gz', '.db', '.env'),
+                and not any(part.startswith('.') for part in path.parts)
+                and (path.suffix not in ('.exe', '.dat', '.zip', '.gz', '.db', '.env'))
+                and (path.suffix != '.png' or path.parent.as_posix() in IMAGE_DIRS)
+                and (not name.startswith('core/') or name in ('core/src/system-folders.json', 'core/src/minui-layout.json')),
                 'Invalid source selection')
         value = web_file(path)
         require(sha(value) == expected, f'Review changed web input {name} before publication.')
@@ -132,7 +135,7 @@ def notices(files, rev, bundle):
             modules.add('/'.join(parts[:2]) if parts[0].startswith('@') else parts[0])
         elif name.startswith(('src/', 'core/', 'Imgs/')):
             require(name in files, 'Unreviewed build input')
-    require(modules <= packages | {'tslib'}, 'Review new browser dependencies')
+    require(modules == packages | {'tslib'}, 'Review changed browser dependencies')
     lock = json.loads(files['package-lock.json'])['packages']
     inventory = {name: {k: lock['node_modules/' + name][k] for k in ('version', 'license', 'integrity')}
                  for name in sorted(packages | modules)}

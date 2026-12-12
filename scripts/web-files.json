@@ -13,7 +13,7 @@
   "package-lock.json": "9a9c3d850fec7306c87f8d24288b68a765d00257de8f5cceab81fa2402c872c6",
   "package.json": "68a2d1da3198bb36626633ea6061ffee8307a37cdac045b322c67e8c8509fdaf",
   "scripts/build-demo.cjs": "a474abf4556de46cd55808c6948bac19834cac73df8d69a9025ba9a65732c2a6",
-  "scripts/web_demo.py": "5cf41ffbbd05a39d2e615f536d30d18410cac097e08f6229acafc230ea3dc495",
+  "scripts/web_demo.py": "e45f1d9e06fef9f19630c431cd49845c69d3fb7b5e1be22a452a18c25e4a71da",
   "src/app.html": "d3b4149e9ba1971da70be4d4df95b96da75715935d8b363e7cedb24867d24f35",
   "src/artwork-scraper.ts": "ddabc2a604d08b5c3bbd5af2d7ec54796c97c239305a6d9d1166d339b1b5ca00",
   "src/backend/backend.ts": "a82f05291d886d2a033764a2ae9f3a1ab2ab5e2a8791272bc25627e09dc96805",
