@@ -1,6 +1,6 @@
 // Pure fixture generator. Run from repository root. No library, credentials or network.
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 const systems = {
   atari2600: [9,'a26'], gb: [35,'gb'], gba: [59,'gba'], gbc: [9,'gbc'], gg: [22,'gg'],
@@ -40,6 +40,12 @@ for (const [system, [count, ext]] of Object.entries(systems)) {
       sources:['C:\\Demo\\Sources\\'+path.replaceAll('/','\\')], evidence, boxArt:'assets/covers/'+system+'.png'});
   }
 }
-writeFileSync('src/demo/seed/library.json', JSON.stringify({
+const output = 'src/demo/seed/library.json';
+const seed = JSON.stringify({
   schemaVersion:1, generatedFrom:'Fictional catalog v1', artworkSource:'ROMnomicon geometric covers', entries
-}, null, 1)+'\n');
+}, null, 1)+'\n';
+if (process.argv.includes('--check')) {
+  if (readFileSync(output, 'utf8').replaceAll('\r\n','\n') !== seed) throw Error('Regenerate demo fixtures');
+} else {
+  writeFileSync(output, seed);
+}

@@ -2,7 +2,36 @@
 
 **Status: BLOCKED — do not change repository visibility or publish a desktop release yet.** Review date: 2026-12-12. Reviewed main at `2a64dabff6aaeee20e5e1a659427d08cf4bcab13`. Retain GPL-3.0 for ROMnomicon-owned code; do not claim third-party content is GPL merely because it resides here.
 
-## Evidence collected
+## Remediation on the review branches (2026-12-12)
+
+**Publication remains blocked.** #50 replaces the old assets, removes legacy screenshots
+from the tracked tree, restricts bundled reference data to No-Intro and disables the
+demo publish job. This has no effect on the live site until merged, and merging will
+not remove already deployed files. ScreenScraper requires individually authorized local
+credentials. Provider approval for a public client has not been established.
+
+For #51 the private audit covered a fresh non-shallow mirror, PR refs and local refs.
+Redacted full-history, merge and separate blob scans did not establish a credential
+exposure. The old database, imagery and personal demo remain in history. Some logs
+were empty or inaccessible. Identifier matches, past workflow artifacts, screenshot
+contents, ownership and any absent/deleted refs require manual clearance. No scanner
+can establish redistribution rights. Keep the raw inventory and reports private.
+
+Recommend a separate public repository from a reviewed, allowlisted source snapshot,
+with no inherited history, Actions or issues. Keep this repository private. Do not push
+backup refs, PR refs, deploy history or audit reports into that repository. If retaining
+history, first obtain owner approval for an explicit ref-by-ref replacement plan and
+coordinate cached objects, PR refs, forks and clones with GitHub. Before public access
+verify contributor grants, private reporting, scanning, push protection and required CI
+reviews on the destination. Recheck hosting after these PRs and rotate any confirmed
+credential before other remediation.
+
+Run `python scripts/check-publication.py` from a checkout (Python 3.11+ and Node 22).
+It checks tracked path exclusions, the empty environment template, the reviewed
+reference digest and contents, deterministic demo seed and local covers. It is a
+regression check only. Retain all release gates below.
+
+## Evidence collected before remediation
 
 - Current tree: 346 entries; no tracked root .env (only an empty-value .env.example). .gitignore excludes local environment files, raw reference inputs, hardware photos/backgrounds and manual test output. This is not a full content or history scan.
 - 34 remote branches including three backup branches. Their tip trees were checked for raw DAT/ZIP/EXE files, .env, and previously excluded image folders; one backup has the generated reference database. All older commits, other refs and pull-request refs still require review.
