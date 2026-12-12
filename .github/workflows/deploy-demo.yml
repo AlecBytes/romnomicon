@@ -62,6 +62,7 @@ jobs:
           commit=$(git rev-parse HEAD)
           printf '{"commit":"%s","builtAt":"%s"}\n' "$commit" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$site/version.json"
           touch "$site/.nojekyll"
+          cp docs/DEMO_README.md "$site/README.md"
           grep -R -F -q "ROMnomicon is an independent ROM library" "$site"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "Publishing $(find "$site" -type f | wc -l) files for $commit"
