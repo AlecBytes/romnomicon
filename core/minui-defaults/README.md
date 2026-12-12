@@ -1,10 +1,14 @@
 # MinUI defaults
 
-The menu and system PNGs are original geometric tiles generated with
-`python tools/generate-art.py` (Pillow). The three example maps use invented
-Lantern Bay filenames and literal tab separators. No card contents, tools or firmware
-are included. ROMnomicon licenses these examples and the generated icons and covers
-under GPL-3.0-only. The folder names are compatibility labels.
+The system images under `systems/` are the original defaults from the owner's
+Miyoo Mini Flip card, except Sega 32X and Sega CD. Those came from `32X@396.png`
+and `segacd@396.png` in the owner's MinUI `images/systems/396w@3x` set
+(2026-12-09). Confirm redistribution rights before public distribution.
+
+The menu tiles, fictional example maps and demo covers are GPL-3.0-only.
+`python tools/generate-art.py` (Pillow) regenerates the menu tiles and covers
+only. The three maps use fictional Lantern Bay filenames and tab separators.
+No tools or firmware are included.
 
 The build embeds these files. User imports override defaults. Reset restores
 the applicable default or imported image. Existing SD card contents are unchanged.

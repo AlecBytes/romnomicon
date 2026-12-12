@@ -20,7 +20,9 @@ ROMnomicon's original application code is offered under [GNU GPL version 3](LICE
 
 ## Artwork, firmware and services
 
-- The system tiles, sample maps and fictional demo covers are original GPL-3.0-only assets. [Generation and provenance](core/minui-defaults/README.md). Console names are descriptive.
+- Console logos from [PRO100BYTE console-logos](https://github.com/PRO100BYTE/console-logos), a mirror of Dan Patrick's set. Retain the [MIT notice](Imgs/logos/LICENSE.txt). Upstream identifies the logos as property of their respective rights holders.
+- MinUI system PNGs retain their original rights. See [provenance](core/minui-defaults/README.md). Redistribution clearance is pending.
+- The menu tiles, sample maps and fictional demo covers are original GPL-3.0-only assets. [Generation and provenance](core/minui-defaults/README.md). Console names are descriptive.
 - [MinUI](https://github.com/shauninman/MinUI) firmware and owner customizations are external inputs.
 - Libretro thumbnails and ScreenScraper: external metadata/artwork services; no blanket grant of publisher artwork rights is asserted. The demo uses neither service. ScreenScraper is unavailable without local approved developer credentials. No shared client authorization has been established. Never distribute .env or account data.
 - Game/system names and logos remain the property of their respective rights holders; no affiliation or endorsement is implied.
