@@ -47,6 +47,13 @@ test('opens on Library under /romnomicon/ with the banner, logos and box art', a
   await expect(banner.getByRole('button', { name: 'Reset demo' })).toBeVisible();
   await expect(page.getByText('E:\\ROMnomicon Library')).toBeVisible();
 
+  for (const [name, file] of [['Licenses', 'NOTICES.txt'], ['Source', 'SOURCE.zip']]) {
+    await expect(banner.getByRole('link', { name })).toHaveAttribute('href', file);
+    const response = await page.request.get(new URL(file, page.url()).href);
+    expect(response.ok()).toBe(true);
+    if (name === 'Source') expect((await response.body()).subarray(0, 2).toString()).toBe('PK');
+    else expect(await response.text()).toContain('GNU GENERAL PUBLIC LICENSE');
+  }
   const logo = page.locator('img[src^="assets/system-logos/"]').first();
   await expect(logo).toBeVisible();
   expect(await logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);

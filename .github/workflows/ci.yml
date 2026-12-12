@@ -86,6 +86,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Compare locked Windows dependency and notice inventory
+        run: python scripts/licenses.py
       # Tauri embeds dist/rom-curator/browser at compile time.
       - name: Desktop frontend build
         run: npm run build

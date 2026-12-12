@@ -1,5 +1,7 @@
 # Developer guide
 
+See [private distribution checks](DISTRIBUTION.md) for clean builds, Python requirements, licensing and source archives. Demo distribution builds require a clean Git checkout.
+
 ROMnomicon is an Angular and Rust/Tauri desktop app. This guide is the owner's development entry point. Run the commands below from the project root.
 
 For app behavior, read the [feature reference](FEATURES.md). See the [architecture](ARCHITECTURE.md) for subsystem responsibilities and the [testing plan](TESTING.md) for detailed validation scenarios.

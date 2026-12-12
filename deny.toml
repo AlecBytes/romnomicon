@@ -1,0 +1,8 @@
+[graph]
+targets = ["x86_64-pc-windows-msvc"]
+features = ["rom-curator/custom-protocol"]
+
+[licenses]
+confidence-threshold = 0.93
+allow = ["GPL-3.0-only", "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause",
+         "Zlib", "Unicode-3.0", "MPL-2.0", "0BSD", "CC0-1.0"]

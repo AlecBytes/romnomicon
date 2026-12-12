@@ -6,7 +6,7 @@ ROMnomicon's original application code is offered under [GNU GPL version 3](LICE
 
 | Component | License / source | Notice |
 | --- | --- | --- |
-| Angular, TypeScript, RxJS, Tauri and their dependencies | See the locked packages and upstream license texts | Collect the actual shipped dependency notices before release. |
+| Angular, TypeScript, RxJS, Tauri and their dependencies | See the locked packages and upstream license texts | See [inventory](notices/inventory.json), [full texts](notices/dependencies.txt) and [review scope](docs/DISTRIBUTION.md). |
 | SQLite | [Public domain](https://sqlite.org/copyright.html) | SQLite itself is public domain; Rust wrapper and other libraries have separate terms. |
 | Silkscreen | SIL OFL 1.1 | [Full notice](src/theme-assets/Silkscreen-OFL.txt); retain with each distribution. |
 | NES.css-derived controls | MIT | [Full notice](src/theme-assets/NES.css-MIT.txt); retain with each distribution. |
@@ -28,3 +28,5 @@ ROMnomicon's original application code is offered under [GNU GPL version 3](LICE
 ## Distribution
 
 Publish a complete, version-matched notice bundle (including required full license and copyright texts) with both the browser demo and desktop binaries. Supply corresponding source as required for GPL-covered code. This preliminary inventory alone does not satisfy every dependency's notice requirements.
+
+For unmodified MPL-2.0 components, retrieve the exact source at https://crates.io/crates/NAME/VERSION/download using cssparser 0.37.0, cssparser-macros 0.7.1, dtoa-short 0.3.5, option-ext 0.2.0 and selectors 0.38.0. The notice bundle retains the MPL terms.

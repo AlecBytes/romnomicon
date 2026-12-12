@@ -1,1 +1,3 @@
 core/minui-defaults/** -text
+
+notices/** text eol=lf -whitespace
