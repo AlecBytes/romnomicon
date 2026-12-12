@@ -44,4 +44,4 @@ Comparison is read-only. Transfers verify copied bytes and preserve existing des
 
 ## License and credits
 
-See [LICENSE](LICENSE) for the GNU General Public License v3 text. Third-party assets retain their own notices, including [console logos](Imgs/logos/LICENSE.txt), [Silkscreen](src/theme-assets/Silkscreen-OFL.txt), and [NES.css](src/theme-assets/NES.css-MIT.txt). Theme colors use GrafxKid’s [Sweetie 16 palette](https://lospec.com/palette-list/sweetie-16).
+ROMnomicon's original application code is licensed under the [GNU General Public License v3](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for separately licensed assets and data, [contributing](CONTRIBUTING.md) for contribution guidelines, and [security](SECURITY.md) for private vulnerability reports. Third-party assets retain their own notices, including [console logos](Imgs/logos/LICENSE.txt), [Silkscreen](src/theme-assets/Silkscreen-OFL.txt), and [NES.css](src/theme-assets/NES.css-MIT.txt). Theme colors use GrafxKid’s [Sweetie 16 palette](https://lospec.com/palette-list/sweetie-16).
