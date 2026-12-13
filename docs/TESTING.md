@@ -6,6 +6,7 @@ CI (`.github/workflows/ci.yml`) runs on every pull request. The [demo deployment
 
 | Check | Command | Catches |
 | --- | --- | --- |
+| Desktop candidate source | `python scripts/test-desktop-source.py` with Pillow installed | Unexpected artwork, changed media, missing branding, and extra Rust embed or Angular logo inputs in the committed revision. |
 | Native boundary | `npm.cmd run check:native-boundary` | Shared UI importing Tauri outside `src/backend/tauri-*.ts`. |
 | Command contract | `npm.cmd run check:contract` | A Tauri command registered in `src-tauri/src/main.rs` but missing from `src/backend/commands.ts`, or the reverse. |
 | Demo coverage | `npm.cmd test` (strict compile) | `DemoBackend` lacking a handler for any command in the map, or handling it with the wrong argument or result types. |

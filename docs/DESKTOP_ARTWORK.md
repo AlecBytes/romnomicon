@@ -1,6 +1,12 @@
 # Desktop artwork inventory
 
-These files are visible in the public repository. The reviewed [web build and source archive](DEPLOYMENT.md) exclude both directories. The Windows build uses both. Git blob IDs identify file contents at `2e8217d`.
+These files are visible in the public repository. The reviewed [web build and source archive](DEPLOYMENT.md) exclude both directories. Local `npm.cmd run build` and `npm.cmd --silent run release` use the original assets. The Windows candidate command excludes the original files in both tables from the build and its source archive. This applies to every image below while rights remain unresolved.
+
+## Candidate artwork
+
+The [packaging script](../scripts/package-windows.py) builds from a freshly extracted source ZIP. It places the 28 reviewed GPL pictograms in the existing Angular logo slots. Ten are scaled by 3 with nearest-neighbor sampling for the MinUI defaults. The same filenames preserve the mapping, preview, import and reset behavior. Users can still choose custom MinUI artwork. No pack is fetched.
+
+The [source selector](../scripts/distribution.py) checks the [web media hashes](../scripts/web-files.json) and [desktop-only assets](../scripts/desktop-assets.json). The ZIP includes the generated files needed for rebuilding. Verify the emitted Angular logos and all files under the Rust embed directory before accepting a package. Git blob IDs identify file contents at `2e8217d`.
 
 ## Console logos
 
@@ -57,4 +63,4 @@ Each of the 28 images and the license file in [Imgs/logos](../Imgs/logos) matche
 
 ## Open review
 
-For [#51](https://github.com/AlecBytes/romnomicon/issues/51), record the basis for public source and packaged redistribution for each image or group sharing the same terms. Where permission remains unresolved, plan a replacement or optional local pack that preserves artwork functionality. Address historical copies under [#50](https://github.com/AlecBytes/romnomicon/issues/50).
+For [#51](https://github.com/AlecBytes/romnomicon/issues/51), record the basis for public source and packaged redistribution for each image or group sharing the same terms. The remaining decision concerns the original files in the public Git tree. Keep a record of the applicable permissions or plan a local-only option with the owner. Address historical copies under [#50](https://github.com/AlecBytes/romnomicon/issues/50).

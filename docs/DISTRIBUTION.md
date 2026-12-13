@@ -4,7 +4,7 @@ Local desktop candidates are for testing. The repository is public and the [brow
 
 ## Desktop release checklist
 
-- [ ] **Artwork.** Resolve the [38 tracked images](DESKTOP_ARTWORK.md) with documented redistribution rights or exclude unresolved files from the public desktop build and its source archive. Verify that the app still works without optional packs. The current build embeds the MinUI images and copies the console logos.
+- [ ] **Artwork.** Confirm the candidate displays all 28 reviewed icons and ten MinUI defaults. Test user image selection and reset. The candidate excludes the [38 original images](DESKTOP_ARTWORK.md) from its build and source archive. The separate review of the public Git tree remains open.
 - [ ] **Licenses and source.** Finish the native review below. Include full required third-party texts and any additional corresponding source. Record the reviewed commit.
 - [ ] **Candidate.** Build the ZIP from that clean commit. Check its executable, revision, notices, inventory and source. Rebuild from the enclosed source and verify that the archive contains no personal paths, credentials, user media or unapproved assets.
 - [ ] **Windows acceptance.** Exercise the packaged app on Windows x64 with WebView2, synthetic data and disposable media. Follow the [testing plan](TESTING.md) for import, library browsing, comparison, upload, backups and restore. Record failures and results separately from browser CI.
@@ -12,16 +12,16 @@ Local desktop candidates are for testing. The repository is public and the [brow
 
 ## Prepare a local candidate
 
-Use a clean Git checkout, the [Windows prerequisites](DEVELOPMENT.md#prerequisites) and cargo-deny 0.22.3. Start in a shell without custom Rust flags. From the repository root run the following commands, stopping on any failure.
+Use a clean Git checkout, the [Windows prerequisites](DEVELOPMENT.md#prerequisites) with cargo-deny 0.22.3 and Python 3.11+ with Pillow (tested with 11.3.0). Start in a shell without custom Rust flags. From the repository root run the following commands, stopping on any failure.
 
 ```powershell
-npm.cmd ci
+python scripts/test-desktop-source.py
 npm.cmd run package:windows
 ```
 
-[The packaging script](../scripts/package-windows.py) checks publication inputs, runs cargo-deny and the locked inventory comparison, remaps build paths and invokes the local release builder. It checks the executable for profile paths and verifies the ZIP members against their inputs. The resulting `target/ROMnomicon-<commit>-private.zip` is a test candidate. These checks do not establish rights to the contents.
+[The packaging script](../scripts/package-windows.py) checks publication inputs and runs cargo-deny. It extracts the filtered source archive into a new temporary directory, runs `npm.cmd ci` and the locked inventory comparison there, remaps build paths and invokes the local release builder in that directory. Angular copies the staged icons and Rust embeds the staged defaults. The developer checkout and local executable are untouched. It checks the executable for profile paths and verifies the ZIP members against their inputs. The resulting `target/ROMnomicon-<commit>-private.zip` is a test candidate. These checks do not establish rights to the contents.
 
-Use `npm.cmd ci` and `npm.cmd --silent run release` to test a rebuild from extracted desktop source. The browser archive has [separate instructions](WEB_SOURCE.md).
+Extract `SOURCE.zip` into an empty folder. Check `REVISION.txt` against the candidate and the ZIP digest against `NOTICES.txt`. Run `npm.cmd ci` and `npm.cmd --silent run release` there to test a rebuild. Pillow and Git history are only required to prepare the package. The browser archive has [separate instructions](WEB_SOURCE.md).
 
 ## License review
 
