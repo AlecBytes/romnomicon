@@ -1,0 +1,8 @@
+{
+  "core/minui-defaults/maps/NES.txt": "c8be0d4ff7b99d3773b1e795a3e91905165d376f0a21525feb9ddb60a8e98a7e",
+  "core/minui-defaults/maps/SNES.txt": "47ed78bec8a593a9e043ef6f45fd80b50373a40a0b601cbd8b674fbedef447c6",
+  "core/minui-defaults/maps/Sony Playstation 1.txt": "82c864a48c54442acf5547ee41b366cb5ce0950bd6db725d7edf7e61fdfbca7f",
+  "core/minui-defaults/menu/Collections.png": "5ab01a603a1dc0655954a1de6c3867c4acbf12bbb03f72a17979f848ea5e60cf",
+  "core/minui-defaults/menu/Recently Played.png": "74413a18c2b4ed6e5d1b2ba6ccf8e69fcc37567e2c861b89333a6108b7730a03",
+  "src-tauri/icons/icon.ico": "f49dd0ce9f458063b39f1d8dccd01f99216fdc88feee5a2250b1c7b4f562dbaf"
+}
