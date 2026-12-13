@@ -31,19 +31,13 @@ def revision():
     return git('rev-parse', 'HEAD').decode().strip()
 
 
-SYSTEM_ICONS = {
-    'Game Boy': 'gb', 'Game Boy Advance': 'gba', 'Game Boy Color': 'gbc',
-    'NES': 'nes', 'SNES': 'snes', 'Sega 32X': 'sega32x', 'Sega CD': 'segacd',
-    'Sega Game Gear': 'gg', 'Sega Genesis': 'megadrive', 'Sony Playstation 1': 'psx',
-}
 LOGOS = 'Imgs/logos/'
 DEFAULTS = 'core/minui-defaults/'
 SYSTEMS = DEFAULTS + 'systems/'
 
 
 def reviewed_art(files):
-    """Validate every media input before rendering the two desktop packs."""
-    from PIL import Image
+    """Validate every media input before staging the two desktop packs."""
 
     web = json.loads(files['scripts/web-files.json'])
     media = {'.png', '.svg', '.ico', '.ttf'}
@@ -55,19 +49,16 @@ def reviewed_art(files):
     icons = {Path(name).name: files[name] for name in approved if name.startswith('src/demo/system-icons/')}
     require(len(icons) == 28, 'Review system icon coverage.')
     artwork = {LOGOS + name: data for name, data in icons.items()}
-    for system, key in SYSTEM_ICONS.items():
-        with Image.open(io.BytesIO(icons[key + '.png'])) as icon:
-            # Integer scaling preserves the pixel artwork on MinUI screens.
-            out = io.BytesIO()
-            icon.convert('RGBA').resize((312, 192), Image.Resampling.NEAREST).save(out, 'PNG')
-            artwork[SYSTEMS + system + '.png'] = out.getvalue()
+    systems = {k: files[k] for k in approved if k.startswith(SYSTEMS)}
+    require(len(systems) == 10, 'Review MinUI system coverage.')
+    artwork.update(systems)
     return artwork
 
 
 def source(commit):
     # Neither the Angular glob nor the Rust recursive embed sees the checkout.
     data = git('-c', 'core.autocrlf=false', 'archive', '--format=zip', commit, '--',
-               *ROOT_FILES, *SOURCE_DIRS, ':(exclude)core/minui-defaults/systems',
+               *ROOT_FILES, *SOURCE_DIRS,
                ':(exclude)core/minui-defaults/README.md')
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         require(z.comment.decode() == commit and not z.testzip(), 'Invalid source revision')
@@ -76,7 +67,7 @@ def source(commit):
             if item.is_dir():
                 continue
             name = item.filename
-            require(not name.startswith((LOGOS, SYSTEMS)) and
+            require(not name.startswith(LOGOS) and
                     (name in ROOT_FILES or name == 'reference/rom-reference.sqlite.gz' or
                      (Path(name).suffix.lower() in ALLOWED and '/.env' not in name)),
                     'Unexpected source archive input. Review privately.')
@@ -95,7 +86,7 @@ def source(commit):
 
 
 def verify_artwork(root, artwork):
-    # Rust embeds the entire defaults directory, including non-image files.
+    # Reject even unembedded extras in the downloadable source.
     pinned = json.loads((root / 'scripts/desktop-assets.json').read_bytes())
     expected = {k: v for k, v in pinned.items() if k.startswith(DEFAULTS)}
     expected.update({k: digest(v) for k, v in artwork.items() if k.startswith(SYSTEMS)})

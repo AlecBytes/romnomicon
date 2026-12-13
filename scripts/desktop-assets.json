@@ -4,5 +4,15 @@
   "core/minui-defaults/maps/Sony Playstation 1.txt": "82c864a48c54442acf5547ee41b366cb5ce0950bd6db725d7edf7e61fdfbca7f",
   "core/minui-defaults/menu/Collections.png": "5ab01a603a1dc0655954a1de6c3867c4acbf12bbb03f72a17979f848ea5e60cf",
   "core/minui-defaults/menu/Recently Played.png": "74413a18c2b4ed6e5d1b2ba6ccf8e69fcc37567e2c861b89333a6108b7730a03",
+  "core/minui-defaults/systems/Game Boy Advance.png": "875c518bfb98b98a0990b97b8985fc4d9f065b423da2d8bb8b4b742db8cb89c8",
+  "core/minui-defaults/systems/Game Boy Color.png": "8c38cc541d59f96851cb46e75b594ae4d5bec74781badfa2d61328c5bf85e5cf",
+  "core/minui-defaults/systems/Game Boy.png": "b7ca13ab4d38a89cabc528b4b9c72a2ce61e48aaade0259013a4e9775afc2588",
+  "core/minui-defaults/systems/NES.png": "a5bc458fd9dca283330d436a9540821031c17c6fa8111430b363cfb4d38d2747",
+  "core/minui-defaults/systems/SNES.png": "8be9c19ead53fbdc0d4635cf25d161fd0f531e3c00cd954eefb1b3f5867493ce",
+  "core/minui-defaults/systems/Sega 32X.png": "1c801561f4a11fe3babb57d9baa2f0028f3454bb7f769cb925b323212a466a27",
+  "core/minui-defaults/systems/Sega CD.png": "aa36e794a96c4693b6364134a97346b8428d1b79e7f68124111e045e46bfc3e5",
+  "core/minui-defaults/systems/Sega Game Gear.png": "a434f84a183c26542c485577ef446dba152f3ff941612fb8f26b52a7507056ec",
+  "core/minui-defaults/systems/Sega Genesis.png": "1019af50499bb85ddeee4256277ad2e244f9ec5810e03d217d7500b333958b58",
+  "core/minui-defaults/systems/Sony Playstation 1.png": "cdc78b5d644fee9acf78e9d8d56e65451d65af3318d901047b26e80eb0820bd5",
   "src-tauri/icons/icon.ico": "f49dd0ce9f458063b39f1d8dccd01f99216fdc88feee5a2250b1c7b4f562dbaf"
 }

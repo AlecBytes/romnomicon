@@ -172,6 +172,7 @@ export interface BackendCommands {
   import_minui_kit: Command<{ folder: string }, MinuiKitUpdate>;
   set_default_minui_release: Command<{ version: string }, MinuiKitUpdate>;
   add_minui_boot_logos: Command<{ paths: string[] }, MinuiKitUpdate>;
+  select_minui_boot_logo: Command<{ id: string }, MinuiKitUpdate>;
   flip_minui_boot_logo: Command<{ id: string }, MinuiKitUpdate>;
   remove_minui_boot_logo: Command<{ id: string }, MinuiKitUpdate>;
   set_minui_image: Command<{ slot: MinuiImageSlotId; path: string }, MinuiKitUpdate>;

@@ -19,7 +19,7 @@ export const MINUI_ADD_PAK_PICKER = 'Choose the .pak folder of the tool to add';
 const IMAGE_FILTERS = [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }];
 const MAP_FILTERS = [{ name: 'map.txt', extensions: ['txt'] }];
 const imageSourceLabels: Record<MinuiImageSlot['source'], string> = {
-  custom: 'Your image', folder: 'From your MinUI folder', default: 'Built in', none: 'None',
+  custom: 'Your image', local: 'Your default', folder: 'From your MinUI folder', default: 'Built in', none: 'None',
 };
 const mapSourceLabels: Record<MinuiMap['source'], string> = { custom: 'Your file', default: 'Built in', none: 'None' };
 
@@ -285,9 +285,21 @@ export class MinuiPage implements OnInit, OnDestroy {
     });
     if (!paths?.length) return;
     await this.run('Adding boot logos…', async () => {
-      const before = new Set(this.kit?.logos.map(logo => logo.id));
       this.applyKit(await this.backend.call('add_minui_boot_logos', { paths }));
-      this.logoId ||= this.kit?.logos.find(logo => !before.has(logo.id))?.id ?? '';
+    });
+  }
+
+  async selectLogo(id: string) {
+    const previous = this.logoId;
+    this.logoId = id;
+    await this.run('Saving the boot logo choice…', async () => {
+      try {
+        this.applyKit(await this.backend.call('select_minui_boot_logo', { id }));
+      } catch (error) {
+        // Show the logo that is still saved, not the one that failed.
+        this.logoId = previous;
+        throw error;
+      }
     });
   }
 
@@ -479,7 +491,6 @@ export class MinuiPage implements OnInit, OnDestroy {
   async removeLogo(id: string) {
     await this.run('Removing the boot logo…', async () => {
       this.applyKit(await this.backend.call('remove_minui_boot_logo', { id }));
-      if (this.logoId === id) this.logoId = '';
     });
   }
 
@@ -563,7 +574,7 @@ export class MinuiPage implements OnInit, OnDestroy {
       this.knownPaks.add(pak.name);
     }
     if (!this.deviceId) this.deviceId = update.status.config.devices[0]?.id ?? '';
-    if (this.logoId && !update.status.logos.some(logo => logo.id === this.logoId)) this.logoId = '';
+    this.logoId = update.status.selectedLogoId ?? '';
     const images = [...update.status.logos, ...update.status.menu, ...update.status.systems, ...update.status.savedImages];
     const wanted = new Set(images.flatMap(image => image.thumbnail ? [image.thumbnail] : []));
     for (const [data, url] of this.thumbnails) {

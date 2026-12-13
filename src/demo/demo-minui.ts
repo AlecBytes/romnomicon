@@ -90,6 +90,7 @@ export class DemoMinui {
   private releases: MinuiReleaseView[] = [];
   private defaultRelease: string | null = null;
   private assets = false;
+  private selectedLogoId: string | null = null;
   private logos: DemoLogo[] = [];
   private readonly images = new Map<MinuiImageSlotId, DemoImage>();
   /** Menu images chosen before, oldest first. */
@@ -109,6 +110,7 @@ export class DemoMinui {
     this.releases = [];
     this.defaultRelease = null;
     this.assets = false;
+    this.selectedLogoId = null;
     this.logos = [];
     this.images.clear();
     this.saved = [];
@@ -135,6 +137,7 @@ export class DemoMinui {
       assets: this.assets
         ? { source: 'C:\\Demo\\MinUI', importedAt: nowIso(), collections: COLLECTIONS, collectionImages: 2, genericImages: 72, menuImages: ['Collections.png'] }
         : null,
+      selectedLogoId: this.selectedLogoId,
       logos: this.logos.map(entry => entry.logo),
       menu: MENU_IMAGES.map(name => this.slotView(`menu/${name}`, name, this.assets && name === 'Collections.png' ? 'folder' : 'default')),
       savedImages: [...this.saved].reverse().map(entry => ({
@@ -320,6 +323,12 @@ export class DemoMinui {
     fail('Opening folders in File Explorer is not available in the web demo.');
   }
 
+  selectLogo(id: string): MinuiKitUpdate {
+    if (!this.logos.some(item => item.logo.id === id)) fail('That boot logo is no longer in the kit.');
+    this.selectedLogoId = id;
+    return this.update();
+  }
+
   flipLogo(id: string): MinuiKitUpdate {
     const entry = this.logos.find(item => item.logo.id === id) ?? fail('That boot logo is no longer in the kit.');
     entry.logo.flipped = !entry.logo.flipped;
@@ -345,6 +354,7 @@ export class DemoMinui {
           devices: config.devices.map(device => ({ device: device.id, issue: null })),
         },
       });
+      this.selectedLogoId ??= this.logos.at(-1)!.logo.id;
       imported.push(name);
     }
     return this.update({ imported, skipped });
@@ -352,6 +362,7 @@ export class DemoMinui {
 
   removeLogo(id: string): MinuiKitUpdate {
     const before = this.logos.length;
+    if (this.selectedLogoId === id) this.selectedLogoId = null;
     this.logos = this.logos.filter(item => item.logo.id !== id);
     if (this.logos.length === before) fail('That boot logo is no longer in the kit.');
     return this.update();

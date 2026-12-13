@@ -4264,7 +4264,7 @@
     }
   },
   "locks": {
-    "Cargo.lock": "067b6de9d7d89cbbfdd1e7d97708131012e7b5b6f470f19494c4466b319787e2",
+    "Cargo.lock": "187b62ded384f2e97ba6f8f056a1f875da6088a18071086ea3f3fe9878aa3759",
     "package-lock.json": "5eedc4f1efc687ad2c5ba86d4aedc01b9bbc13f5c237a080169286096707189e"
   },
   "target": "x86_64-pc-windows-msvc"

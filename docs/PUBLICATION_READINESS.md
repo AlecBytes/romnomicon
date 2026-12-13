@@ -21,7 +21,7 @@ The [source repository](https://github.com/AlecBytes/romnomicon) is public. The 
 | Issue | Next decision |
 | --- | --- |
 | [#50 - Repository and history](https://github.com/AlecBytes/romnomicon/issues/50) | Resolve flagged historical personal information, prior artwork, reference snapshots and hosted copies. Document any unavailable evidence and the disposition. Obtain separate approval for a history rewrite. |
-| [#51 - Artwork](https://github.com/AlecBytes/romnomicon/issues/51) | Decide which desktop images can remain publicly distributed. The candidate excludes those originals, but they remain in the public tree. The [reference workflow](REFERENCE_DATA.md) already limits the bundled data to No-Intro. |
+| [#51 - Artwork](https://github.com/AlecBytes/romnomicon/issues/51) | Decide which desktop images can remain publicly distributed. The candidate excludes those originals. Console logos remain in the tree and historical revisions retain the original MinUI artwork. The [reference workflow](REFERENCE_DATA.md) already limits the bundled data to No-Intro. |
 | [#52 - Desktop distribution](https://github.com/AlecBytes/romnomicon/issues/52) | Complete native license and source review and validate the actual candidate on Windows. |
 
 The reviewed [web process](DEPLOYMENT.md) builds only from selected inputs. It does not remove files from repository history or control what is visible in a checkout.

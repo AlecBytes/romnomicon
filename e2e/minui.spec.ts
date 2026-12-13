@@ -1,5 +1,19 @@
 import { expect, nav, openDemo, test } from './fixtures';
 
+test('keeps the selected boot logo when reopening MinUI', async ({ page }) => {
+  await openDemo(page);
+  await nav(page, 'MinUI');
+  await page.getByRole('button', { name: 'Add images…' }).click();
+  const choices = page.getByRole('list', { name: 'Boot logos' }).getByRole('radio');
+  await expect(choices.first()).toBeChecked();
+  await choices.nth(1).check();
+  await expect(page.locator('#minui-logos-title + .minui-status')).toContainText('logo_photo');
+  await nav(page, 'Library');
+  await expect(page.getByText('368 ROMs in 12 systems')).toBeVisible();
+  await nav(page, 'MinUI');
+  await expect(choices.nth(1)).toBeChecked();
+});
+
 test('sets up a MinUI card from the kit, reviewing each step before it writes', async ({ page }) => {
   await openDemo(page);
   await nav(page, 'MinUI');

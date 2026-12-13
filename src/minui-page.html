@@ -118,7 +118,7 @@
             @let issue = logoIssue(item);
             <li [class.selected]="item.id === logoId" [class.unusable]="!!issue">
               <label>
-                <input type="radio" name="minui-logo" [value]="item.id" [checked]="item.id === logoId" (change)="logoId = item.id" [disabled]="!!busy">
+                <input type="radio" name="minui-logo" [value]="item.id" [checked]="item.id === logoId" (change)="selectLogo(item.id)" [disabled]="!!busy">
                 @if (thumbnail(item); as src) { <img [src]="src" alt="" width="160" height="120"> }
                 <span class="minui-logo-name">{{item.name}}</span>
               </label>
