@@ -8,7 +8,7 @@ The [source repository](https://github.com/AlecBytes/romnomicon) is public. The 
 | --- | --- | --- |
 | Application repository | Angular, Rust, desktop build inputs, documentation and Git history | The [tracked desktop artwork](DESKTOP_ARTWORK.md) is accessible here. Its redistribution review remains open. |
 | Web demo | Synthetic library, original covers, generic device icons, real system names and shared themes | The banner links to [matching source](https://www.alecbytes.com/romnomicon-demo/SOURCE.zip) and [notices](https://www.alecbytes.com/romnomicon-demo/NOTICES.txt). Both web outputs exclude the desktop logo and MinUI packs. |
-| Windows builds | Approved ZIPs are distributed through GitHub Releases | The candidate uses reviewed pictograms. Ordinary checkout builds retain the original artwork. Only publish verified packages after owner approval. |
+| Windows builds | Approved ZIPs are distributed through GitHub Releases | The candidate uses reviewed pictograms. Ordinary checkout builds use the original console logos and the same generic MinUI system images. Only publish verified packages after owner approval. |
 
 ## Verification on 2026-12-12
 
