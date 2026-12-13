@@ -4,7 +4,7 @@
 
 ROMnomicon is a local Windows desktop app for organizing ROM lists and maintaining a portable master ROM collection for your retro handhelds. Choose the games you want on a card, compare what is available, and review the files to add.
 
-**[Try the live web demo](https://www.alecbytes.com/romnomicon-demo)** (also at [alecbytes.github.io/romnomicon-demo](https://alecbytes.github.io/romnomicon-demo/)). It runs the same interface in your browser with a sample library and SD cards. It uses fictional games and original covers. Changes reset on refresh. The banner links to the [matching source](https://www.alecbytes.com/romnomicon-demo/SOURCE.zip) and [license notices](https://www.alecbytes.com/romnomicon-demo/NOTICES.txt). See [web demo data](docs/DEMO_DATA.md) and [deployment](docs/DEPLOYMENT.md).
+**[Download for Windows x64](https://github.com/AlecBytes/romnomicon/releases/download/v1.3.0/ROMnomicon-v1.3.0-Windows-x64.zip)** | **[Try the live web demo](https://www.alecbytes.com/romnomicon-demo)** (also at [alecbytes.github.io/romnomicon-demo](https://alecbytes.github.io/romnomicon-demo/)). It runs the same interface in your browser with a sample library and SD cards. It uses fictional games and original covers. Changes reset on refresh. The banner links to the [matching source](https://www.alecbytes.com/romnomicon-demo/SOURCE.zip) and [license notices](https://www.alecbytes.com/romnomicon-demo/NOTICES.txt). See [web demo data](docs/DEMO_DATA.md) and [deployment](docs/DEPLOYMENT.md).
 
 ## Features
 
@@ -24,7 +24,11 @@ See the [feature reference](docs/FEATURES.md) for detailed workflows, supported 
 
 ## Run the Windows desktop app
 
-The source repository is public. There is no official desktop download yet. To try the interface without installing anything, open the [web demo](https://www.alecbytes.com/romnomicon-demo).
+Download the [Windows ZIP, matching source, notices and checksums](https://github.com/AlecBytes/romnomicon/releases/tag/v1.3.0). Extract the ZIP to a new folder and run `ROMnomicon.exe` with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) installed. The executable is unsigned. Verify the ZIP against `SHA256SUMS.txt` before running it.
+
+The release uses generic system artwork. To rebuild that version, use the `SOURCE.zip` inside the Windows download. Building from a Git checkout retains the original desktop artwork.
+
+### Build from a checkout
 
 For a local Windows x64 build, install [the prerequisites](docs/DEVELOPMENT.md#prerequisites), including the WebView2 Runtime. From PowerShell, run these commands in order and stop if a command fails.
 
