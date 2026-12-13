@@ -4,7 +4,7 @@
 
 ROMnomicon is a local Windows desktop app for organizing ROM lists and maintaining a portable master ROM collection for your retro handhelds. Choose the games you want on a card, compare what is available, and review the files to add.
 
-**[Try the live web demo](https://www.alecbytes.com/romnomicon-demo)** (also at [alecbytes.github.io/romnomicon-demo](https://alecbytes.github.io/romnomicon-demo/)). It runs the same interface in your browser with a sample library and SD cards. Every action is simulated, nothing is saved, and refreshing starts over. See [web demo data](docs/DEMO_DATA.md) and [deployment](docs/DEPLOYMENT.md).
+**[Try the live web demo](https://www.alecbytes.com/romnomicon-demo)** (also at [alecbytes.github.io/romnomicon-demo](https://alecbytes.github.io/romnomicon-demo/)). It runs the same interface in your browser with a sample library and SD cards. It uses fictional games and original covers. Changes reset on refresh. The banner links to the [matching source](https://www.alecbytes.com/romnomicon-demo/SOURCE.zip) and [license notices](https://www.alecbytes.com/romnomicon-demo/NOTICES.txt). See [web demo data](docs/DEMO_DATA.md) and [deployment](docs/DEPLOYMENT.md).
 
 ## Features
 
@@ -17,14 +17,28 @@ ROMnomicon is a local Windows desktop app for organizing ROM lists and maintaini
 - **SD Cards:** Register cards with friendly names, device associations, firmware details, and notes that follow the card across drive letters. See connected and disconnected cards, storage, and default ROM lists in one place, then open a card in Explorer, eject it, or send it to Compare.
 - **MinUI card setup:** Import your MinUI release, collections, images, map.txt files and boot logos once, then install MinUI on a Miyoo Mini Plus or Mini Flip card, choose which tools stay enabled, and set a boot logo and fast-forward shortcuts. Every step is previewed before it writes.
 - **Card maintenance:** Preview and confirm removal of unlisted ROMs, then safely eject the card or reader.
-- **Gamers and save backups:** Keep family members' game progress apart with local gamer profiles, and back up a card's saves and states into versioned, deduplicated per-gamer history after reviewing exactly what will be copied. Browse every gamer's history on the Saves page with version timelines, notes, pins and safe export, and restore a reviewed version to a compatible card after backing up what it replaces. Opt-in automatic backups run when a card is connected, and a retention policy keeps history in check. Cards are only read.
+- **Gamers and save backups:** Keep family members' game progress apart with local gamer profiles, and back up a card's saves and states into versioned, deduplicated per-gamer history after reviewing exactly what will be copied. Browse every gamer's history on the Saves page with version timelines, notes, pins and safe export, and restore a reviewed version to a compatible card after backing up what it replaces. Opt-in automatic backups run when a card is connected, and a retention policy keeps history in check. Backup scans are read-only. A confirmed restore writes to the selected card.
 - **Appearance:** Choose five pixel-styled themes, top or side navigation, and remembered window dimensions.
 
 See the [feature reference](docs/FEATURES.md) for detailed workflows, supported BIOS placement rules, and current limitations.
 
-## Get started
+## Run the Windows desktop app
 
-Use the Windows x64 `ROMnomicon.exe` produced by the [developer guide](docs/DEVELOPMENT.md#build-a-windows-x64-release). The app requires the WebView2 Runtime. Have your local ROM library and a mounted handheld SD card ready.
+The source repository is public. There is no official desktop download yet. To try the interface without installing anything, open the [web demo](https://www.alecbytes.com/romnomicon-demo).
+
+For a local Windows x64 build, install [the prerequisites](docs/DEVELOPMENT.md#prerequisites), including the WebView2 Runtime. From PowerShell, run these commands in order and stop if a command fails.
+
+```powershell
+git clone https://github.com/AlecBytes/romnomicon.git
+Set-Location romnomicon
+npm.cmd ci
+npm.cmd --silent run release
+.\target\x86_64-pc-windows-msvc\release\ROMnomicon.exe
+```
+
+The build runs locally. No API credentials or SD card are needed to open the app. See [development and testing](docs/DEVELOPMENT.md) for the full workflow.
+
+## First collection
 
 1. In **Setup**, create a collection in an empty folder or open an existing managed library. Add source folders, choose whether to include artwork, then scan, review, and approve the copies. You can also begin with an empty collection. Browse the result on **Library**.
 2. In **ROM Lists**, create a list and select managed games by system.
@@ -44,4 +58,4 @@ Comparison is read-only. Transfers verify copied bytes and preserve existing des
 
 ## License and credits
 
-ROMnomicon's original application code is licensed under the [GNU General Public License v3](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for separately licensed assets and data, [contributing](CONTRIBUTING.md) for contribution guidelines, and [security](SECURITY.md) for private vulnerability reports. Third-party assets retain their own notices, including [console logos](Imgs/logos/LICENSE.txt), [Silkscreen](src/theme-assets/Silkscreen-OFL.txt), and [NES.css](src/theme-assets/NES.css-MIT.txt). Theme colors use GrafxKid’s [Sweetie 16 palette](https://lospec.com/palette-list/sweetie-16).
+ROMnomicon's original application code is licensed under the [GNU General Public License v3](LICENSE). The [desktop artwork inventory](docs/DESKTOP_ARTWORK.md) identifies images whose redistribution rights are still under review. See [third-party notices](THIRD_PARTY_NOTICES.md) for separately licensed assets and data, [contributing](CONTRIBUTING.md) for contribution guidelines, and [security](SECURITY.md) for private vulnerability reports. Third-party assets retain their own notices, including [console logos](Imgs/logos/LICENSE.txt), [Silkscreen](src/theme-assets/Silkscreen-OFL.txt), and [NES.css](src/theme-assets/NES.css-MIT.txt). Theme colors use GrafxKid’s [Sweetie 16 palette](https://lospec.com/palette-list/sweetie-16).
