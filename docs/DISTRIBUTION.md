@@ -45,6 +45,16 @@ available from https://crates.io/crates/NAME/VERSION/download for cssparser 0.37
 cssparser-macros 0.7.1, dtoa-short 0.3.5, option-ext 0.2.0 and selectors 0.38.0.
 Check file-level obligations and source availability again before release.
 
-## Native review still open
+## Native inputs for Windows x64
 
-Check the generated native code, SQLite integration, WebView2 loader and static MSVC runtime for additional notices or redistribution conditions. Confirm coverage of code embedded by dependencies and build tools. The current source archive resolves dependencies from registries. Document whether any additional dependency source needs to accompany the binary. Track these findings in [#52](https://github.com/AlecBytes/romnomicon/issues/52).
+The [inventory check](../scripts/licenses.py) compares two native inputs against the SHA-256 values verified on 2026-12-12. Repeat the comparison against the exact upstream releases before accepting changed hashes.
+
+| Input | Evidence and packaging decision |
+| --- | --- |
+| SQLite 3.46.0 | The `sqlite3.c` file compiled by `libsqlite3-sys` 0.30.1 matches the [official amalgamation](https://www.sqlite.org/2024/sqlite-amalgamation-3460000.zip). SQLite identifies the [deliverable code as public domain](https://sqlite.org/copyright.html). Keep the Rust wrapper licenses in the inventory. |
+| WebView2 | The [MSVC bindings](https://github.com/wravery/webview2-rs/blob/edc2caf886175ccaebe86078c9cfe1ae2a187328/crates/bindings/src/lib.rs) link the static x64 loader. It matches `build/native/x64/WebView2LoaderStatic.lib` in [Microsoft.Web.WebView2 1.0.3800.47](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3800.47). The inventory includes the [SDK license](../notices/native/WebView2-1.0.3800.47/LICENSE.txt) and [third-party notice](../notices/native/WebView2-1.0.3800.47/NOTICE.txt). The application uses the [installed WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). The ZIP contains no runtime installer or browser binaries. |
+| Visual C++ | `dumpbin /dependents ROMnomicon.exe` on the `e18b62e` candidate showed Windows Universal CRT imports and no separate VCRUNTIME or WebView2Loader DLL. Repeat on the release build. Import inspection cannot identify all statically linked objects. Check the build toolchain's [Microsoft redistribution terms](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files) before release. |
+
+## Remaining release review
+
+Keep the exact source ZIP, lockfiles, build scripts, generated artwork and notice bundle together. The source references external registries. Before distributing an executable, record the basis for any [GPL section 1](../LICENSE) System Library exclusions, particularly the compiler runtime and WebView2 loader. Review generated code and linked dependencies for any additional preferred source required under sections 1 and 6. Provide that source with the release where needed. A permissive binary license alone does not settle the corresponding source question. Track the release decision in [#52](https://github.com/AlecBytes/romnomicon/issues/52).
