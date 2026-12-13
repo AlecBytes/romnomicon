@@ -37,9 +37,15 @@ async function smoke(browser, url) {
     && [...document.images].some(img => img.src.startsWith('blob:') && img.naturalWidth > 0));
   for (const name of ['Setup', 'SD Cards', 'Saves', 'Compare', 'ROM Lists', 'Art', 'BIOS', 'MinUI', 'Settings', 'Library']) {
     const button = page.getByRole('navigation', {name:'Workspace'}).getByRole('button', { name, exact:true });
+    await page.waitForFunction(() => !document.querySelector('nav button:disabled'));
     await button.click();
     await page.getByRole('navigation', {name:'Workspace'}).getByRole('button', {name, exact:true})
-      .and(page.locator('[aria-current="page"]')).waitFor();
+      .and(page.locator('[aria-current="page"]')).waitFor({ timeout: 6000 }).catch(async err => {
+        console.error('Active workspace', await page.locator('nav button[aria-current]').allTextContents(),
+          await page.getByRole('dialog').allTextContents(), problems);
+        throw err;
+      });
+    await page.waitForTimeout(300);
   }
   await page.getByRole('complementary', {name:'Systems'}).getByRole('button', {name:/^Game Boy Advance/}).click();
   await page.getByRole('searchbox', {name:'Search this system'}).fill('Cloudforge');

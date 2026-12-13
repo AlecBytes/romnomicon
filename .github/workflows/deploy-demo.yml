@@ -82,8 +82,10 @@ jobs:
           rsync -a --delete --exclude='/.git' --exclude='/README.md' "$SITE/" published/
           git -C published add -A
           git -C published diff --cached --exit-code -- README.md
-          git -C published -c user.name=romnomicon-deploy -c user.email=actions@users.noreply.github.com commit --allow-empty -m "Deploy reviewed web demo $GITHUB_SHA"
-          git -C published push origin HEAD:gh-pages
+          if ! git -C published diff --cached --quiet; then
+            git -C published -c user.name=romnomicon-deploy -c user.email=actions@users.noreply.github.com commit -m "Deploy reviewed web demo $GITHUB_SHA"
+            git -C published push origin HEAD:gh-pages
+          fi
       - name: Verify Pages and portfolio after propagation
         run: |
           set -euo pipefail

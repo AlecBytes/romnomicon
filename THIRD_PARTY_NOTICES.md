@@ -20,7 +20,7 @@ ROMnomicon's original application code is offered under [GNU GPL version 3](LICE
 
 ## Artwork, firmware and services
 
-- Console logos from [PRO100BYTE console-logos](https://github.com/PRO100BYTE/console-logos), a mirror of Dan Patrick's set. Retain the [MIT notice](Imgs/logos/LICENSE.txt). Upstream identifies the logos as property of their respective rights holders.
+- Private desktop logos from [PRO100BYTE console-logos](https://github.com/PRO100BYTE/console-logos), a mirror of [Dan Patrick's v2.1 set](https://forums.launchbox-app.com/files/file/3402-v2-platform-logos-professionally-redrawn-official-versions-new-bigbox-defaults/). The artist permits outside use and prohibits sale of the logos. These conditions do not apply to ROMnomicon code. The public demo uses original pictograms instead. Retain the [MIT notice](Imgs/logos/LICENSE.txt). Upstream identifies the logos as property of their respective rights holders.
 - MinUI system PNGs retain their original rights. See [provenance](core/minui-defaults/README.md). Redistribution clearance is pending.
 - The menu tiles, sample maps and fictional demo covers are original GPL-3.0-only assets. [Generation and provenance](core/minui-defaults/README.md). Console names are descriptive.
 - [MinUI](https://github.com/shauninman/MinUI) firmware and owner customizations are external inputs.
