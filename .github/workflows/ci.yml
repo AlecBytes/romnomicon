@@ -1,8 +1,6 @@
 name: CI
 
-# Validates every pull request. Pushes to main are validated by the demo
-# deployment workflow (deploy-demo.yml), which calls this workflow and publishes
-# only when every job passes, so main is not validated twice.
+# Private application validation. The manual demo workflow has independent web checks.
 on:
   pull_request:
   workflow_dispatch:

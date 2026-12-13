@@ -12,7 +12,7 @@ import path from 'node:path';
 
 const root = path.resolve(process.argv[2] ?? 'dist/romnomicon-demo/browser');
 const port = Number(process.argv[3] ?? 4310);
-const base = '/romnomicon/';
+const base = process.argv[4] || '/romnomicon/';
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.png': 'image/png', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8',

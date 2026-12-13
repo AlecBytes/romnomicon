@@ -1,6 +1,6 @@
 # Private distribution checks
 
-**Hold all publication pending owner review.** Run from a disposable clean checkout.
+**Private desktop candidates only.** See [web deployment](DEPLOYMENT.md) for the independent browser path. Run from a disposable clean checkout.
 Packaging remaps compiler paths and refuses profile paths in the executable. Use Python 3.11+, Node 22, the Windows Rust MSVC toolchain and cargo-deny 0.22.3.
 Check Git identity, submodule status and ignored inputs separately. Never copy the
 working directory into a release. Do not add local credentials.
@@ -9,7 +9,7 @@ working directory into a release. Do not add local credentials.
 `python scripts/licenses.py`, `npm run build:demo` and `npm run package:windows`.
 These commands do not deploy. The final command invokes the release builder locally.
 The private ZIP in `target/` contains the executable, inventory, revision, full notices
-and a matching source ZIP. The demo banner links to the same kinds of files in
+and a matching source ZIP. The demo has a separate web-only source manifest and notices in
 `dist/romnomicon-demo/browser/`. Only use the complete directory. Local `ng serve`
 does not assemble downloadable distribution files. For development from extracted
 source use `npm ci`, `npx ng build --configuration demo` or `npm run release`.
@@ -45,4 +45,4 @@ terms, transitive embedded notices, build tools, branding and any third-party so
 that must accompany the application. Dependency sources are resolved from registries,
 not vendored in SOURCE.zip. Verify whether additional source must be hosted. Review
 all archives and compiled paths privately, smoke-test the GUI and keep the original
-repository and audit files private. The prior live demo still requires an owner decision.
+repository and audit files private. Desktop readiness does not gate the independently reviewed web demo.

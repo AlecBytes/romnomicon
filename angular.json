@@ -27,7 +27,7 @@
               "outputPath": "dist/romnomicon-demo",
               "assets": [
                 { "glob": "*.png", "input": "src/demo/covers", "output": "/assets/covers/" },
-                { "glob": "*.{png,txt}", "input": "Imgs/logos", "output": "/assets/system-logos/" },
+                { "glob": "*.png", "input": "src/demo/system-icons", "output": "/assets/system-logos/" },
                 { "glob": "*.txt", "input": "src/theme-assets", "output": "/assets/theme-licenses/" }
               ],
               "baseHref": "/romnomicon/",

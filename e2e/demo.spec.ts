@@ -56,7 +56,7 @@ test('opens on Library under /romnomicon/ with the banner, logos and box art', a
   }
   const logo = page.locator('img[src^="assets/system-logos/"]').first();
   await expect(logo).toBeVisible();
-  expect(await logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(104);
   await expect(page.locator('rom-thumbnail img[src^="blob:"]').first()).toBeVisible();
   expect(monitor.artRequests.length).toBeGreaterThan(0);
   const fontsLoaded = await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some(font => font.status === 'loaded'); });

@@ -2,9 +2,11 @@
 
 **Status: BLOCKED — do not change repository visibility or publish a desktop release yet.** Review date: 2026-12-12. Reviewed main at `2a64dabff6aaeee20e5e1a659427d08cf4bcab13`. Retain GPL-3.0 for ROMnomicon-owned code; do not claim third-party content is GPL merely because it resides here.
 
+The hold applies to desktop releases and opening this repository. The [web-only deployment](DEPLOYMENT.md) has an independent asset manifest and source download.
+
 ## Remediation on the review branches (2026-12-12)
 
-**Publication remains blocked.** #50 replaces demo covers and MinUI menu tiles, removes legacy screenshots
+**Publication remains blocked.** #51 replaces demo covers and MinUI menu tiles, removes legacy screenshots
 from the tracked tree, restricts bundled reference data to No-Intro and disables the
 demo publish job. The live demo was paused separately with owner approval.
 The original 28 console logos and 10 MinUI system PNGs were restored at owner
@@ -12,7 +14,7 @@ request. Keep the upstream notice and verify permission for these specific image
 before distribution. ScreenScraper requires individually authorized local
 credentials. Provider approval for a public client has not been established.
 
-For #51 the private audit covered a fresh non-shallow mirror, PR refs and local refs.
+For #50 the private audit covered a fresh non-shallow mirror, PR refs and local refs.
 Redacted full-history, merge and separate blob scans did not establish a credential
 exposure. The old database, imagery and personal demo remain in history. Some logs
 were empty or inaccessible. Identifier matches, past workflow artifacts, screenshot
