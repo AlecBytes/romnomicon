@@ -2,7 +2,7 @@
 
 ## Automated checks and web demo parity
 
-CI (`.github/workflows/ci.yml`) runs on every pull request. The [demo deployment workflow](DEPLOYMENT.md) runs separately on manual dispatch for a reviewed `main` revision. Merging a PR does not deploy it.
+CI (`.github/workflows/ci.yml`) runs on every pull request. The [demo deployment workflow](DEPLOYMENT.md) runs its own web checks on every push to `main`, so merging a PR updates the live demo.
 
 | Check | Command | Catches |
 | --- | --- | --- |

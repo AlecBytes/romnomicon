@@ -1,14 +1,12 @@
 name: Deploy web demo
 
-# Review the exact main revision and scripts/web-files.json before dispatch.
-# No push trigger. This workflow never publishes desktop binaries or private history.
+# Every push to main updates the demo once the checks below pass. A failed check stops
+# the run before publishing, so the last good demo stays live. Changed artwork, fonts and
+# licenses must match scripts/web-files.json. Never publishes desktop binaries.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      revision:
-        description: Reviewed full main commit SHA
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -19,7 +17,7 @@ concurrency:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main' && inputs.revision == github.sha
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -49,6 +47,7 @@ jobs:
       - name: Verify source, assets, notices and interactive workflows
         run: |
           set -euo pipefail
+          python3 scripts/check-publication.py
           npm ci
           npm run check:native-boundary
           npm run check:contract
@@ -69,11 +68,15 @@ jobs:
           path: published
           ssh-key: ${{ secrets.DEMO_DEPLOY_KEY }}
       - name: Publish only the verified directory and retain the existing README
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo "::notice::main has moved on. The newer commit's run will publish the demo."
+            exit 0
+          fi
           test -s published/README.md
           test ! -e "$SITE/README.md"
           test -s "$SITE/SOURCE.zip"
@@ -86,7 +89,9 @@ jobs:
             git -C published -c user.name=romnomicon-deploy -c user.email=actions@users.noreply.github.com commit -m "Deploy reviewed web demo $GITHUB_SHA"
             git -C published push origin HEAD:gh-pages
           fi
+          echo "published=true" >> "$GITHUB_OUTPUT"
       - name: Verify Pages and portfolio after propagation
+        if: steps.publish.outputs.published == 'true'
         run: |
           set -euo pipefail
           for attempt in {1..40}; do

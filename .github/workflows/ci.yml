@@ -1,6 +1,6 @@
 name: CI
 
-# Application validation. The manual demo workflow has independent web checks.
+# Application validation. The demo deployment workflow has independent web checks.
 on:
   pull_request:
   workflow_dispatch:
