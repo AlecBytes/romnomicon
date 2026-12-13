@@ -290,8 +290,16 @@ export class MinuiPage implements OnInit, OnDestroy {
   }
 
   async selectLogo(id: string) {
-    await this.run('Saving boot logo selection...', async () => {
-      this.applyKit(await this.backend.call('select_minui_boot_logo', { id }));
+    const previous = this.logoId;
+    this.logoId = id;
+    await this.run('Saving the boot logo choice…', async () => {
+      try {
+        this.applyKit(await this.backend.call('select_minui_boot_logo', { id }));
+      } catch (error) {
+        // Show the logo that is still saved, not the one that failed.
+        this.logoId = previous;
+        throw error;
+      }
     });
   }
 

@@ -340,16 +340,15 @@ impl Kit {
     }
 
     /// Preserve only known legacy artwork, never promoting a generic cache to a user preference.
-    fn migrate_art(&self) -> Outcome<()> {
+    fn migrate_art(&self, legacy: &BTreeMap<String, String>) -> Outcome<()> {
         use crate::native::{publish, publish_verified, stage};
         if !is_dir(&self.path("defaults"))? { return Ok(()); }
-        let legacy: BTreeMap<String, String> = serde_json::from_str(include_str!("legacy-art.json")).unwrap();
         for (name, hash) in legacy {
             let (part, _) = name.split_once('/').unwrap();
             let from = self.path(&format!("defaults/{name}"));
             if !is_dir(&self.path(&format!("defaults/{part}")))? || !is_file(&from)? { continue; }
             let bytes = read_limited(&from, bootlogo::MAX_SOURCE_BYTES)?;
-            if format!("{:x}", Sha256::digest(&bytes)) != hash { continue; }
+            if format!("{:x}", Sha256::digest(&bytes)) != *hash { continue; }
             for dir in [self.path("local-defaults"), self.path(&format!("local-defaults/{part}"))] {
                 if !is_dir(&dir)? { fs::create_dir(dir).map_err(describe)?; }
             }
@@ -394,7 +393,7 @@ impl Kit {
         }
         let stamp = self.path("defaults/.stamp");
         if fs::read_to_string(&stamp).ok().as_deref() != Some(defaults_stamp()) {
-            self.migrate_art()?;
+            self.migrate_art(&serde_json::from_str(include_str!("legacy-art.json")).unwrap())?;
             let staging = Staging::new(&self.root)?;
             let part = staging.part("defaults")?;
             for (relative, bytes) in embedded::FILES {
@@ -1605,6 +1604,38 @@ pub(crate) mod tests {
         assert_eq!(status.menu[0].source, "folder");
         assert_eq!(status.menu[1].source, "custom");
         assert_eq!(status.systems[0].source, "local");
+    }
+
+    #[test]
+    fn migration_copies_only_recognized_artwork_and_never_replaces_a_local_default() {
+        let temp = tempfile::tempdir().unwrap();
+        let app = temp.path().join("appdata");
+        let kit = Kit::new(&app);
+        let (known, mine) = (png(61, 40), png(33, 20));
+        let legacy: BTreeMap<String, String> = ["systems/Game Boy.png", "systems/NES.png", "systems/SNES.png", "menu/Recently Played.png"]
+            .iter()
+            .map(|name| ((*name).to_owned(), format!("{:x}", Sha256::digest(&known))))
+            .collect();
+        kit.migrate_art(&legacy).unwrap();
+        assert!(!kit.path("local-defaults").exists(), "nothing to migrate on a fresh install");
+        put(&app, "minui-kit/defaults/systems/Game Boy.png", &known);
+        put(&app, "minui-kit/defaults/systems/NES.png", &known);
+        put(&app, "minui-kit/defaults/systems/SNES.png", bundled("systems/SNES.png"));
+        put(&app, "minui-kit/defaults/menu/Recently Played.png", &known);
+        put(&app, "minui-kit/local-defaults/systems/NES.png", &mine);
+        for _ in 0..2 {
+            kit.migrate_art(&legacy).unwrap();
+            assert_eq!(fs::read(kit.path("local-defaults/systems/Game Boy.png")).unwrap(), known);
+            assert_eq!(fs::read(kit.path("local-defaults/systems/NES.png")).unwrap(), mine);
+            assert_eq!(fs::read(kit.path("local-defaults/menu/Recently Played.png")).unwrap(), known);
+            assert!(!kit.path("local-defaults/systems/SNES.png").exists());
+            assert_eq!(fs::read_dir(kit.path("local-defaults/systems")).unwrap().count(), 2, "no temporary files remain");
+        }
+        // Opening the kit refreshes the cache and leaves the local defaults alone.
+        let status = kit.status().unwrap();
+        assert_eq!(fs::read(kit.path("defaults/systems/Game Boy.png")).unwrap(), bundled("systems/Game Boy.png"));
+        assert_eq!(status.systems.iter().filter(|image| image.source == "local").count(), 2);
+        assert_eq!(status.menu[1].source, "local");
     }
 
     #[test]
