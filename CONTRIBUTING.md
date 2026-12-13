@@ -4,12 +4,20 @@ Thanks for helping improve ROMnomicon. It is a local Windows desktop application
 
 ## Getting started
 
+Fork [AlecBytes/romnomicon](https://github.com/AlecBytes/romnomicon), create a branch from `main` and open a pull request against `main`. This repository, including PR discussions and CI logs, is public. Remove local paths, account details and real library data from examples and screenshots.
+
 - Read [the developer guide](docs/DEVELOPMENT.md), [architecture](docs/ARCHITECTURE.md), [feature reference](docs/FEATURES.md) and [agent instructions](AGENTS.md).
 - Discuss substantial changes in an issue first; keep pull requests focused and explain the user-facing behavior and testing.
 - Use the shared Angular backend contract for both desktop and demo. Update tests and documentation with behavior changes.
 - Preserve user data: preview destructive actions, verify writes and never silently overwrite ROMs or saves.
 
 ## Testing
+
+Include the exact commands you ran, results and any checks you could not perform. Identify whether you tested the demo, a Windows build or a physical device.
+
+- For shared UI changes, run the [frontend and browser checks](docs/DEVELOPMENT.md#install-and-validate). If a demo input changes, review its entry in [the web manifest](scripts/web-files.json) and update only the affected digests. Use `npm.cmd run start:demo` during development and a clean checkout for the packaged demo.
+- For Rust changes, run `cargo test --workspace --locked` on Windows with synthetic fixtures.
+- For documentation-only changes, check links and commands. No release build is required.
 
 Follow [the testing plan](docs/TESTING.md) and existing CI. Run relevant Angular, Rust and browser checks. Test device-specific behavior with disposable media or a backup, never the only copy of a collection.
 
@@ -19,4 +27,4 @@ Do not submit ROMs, BIOS files, credentials, private saves, personal file paths,
 
 By submitting a contribution, you confirm that you have the right to submit it under the project's [GPL-3.0 license](LICENSE), subject to separately documented third-party terms.
 
-For vulnerabilities, see [SECURITY.md](SECURITY.md) instead of opening a public issue.
+Report vulnerabilities [privately](https://github.com/AlecBytes/romnomicon/security/advisories/new). See [SECURITY.md](SECURITY.md) for what to include.

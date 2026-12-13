@@ -4,7 +4,7 @@ The [portfolio demo](https://www.alecbytes.com/romnomicon-demo) proxies the
 [GitHub Pages origin](https://alecbytes.github.io/romnomicon-demo/) under
 `/romnomicon-demo/`. Keep both rewrites in the portfolio unchanged. The public
 repository is `AlecBytes/romnomicon-demo`. Its existing README is preserved
-byte for byte. The private desktop repository and desktop releases are independent.
+byte for byte. The [public application repository](https://github.com/AlecBytes/romnomicon) contains desktop inputs that are excluded from the web build. Desktop releases follow a separate process.
 
 ## Review and deploy
 
@@ -12,7 +12,7 @@ byte for byte. The private desktop repository and desktop releases are independe
    New files are excluded by default. The manifest covers the web inputs after
    normalizing line endings and projecting Angular and npm configuration to the
    demo. Review any new dependency, asset or seed before changing its digest.
-   Keep both logo packs and the MinUI defaults private. The browser uses original
+   Exclude `Imgs/logos/` and `core/minui-defaults/` from both web outputs. The browser uses original
    demo pictograms, fictional covers, real system names and the shared themes.
 2. From a clean checkout run `npm ci`, `npm test` and `npm run test:e2e`.
    For an isolated rehearsal run `python scripts/web_demo.py --export <new-folder>`

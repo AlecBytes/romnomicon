@@ -1,8 +1,8 @@
 # Developer guide
 
-See [private distribution checks](DISTRIBUTION.md) for clean builds, Python requirements, licensing and source archives. Demo distribution builds require a clean Git checkout.
+See [desktop release checks](DISTRIBUTION.md) for clean builds, Python requirements, licensing and source archives. Demo distribution builds require a clean Git checkout.
 
-ROMnomicon is an Angular and Rust/Tauri desktop app. This guide is the owner's development entry point. Run the commands below from the project root.
+ROMnomicon is an Angular and Rust/Tauri desktop app. Run the commands below from the project root.
 
 For app behavior, read the [feature reference](FEATURES.md). See the [architecture](ARCHITECTURE.md) for subsystem responsibilities and the [testing plan](TESTING.md) for detailed validation scenarios.
 
@@ -11,11 +11,11 @@ For app behavior, read the [feature reference](FEATURES.md). See the [architectu
 - `src/`: Angular presentation, styles, and bundled theme assets.
 - `src/backend/`: the typed backend contracts the UI injects, plus the Tauri adapters (`tauri-*.ts`), the only frontend files allowed to import Tauri ([boundary](ARCHITECTURE.md#frontend-backend-boundary)).
 - `src/demo/`: the browser-only demo backend, its JSON seed data and its unit tests ([web demo data](DEMO_DATA.md)).
-- `tools/demo-seed/`: exporter that builds the demo library seed from a library browse snapshot.
+- `tools/demo-seed/`: generators for the fictional demo catalogue and generic system pictograms.
 - `src-tauri/`: desktop integration, native dialogs, persistence, and artwork provider clients. `main.rs` only sets up the app and registers commands; commands live by subsystem in `settings.rs` (settings, shared `State`, appearance and window), `cards.rs`, `transfer.rs` (copy previews, copies and unlisted ROM removal), `lists.rs`, `mappings.rs`, `bios_commands.rs`, `managed.rs`, `compare.rs`, `gamers.rs` and the `saves*.rs` modules. Shared helpers: `blocking` in `main.rs` runs a command body off the window thread, `jobs.rs` holds the self-clearing single-job slot used for cancellable jobs, `fsutil.rs` writes settings files atomically, and `shell.rs` opens folders and links.
 - Shared frontend helpers: `src/ui-shared.ts` (error text, decimal byte sizes, path names, system labels), `src/cards-shared.ts` (card types and labels), `src/saves-shared.ts` (save labels) and `src/library-shared.ts`. Use these instead of local copies.
 - `core/`: Rust inventory, comparison, transfer guards, BIOS policy, and bundled reference catalogs.
-- `tools/reference-builder/`: developer utility that regenerates the bundled ROM reference database from No-Intro and Redump DATs ([reference data](REFERENCE_DATA.md)).
+- `tools/reference-builder/`: developer utility that regenerates the bundled cartridge reference database from No-Intro DATs. Redump DATs are optional local inputs ([reference data](REFERENCE_DATA.md)).
 - `reference/`: system mapping, generated reference database, build report and notice.
 - `scripts/build-release.cjs`: Windows x64 release build and executable verification.
 - `docs/`: current feature reference, architecture, testing, and supporting specifications.
@@ -26,7 +26,8 @@ The Rust sources are hand-formatted, not rustfmt-formatted. Do not run `cargo fm
 
 ## Prerequisites
 
-- Node.js 22 and npm
+- Git, Node.js 22.12 or newer in the 22.x series, and npm
+- Python 3.11+ for demo packaging, browser tests and distribution checks
 - Rust with the MSVC toolchain and the target you want to build
 - Visual Studio C++ Build Tools
 - WebView2 Runtime
@@ -41,11 +42,11 @@ Install the JavaScript dependencies from the lockfile:
 npm.cmd ci
 ```
 
-Run the Rust tests and build the frontend:
+Build the frontend before running the desktop tests so Tauri has the browser assets available.
 
 ```powershell
-cargo test --workspace --locked
 npm.cmd run build
+cargo test --workspace --locked
 npm.cmd run check:native-boundary
 npm.cmd run check:contract
 npm.cmd test
@@ -93,7 +94,7 @@ An optional personal ScreenScraper login can be saved in **Settings → Artwork 
 
 ## Build a Windows x64 release
 
-Build the Tauri app for the Windows x64 MSVC target:
+This command builds a local executable for testing. It does not publish a release or assemble a distributable ZIP. See the [desktop checklist](DISTRIBUTION.md#desktop-release-checklist) before distributing binaries.
 
 ```powershell
 npm.cmd --silent run release

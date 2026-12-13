@@ -20,15 +20,15 @@ ROMnomicon's original application code is offered under [GNU GPL version 3](LICE
 
 ## Artwork, firmware and services
 
-- Private desktop logos from [PRO100BYTE console-logos](https://github.com/PRO100BYTE/console-logos), a mirror of [Dan Patrick's v2.1 set](https://forums.launchbox-app.com/files/file/3402-v2-platform-logos-professionally-redrawn-official-versions-new-bigbox-defaults/). The artist permits outside use and prohibits sale of the logos. These conditions do not apply to ROMnomicon code. The public demo uses original pictograms instead. Retain the [MIT notice](Imgs/logos/LICENSE.txt). Upstream identifies the logos as property of their respective rights holders.
-- MinUI system PNGs retain their original rights. See [provenance](core/minui-defaults/README.md). Redistribution clearance is pending.
-- The menu tiles, sample maps and fictional demo covers are original GPL-3.0-only assets. [Generation and provenance](core/minui-defaults/README.md). Console names are descriptive.
+- Desktop logos tracked in this public repository come from [PRO100BYTE console-logos](https://github.com/PRO100BYTE/console-logos), a mirror of [Dan Patrick's v2.1 set](https://forums.launchbox-app.com/files/file/3402-v2-platform-logos-professionally-redrawn-official-versions-new-bigbox-defaults/). The artist permits outside use and prohibits sale of the logos. These conditions do not apply to ROMnomicon code. The public demo uses original pictograms instead. Retain the [MIT notice](Imgs/logos/LICENSE.txt). Upstream identifies the logos as property of their respective rights holders.
+- MinUI system PNGs retain their original rights. See [provenance](core/minui-defaults/README.md). Redistribution clearance is pending. See the [file-by-file inventory](docs/DESKTOP_ARTWORK.md).
+- The menu tiles, sample maps, generic demo pictograms and fictional demo covers are original GPL-3.0-only assets. [Generation and provenance](core/minui-defaults/README.md). Console names are descriptive.
 - [MinUI](https://github.com/shauninman/MinUI) firmware and owner customizations are external inputs.
 - Libretro thumbnails and ScreenScraper: external metadata/artwork services; no blanket grant of publisher artwork rights is asserted. The demo uses neither service. ScreenScraper is unavailable without local approved developer credentials. No shared client authorization has been established. Never distribute .env or account data.
 - Game/system names and logos remain the property of their respective rights holders; no affiliation or endorsement is implied.
 
 ## Distribution
 
-Publish a complete, version-matched notice bundle (including required full license and copyright texts) with both the browser demo and desktop binaries. Supply corresponding source as required for GPL-covered code. This preliminary inventory alone does not satisfy every dependency's notice requirements.
+The public demo links to [matching source](https://www.alecbytes.com/romnomicon-demo/SOURCE.zip) and [license texts](https://www.alecbytes.com/romnomicon-demo/NOTICES.txt). Desktop candidates include separate notices and source. Complete the [desktop checks](docs/DISTRIBUTION.md#desktop-release-checklist) before offering binaries.
 
 For unmodified MPL-2.0 components, retrieve the exact source at https://crates.io/crates/NAME/VERSION/download using cssparser 0.37.0, cssparser-macros 0.7.1, dtoa-short 0.3.5, option-ext 0.2.0 and selectors 0.38.0. The notice bundle retains the MPL terms.
