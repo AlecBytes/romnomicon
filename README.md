@@ -26,7 +26,7 @@ See the [feature reference](docs/FEATURES.md) for detailed workflows, supported 
 
 Download the [Windows ZIP, matching source, notices and checksums](https://github.com/AlecBytes/romnomicon/releases/tag/v1.3.0). Extract the ZIP to a new folder and run `ROMnomicon.exe` with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) installed. The executable is unsigned. Verify the ZIP against `SHA256SUMS.txt` before running it.
 
-The release uses generic system artwork. To rebuild that version, use the `SOURCE.zip` inside the Windows download. Building from a Git checkout retains the original desktop artwork.
+The release uses generic system artwork. To rebuild that version, use the `SOURCE.zip` inside the Windows download. Building from a Git checkout uses the original console logos instead. The MinUI system images are generic in both.
 
 ### Build from a checkout
 
