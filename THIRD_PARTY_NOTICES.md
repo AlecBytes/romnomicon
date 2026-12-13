@@ -7,6 +7,7 @@ ROMnomicon's original application code is offered under [GNU GPL version 3](LICE
 | Component | License / source | Notice |
 | --- | --- | --- |
 | Angular, TypeScript, RxJS, Tauri and their dependencies | See the locked packages and upstream license texts | See [inventory](notices/inventory.json), [full texts](notices/dependencies.txt) and [review scope](docs/DISTRIBUTION.md). |
+| WebView2 static loader (Windows x64) | [Microsoft SDK 1.0.3800.47](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3800.47) | [License](notices/native/WebView2-1.0.3800.47/LICENSE.txt) and [third-party notices](notices/native/WebView2-1.0.3800.47/NOTICE.txt). The browser runtime is installed separately. |
 | SQLite | [Public domain](https://sqlite.org/copyright.html) | SQLite itself is public domain; Rust wrapper and other libraries have separate terms. |
 | Silkscreen | SIL OFL 1.1 | [Full notice](src/theme-assets/Silkscreen-OFL.txt); retain with each distribution. |
 | NES.css-derived controls | MIT | [Full notice](src/theme-assets/NES.css-MIT.txt); retain with each distribution. |

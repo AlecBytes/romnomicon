@@ -27,6 +27,7 @@ The Rust sources are hand-formatted, not rustfmt-formatted. Do not run `cargo fm
 ## Prerequisites
 
 - Git, Node.js 22.12 or newer in the 22.x series, and npm
+
 - Python 3.11+ for demo packaging, browser tests and distribution checks
 - Rust with the MSVC toolchain and the target you want to build
 - Visual Studio C++ Build Tools
@@ -35,6 +36,8 @@ The Rust sources are hand-formatted, not rustfmt-formatted. Do not run `cargo fm
 For the Windows x64 build, the Rust target is `x86_64-pc-windows-msvc`.
 
 ## Install and validate
+
+The lockfile works with `npm ci` on npm 10.9.2. For lockfile maintenance use npm 11 if npm 10 fails with `edgesOut`. The four `overrides` in `package.json` pin patched development dependencies beyond the ranges used by Angular 21 tooling. Recheck them when upgrading Angular. Review the production package graph and run both builds, unit tests and browser tests before updating the license inventory. Only pinned media, license and notice inputs require a web manifest update.
 
 Install the JavaScript dependencies from the lockfile:
 
