@@ -85,6 +85,17 @@ def inventory():
     for p, roles, features in classify(graph):
         add('cargo:' + p['name'] + '-' + p['version'], p['license'],
             Path(p['manifest_path']).parent, roles, features)
+    # The Rust bindings and the bundled Microsoft loader have separate terms.
+    roots = {p['name']: Path(p['manifest_path']).parent for p in graph['packages']
+             if p['name'] in {'webview2-com-sys', 'libsqlite3-sys'}}
+    loader = roots['webview2-com-sys'] / 'x64/WebView2LoaderStatic.lib'
+    require(digest(loader.read_bytes()) == '89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8',
+            'Review the changed WebView2 SDK loader and Microsoft notices.')
+    add('native:WebView2LoaderStatic-1.0.3800.47', 'BSD-3-Clause',
+        BASE / 'native/WebView2-1.0.3800.47', ['runtime'], ['x64'])
+    sqlite = roots['libsqlite3-sys'] / 'sqlite3/sqlite3.c'
+    require(digest(sqlite.read_bytes()) == 'c01235302fe80da901fb70c7622c39147e29d9f29b7f6eb746b23517f320c90d',
+            'Review the changed SQLite amalgamation and its provenance.')
     for path, p in json.loads(read(Path('package-lock.json')))['packages'].items():
         if not path or p.get('dev'):
             continue

@@ -4136,6 +4136,19 @@
         "runtime"
       ]
     },
+    "native:WebView2LoaderStatic-1.0.3800.47": {
+      "features": [
+        "x64"
+      ],
+      "license": "BSD-3-Clause",
+      "notices": {
+        "LICENSE.txt": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55",
+        "NOTICE.txt": "ee9973a1c8ac4f0a7946197ebc458ed5fe3218f8b16707994599ca33be770de7"
+      },
+      "roles": [
+        "runtime"
+      ]
+    },
     "npm:@angular/cdk-21.2.14": {
       "features": [],
       "license": "MIT",
@@ -4252,7 +4265,7 @@
   },
   "locks": {
     "Cargo.lock": "067b6de9d7d89cbbfdd1e7d97708131012e7b5b6f470f19494c4466b319787e2",
-    "package-lock.json": "cac4adca84ffd8948690254ad5d2f3cc9e55a99ce1a06c97a5fa54f02a0c1c59"
+    "package-lock.json": "5eedc4f1efc687ad2c5ba86d4aedc01b9bbc13f5c237a080169286096707189e"
   },
   "target": "x86_64-pc-windows-msvc"
 }
