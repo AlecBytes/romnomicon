@@ -389,8 +389,9 @@ fn install(builder: &mut Builder, kit: &Kit, manifest: &Manifest, device: &Devic
             targets.insert(key, folder.clone());
         }
     }
-    for folder in &config().folders {
-        let key = display_key(folder);
+    for layout in layout_folders() {
+        let folder = &layout.folder;
+        let key = layout.key;
         let target = targets[&key].clone();
         if let Some((map, source)) = kit.map_file(manifest, &key) {
             let detail = if source == "custom" { "Your map.txt: display names for this folder" } else { "Display names for this folder" };
@@ -399,7 +400,7 @@ fn install(builder: &mut Builder, kit: &Kit, manifest: &Manifest, device: &Devic
         let tag = folder_tag(folder).unwrap_or("").to_lowercase();
         let image = kit
             .custom_image(manifest, &format!("system/{key}"), device)
-            .or_else(|| kit.default_file("systems", &key, "png"))
+            .or_else(|| kit.system_default(&layout.name).map(|(_, path)| path))
             .or_else(|| kit_file(kit, &format!("assets/generic/{tag}.png")));
         if let Some(image) = image {
             builder.dir("Roms/.res")?;
@@ -880,6 +881,21 @@ mod tests {
 
     fn row<'a>(plan: &'a Plan, path: &str) -> &'a PlanRow {
         plan.view.rows.iter().find(|row| row.path == path).unwrap_or_else(|| panic!("no row {path}: {:#?}", plan.view.rows))
+    }
+
+    #[test]
+    fn install_after_reset_uses_local_artwork_only_for_the_configured_system() {
+        let (temp, card, source) = fixture();
+        let kit = imported_kit(temp.path());
+        let local = png(95, 72);
+        put(&kit.path(""), "local-defaults/systems/Game Boy.png", &local);
+        put(&source, "override.png", &png(49, 30));
+        kit.set_image("system/game boy", &source.join("override.png")).unwrap();
+        kit.reset_image("system/game boy").unwrap();
+        let plan = preview(&kit, &card, &request(PlanAction::Install)).unwrap();
+        run(&card, &plan);
+        assert_eq!(fs::read(card.join("Roms/.res/01) Game Boy (GB).png")).unwrap(), local);
+        assert_eq!(fs::read(card.join("Roms/.res/07) SNES (SFC).png")).unwrap(), bundled("systems/SNES.png"));
     }
 
     #[test]

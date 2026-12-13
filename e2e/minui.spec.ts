@@ -1,5 +1,18 @@
 import { expect, nav, openDemo, test } from './fixtures';
 
+test('keeps the selected boot logo when reopening MinUI', async ({ page }) => {
+  await openDemo(page);
+  await nav(page, 'MinUI');
+  await page.getByRole('button', { name: 'Add images…' }).click();
+  const choices = page.getByRole('list', { name: 'Boot logos' }).getByRole('radio');
+  await expect(choices.first()).toBeChecked();
+  await choices.nth(1).check();
+  await expect(choices.nth(1)).toBeEnabled();
+  await nav(page, 'Settings');
+  await nav(page, 'MinUI');
+  await expect(choices.nth(1)).toBeChecked();
+});
+
 test('sets up a MinUI card from the kit, reviewing each step before it writes', async ({ page }) => {
   await openDemo(page);
   await nav(page, 'MinUI');

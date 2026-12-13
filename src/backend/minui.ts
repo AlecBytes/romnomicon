@@ -33,6 +33,7 @@ export interface MinuiKitStatus {
   /** Every imported release, oldest first. */
   releases: MinuiReleaseView[];
   assets: MinuiAssetsView | null;
+  selectedLogoId: string | null;
   logos: MinuiBootLogo[];
   /** `.res/Collections.png` and `.res/Recently Played.png`. */
   menu: MinuiImageSlot[];
@@ -51,8 +52,8 @@ export type MinuiImageSlotId = `menu/${MinuiMenuName}` | `system/${string}`;
 export interface MinuiImageSlot {
   slot: MinuiImageSlotId;
   name: string;
-  /** `custom` (chosen on the page), `folder` (the MinUI folder), `default` (built into the app) or `none`. */
-  source: 'custom' | 'folder' | 'default' | 'none';
+  /** `custom` (chosen on the page), `folder` (import), `local` (user default), `default` (built into the app) or `none`. */
+  source: 'custom' | 'folder' | 'local' | 'default' | 'none';
   /** The chosen file's name, for a custom image. */
   sourceName: string | null;
   flipped: boolean;

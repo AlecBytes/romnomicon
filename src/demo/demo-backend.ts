@@ -1113,6 +1113,7 @@ export class DemoBackend extends Backend {
     import_minui_kit: ({ folder }) => this.minui.importKit(folder),
     set_default_minui_release: ({ version }) => this.minui.setDefaultRelease(version),
     add_minui_boot_logos: ({ paths }) => this.minui.addLogos(paths),
+    select_minui_boot_logo: ({ id }) => this.minui.selectLogo(id),
     flip_minui_boot_logo: ({ id }) => this.minui.flipLogo(id),
     remove_minui_boot_logo: ({ id }) => this.minui.removeLogo(id),
     set_minui_image: ({ slot, path }) => this.minui.setImage(slot, path),

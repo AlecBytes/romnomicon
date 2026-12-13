@@ -1,6 +1,6 @@
 # Desktop artwork inventory
 
-These files are visible in the public repository. The reviewed [web build and source archive](DEPLOYMENT.md) exclude both directories. Local `npm.cmd run build` and `npm.cmd --silent run release` use the original assets. The Windows candidate command excludes the original files in both tables from the build and its source archive. This applies to every image below while rights remain unresolved.
+The console logos remain in the checkout. The MinUI table documents historical files. The reviewed [web build and source archive](DEPLOYMENT.md) exclude both directories. Local checkout builds use the original console logos and generic MinUI defaults. Personal artwork is resolved at runtime. The Windows candidate command excludes the original files in both tables from the build and its source archive. This applies to every image below while rights remain unresolved.
 
 ## Candidate artwork
 
@@ -46,7 +46,7 @@ Each of the 28 images and the license file in [Imgs/logos](../Imgs/logos) matche
 
 ## MinUI system images
 
-[core/minui-defaults/systems](../core/minui-defaults/systems) contains ten images. The two named Sega files came from the owner's `images/systems/396w@3x` set. The [local provenance record](../core/minui-defaults/README.md) establishes where the files came from. Redistribution permission remains undocumented.
+The ten historical default images came from the owner's Miyoo Mini Flip card and MinUI set. The current [system folder](../core/minui-defaults/systems) contains only generic replacements. The two named Sega files came from the owner's `images/systems/396w@3x` set. The original images stay in local storage. Redistribution permission remains undocumented.
 
 | Local file | Git blob | Source |
 | --- | --- | --- |

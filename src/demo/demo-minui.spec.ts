@@ -124,11 +124,16 @@ describe('demo MinUI setup', () => {
     const { status } = await demo.call('add_minui_boot_logos', { paths: ['C:\\x\\logo_star.png', 'C:\\x\\logo_photo.jpg', 'C:\\x\\notes.txt'] });
     expect(status.logos.map(logo => logo.name)).toEqual(['logo_star', 'logo_photo']);
     expect(status.logos.every(logo => logo.devices.length === 2 && logo.devices.every(device => device.issue === null))).toBe(true);
+    expect(status.selectedLogoId).toBe(status.logos[0].id);
+    await demo.call('select_minui_boot_logo', { id: status.logos[1].id });
+    expect((await demo.call('minui_kit_status')).status.selectedLogoId).toBe(status.logos[1].id);
+    await expect(demo.call('select_minui_boot_logo', { id: 'missing' })).rejects.toThrow();
     const flipped = await demo.call('flip_minui_boot_logo', { id: status.logos[0].id });
     expect(flipped.status.logos[0].flipped).toBe(true);
     expect(flipped.status.logos[0].thumbnail).not.toBe(status.logos[0].thumbnail);
     const removed = await demo.call('remove_minui_boot_logo', { id: status.logos[1].id });
     expect(removed.status.logos.length).toBe(1);
+    expect(removed.status.selectedLogoId).toBeNull();
   });
 
   it('previews, applies and then keeps an install, tools, boot logo and shortcuts', async () => {

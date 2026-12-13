@@ -216,6 +216,7 @@ fn main() {
             #[cfg(windows)]
             minui::add_minui_boot_logos,
             #[cfg(windows)]
+            minui::select_minui_boot_logo,
             minui::flip_minui_boot_logo,
             #[cfg(windows)]
             minui::remove_minui_boot_logo,

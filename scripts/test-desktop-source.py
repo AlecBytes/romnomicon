@@ -1,4 +1,6 @@
 """Exercise the candidate source and its media checks without publishing."""
+import hashlib
+import json
 import io
 from pathlib import Path
 import shutil
@@ -25,15 +27,18 @@ class DesktopSource(unittest.TestCase):
             self.assertNotIn('.env', z.namelist())
             self.assertEqual(sum(k.startswith(LOGOS) for k in z.namelist()), 28)
             self.assertEqual(sum(k.startswith(SYSTEMS) for k in z.namelist()), 10)
-            originals = {p.read_bytes() for folder in (LOGOS, SYSTEMS)
-                         for p in Path(folder).glob('*.png')}
+            originals = {p.read_bytes() for p in Path(LOGOS).glob('*.png')}
+            excluded = set(json.loads(z.read('core/src/minui/legacy-art.json')).values())
             for name in z.namelist():
-                self.assertNotIn(z.read(name), originals, name)
+                data = z.read(name)
+                self.assertNotIn(data, originals, name)
+                self.assertNotIn(hashlib.sha256(data).hexdigest(), excluded, name)
             for name, data in self.art.items():
                 self.assertEqual(z.read(name), data)
             files = {name: z.read(name) for name in z.namelist()
-                     if not name.startswith((LOGOS, SYSTEMS))}
-            for name in ('src/demo/system-icons/gb.png', 'src/extra.png', DEFAULTS + 'extra.txt'):
+                     if not name.startswith(LOGOS)}
+            for name in ('src/demo/system-icons/gb.png', 'src/extra.png', DEFAULTS + 'extra.txt', SYSTEMS + 'NES.png',
+                         DEFAULTS + 'menu/Collections.png', DEFAULTS + 'logos/personal.png'):
                 with self.assertRaises(SystemExit):
                     reviewed_art({**files, name: b'unreviewed'})
 

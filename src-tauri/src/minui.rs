@@ -89,6 +89,11 @@ pub(crate) async fn add_minui_boot_logos(app: AppHandle, paths: Vec<PathBuf>) ->
 }
 
 #[tauri::command]
+pub(crate) async fn select_minui_boot_logo(app: AppHandle, id: String) -> Outcome<KitUpdate> {
+    change(app, move |kit| kit.select_logo(&id)).await
+}
+
+#[tauri::command]
 pub(crate) async fn flip_minui_boot_logo(app: AppHandle, id: String) -> Outcome<KitUpdate> {
     change(app, move |kit| kit.flip_logo(&id)).await
 }

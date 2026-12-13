@@ -10,6 +10,7 @@
 //!   assets/menu/             Collections.png, Recently Played.png from the MinUI folder
 //!   assets/tools/            <platform>.png (card Tools/.res/)
 //!   assets/generic/          <tag>.png generic system images
+//!   local-defaults/          persistent user PNGs in systems/ and menu/
 //!   defaults/                the bundled defaults (core/minui-defaults): maps/, systems/,
 //!                            menu/, paks/<platform>/<Name>.pak/, rewritten when they change
 //!   custom/maps/<key>.txt    map.txt files the owner uploaded
@@ -58,6 +59,8 @@ pub(crate) struct Manifest {
     pub assets: Option<Assets>,
     #[serde(default)]
     pub logos: Vec<Logo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected_logo_id: Option<String>,
     /// Image slot (`menu/<name>` or `system/<key>`) → the owner's chosen image.
     #[serde(default)]
     pub images: BTreeMap<String, CustomImage>,
@@ -160,6 +163,7 @@ pub struct KitStatus {
     pub releases: Vec<ReleaseView>,
     pub assets: Option<AssetsView>,
     pub logos: Vec<BootLogoView>,
+    pub selected_logo_id: Option<String>,
     pub menu: Vec<ImageSlotView>,
     /// Menu images chosen before, newest first, to choose again for either menu image.
     pub saved_images: Vec<SavedImageView>,
@@ -335,6 +339,28 @@ impl Kit {
         write_replacing(&self.path(MANIFEST), &bytes)
     }
 
+    /// Preserve only known legacy artwork, never promoting a generic cache to a user preference.
+    fn migrate_art(&self) -> Outcome<()> {
+        use crate::native::{publish, publish_verified, stage};
+        if !is_dir(&self.path("defaults"))? { return Ok(()); }
+        let legacy: BTreeMap<String, String> = serde_json::from_str(include_str!("legacy-art.json")).unwrap();
+        for (name, hash) in legacy {
+            let (part, _) = name.split_once('/').unwrap();
+            let from = self.path(&format!("defaults/{name}"));
+            if !is_dir(&self.path(&format!("defaults/{part}")))? || !is_file(&from)? { continue; }
+            let bytes = read_limited(&from, bootlogo::MAX_SOURCE_BYTES)?;
+            if format!("{:x}", Sha256::digest(&bytes)) != hash { continue; }
+            for dir in [self.path("local-defaults"), self.path(&format!("local-defaults/{part}"))] {
+                if !is_dir(&dir)? { fs::create_dir(dir).map_err(describe)?; }
+            }
+            let dest = self.path(&format!("local-defaults/{name}"));
+            if metadata(&dest)?.is_some() { continue; }
+            let staged = stage(&dest.with_extension(format!("{}.tmp", uuid::Uuid::new_v4())))?;
+            publish_verified(staged, &bytes, "Could not verify the local artwork copy.", |file| publish(file, &dest))?;
+        }
+        Ok(())
+    }
+
     /// The manifest after moving an older kit's single release into `releases/`
     /// and writing the bundled defaults if they are missing or out of date.
     /// Call with `KIT_LOCK` held.
@@ -368,6 +394,7 @@ impl Kit {
         }
         let stamp = self.path("defaults/.stamp");
         if fs::read_to_string(&stamp).ok().as_deref() != Some(defaults_stamp()) {
+            self.migrate_art()?;
             let staging = Staging::new(&self.root)?;
             let part = staging.part("defaults")?;
             for (relative, bytes) in embedded::FILES {
@@ -440,7 +467,7 @@ impl Kit {
         let systems = folders
             .iter()
             .map(|folder| {
-                let fallback = self.default_file("systems", &folder.key, "png").map(|path| ("default", path));
+                let fallback = self.system_default(&folder.name);
                 slot_view(format!("system/{}", folder.key), folder.name.clone(), fallback)
             })
             .collect();
@@ -491,6 +518,7 @@ impl Kit {
                 generic_images: assets.generic_images,
                 menu_images: assets.menu_images,
             }),
+            selected_logo_id: manifest.selected_logo_id.clone(),
             logos,
             menu,
             saved_images,
@@ -585,9 +613,12 @@ impl Kit {
         }
         let mut menu_images = Vec::new();
         for name in MENU_IMAGES {
-            if is_file(&images.join(name))? {
+            // An import without menu artwork must not erase a previous menu image.
+            let mut source = images.join(name);
+            if !is_file(&source)? { source = self.path(&format!("assets/menu/{name}")); }
+            if is_file(&source)? {
                 fs::create_dir_all(assets.join("menu")).map_err(describe)?;
-                copy_file(&images.join(name), &assets.join("menu").join(name), false)?;
+                copy_file(&source, &assets.join("menu").join(name), false)?;
                 menu_images.push(name.to_owned());
             }
         }
@@ -673,6 +704,7 @@ impl Kit {
             match result {
                 Ok(logo) => {
                     summary.imported.push(name);
+                    manifest.selected_logo_id.get_or_insert_with(|| logo.id.clone());
                     manifest.logos.push(logo);
                 }
                 Err(error) => summary.skipped.push(format!("{name}: {error}")),
@@ -680,6 +712,16 @@ impl Kit {
         }
         self.save_manifest(&manifest)?;
         Ok(summary)
+    }
+
+    pub fn select_logo(&self, id: &str) -> Outcome<()> {
+        let _lock = KIT_LOCK.lock().map_err(|_| "The MinUI kit is unavailable.")?;
+        let mut manifest = self.load()?;
+        if !manifest.logos.iter().any(|logo| logo.id == id) {
+            return Err("That boot logo is no longer in the kit.".into());
+        }
+        manifest.selected_logo_id = Some(id.to_owned());
+        self.save_manifest(&manifest)
     }
 
     /// Turns a logo 180° (or back) for a file that is stored upside down, and renders it again.
@@ -700,6 +742,7 @@ impl Kit {
         if manifest.logos.len() == before {
             return Err("That boot logo is no longer in the kit.".into());
         }
+        if manifest.selected_logo_id.as_deref() == Some(id) { manifest.selected_logo_id = None; }
         self.save_manifest(&manifest)?;
         // The logo is already gone from the manifest; a leftover folder is harmless.
         let _ = fs::remove_dir_all(self.path(&format!("logos/{id}")));
@@ -843,12 +886,32 @@ impl Kit {
         path.is_file().then_some(path)
     }
 
-    /// A menu image without the owner's choice: the MinUI folder's, then the bundled one.
+    fn local_image(&self, part: &str, name: &str) -> Option<PathBuf> {
+        let base = self.path("local-defaults");
+        let dir = base.join(part);
+        let file = dir.join(name);
+        if !is_dir(&base).ok()? || !is_dir(&dir).ok()? || !is_file(&file).ok()? { return None; }
+        let bytes = read_limited(&file, bootlogo::MAX_SOURCE_BYTES).ok()?;
+        if image::guess_format(&bytes).ok()? != image::ImageFormat::Png { return None; }
+        bootlogo::decode(&bytes).ok()?;
+        Some(file)
+    }
+
+    /// The same resolver drives previews, Reset and card installation.
+    pub(crate) fn system_default(&self, name: &str) -> Option<(&'static str, PathBuf)> {
+        let file = format!("{name}.png");
+        if let Some(local) = self.local_image("systems", &file) { return Some(("local", local)); }
+        let bundled = self.path(&format!("defaults/systems/{file}"));
+        bundled.is_file().then_some(("default", bundled))
+    }
+
+    /// Imported menu artwork takes precedence over migrated and generic defaults.
     pub(crate) fn imported_menu_file(&self, name: &str) -> Option<(&'static str, PathBuf)> {
         let folder = self.path(&format!("assets/menu/{name}"));
         if folder.is_file() {
             return Some(("folder", folder));
         }
+        if let Some(local) = self.local_image("menu", name) { return Some(("local", local)); }
         let bundled = self.path(&format!("defaults/menu/{name}"));
         bundled.is_file().then_some(("default", bundled))
     }
@@ -1468,6 +1531,7 @@ pub(crate) mod tests {
         // A repeated import replaces the previous kit parts.
         kit.import_folder(&owner).unwrap();
         assert_eq!(kit.manifest().unwrap().releases.len(), 1);
+        assert!(!kit.path("local-defaults").exists(), "generic cache never becomes a personal default");
         assert!(!fs::read_dir(kit.path("")).unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().starts_with('.')));
     }
 
@@ -1507,11 +1571,50 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn artwork_survives_rebuilding_the_cache_and_reopening_the_kit() {
+        let (temp, folder, _) = fixture();
+        let app = temp.path().join("appdata");
+        let kit = imported_kit(temp.path());
+        let local = png(231, 157);
+        put(&app, "minui-kit/local-defaults/systems/Game Boy.png", &local);
+        put(&folder, "source.png", &png(95, 64));
+        kit.set_image("system/game boy", &folder.join("source.png")).unwrap();
+        kit.set_image("menu/Recently Played.png", &folder.join("source.png")).unwrap();
+        kit.add_logos(&[folder.join("source.png"), folder.join("source.png")]).unwrap();
+        let id = kit.status().unwrap().logos[1].id.clone();
+        kit.select_logo(&id).unwrap();
+        assert!(kit.select_logo("missing").is_err());
+        let before = fs::read(kit.path(MANIFEST)).unwrap();
+        fs::write(kit.path("defaults/.stamp"), "old build").unwrap();
+        let kit = Kit::new(&app);
+        let status = kit.status().unwrap();
+        assert_eq!(fs::read(kit.path(MANIFEST)).unwrap(), before);
+        assert_eq!(status.selected_logo_id.as_ref(), Some(&id));
+        assert_eq!(status.saved_images.len(), 1);
+        assert_eq!(status.menu[1].source, "custom");
+        assert_eq!(status.systems[0].source, "custom");
+        kit.reset_image("system/game boy").unwrap();
+        assert_eq!(kit.status().unwrap().systems[0].source, "local");
+        assert_eq!(fs::read(kit.system_default("Game Boy").unwrap().1).unwrap(), local);
+        kit.remove_logo(&id).unwrap();
+        assert!(kit.status().unwrap().selected_logo_id.is_none());
+        let owner = temp.path().join("owner");
+        fs::remove_file(owner.join("images/Collections.png")).unwrap();
+        kit.import_folder(&owner).unwrap();
+        let status = kit.status().unwrap();
+        assert_eq!(status.menu[0].source, "folder");
+        assert_eq!(status.menu[1].source, "custom");
+        assert_eq!(status.systems[0].source, "local");
+    }
+
+    #[test]
     fn bundled_defaults_are_written_and_kept_current() {
         let (temp, _, _) = fixture();
         let kit = Kit::new(&temp.path().join("appdata"));
         let status = kit.status().unwrap();
         assert!(status.release.is_none());
+        assert!(status.selected_logo_id.is_none() && status.logos.is_empty() && status.saved_images.is_empty());
+        assert!(!kit.path("local-defaults").exists());
         assert_eq!(fs::read(kit.path("defaults/maps/NES.txt")).unwrap(), bundled("maps/NES.txt"));
         assert!(!kit.path("defaults/README.md").exists());
 
