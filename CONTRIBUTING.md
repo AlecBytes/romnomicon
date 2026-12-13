@@ -15,7 +15,7 @@ Fork [AlecBytes/romnomicon](https://github.com/AlecBytes/romnomicon), create a b
 
 Include the exact commands you ran, results and any checks you could not perform. Identify whether you tested the demo, a Windows build or a physical device.
 
-- For shared UI changes, run the [frontend and browser checks](docs/DEVELOPMENT.md#install-and-validate). If a demo input changes, review its entry in [the web manifest](scripts/web-files.json) and update only the affected digests. Use `npm.cmd run start:demo` during development and a clean checkout for the packaged demo.
+- For shared UI changes, run the [frontend and browser checks](docs/DEVELOPMENT.md#install-and-validate). Merging to `main` updates the live demo. If demo artwork, fonts or licenses change, review their rights and update the affected digests in [the web manifest](scripts/web-files.json). Use `npm.cmd run start:demo` during development and a clean checkout for the packaged demo.
 - For Rust changes, run `cargo test --workspace --locked` on Windows with synthetic fixtures.
 - For documentation-only changes, check links and commands. No release build is required.
 

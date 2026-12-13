@@ -37,7 +37,7 @@ For the Windows x64 build, the Rust target is `x86_64-pc-windows-msvc`.
 
 ## Install and validate
 
-The lockfile works with `npm ci` on npm 10.9.2. For lockfile maintenance use npm 11 if npm 10 fails with `edgesOut`. The four `overrides` in `package.json` pin patched development dependencies beyond the ranges used by Angular 21 tooling. Recheck them when upgrading Angular. Review the production package graph and run both builds, unit tests and browser tests before updating the license inventory and web manifest.
+The lockfile works with `npm ci` on npm 10.9.2. For lockfile maintenance use npm 11 if npm 10 fails with `edgesOut`. The four `overrides` in `package.json` pin patched development dependencies beyond the ranges used by Angular 21 tooling. Recheck them when upgrading Angular. Review the production package graph and run both builds, unit tests and browser tests before updating the license inventory. Only pinned media, license and notice inputs require a web manifest update.
 
 Install the JavaScript dependencies from the lockfile:
 
@@ -67,7 +67,7 @@ npm.cmd run start:demo   # dev server at http://localhost:4300/romnomicon/
 npm.cmd run build:demo   # static site in dist/romnomicon-demo/browser/
 ```
 
-Demo publishing requires a manual dispatch for a reviewed main revision; see [deployment](DEPLOYMENT.md) for release checks and recovery. The `demo` configuration in `angular.json` replaces `src/backend/providers.ts` with `src/demo/demo-providers.ts` and sets the base href to `/romnomicon/`. For another path, pass `-- --base-href /other/` (keep the trailing slash). The site has no routes, so refreshing never needs server rewrites. The output contains only static files: the bundle with the seed, original demo system pictograms, fonts and licenses. Demo covers are served locally. The desktop `npm.cmd run build` never includes demo code.
+Every push to `main` updates the demo after its checks pass; see [deployment](DEPLOYMENT.md) for the checks and recovery. The `demo` configuration in `angular.json` replaces `src/backend/providers.ts` with `src/demo/demo-providers.ts` and sets the base href to `/romnomicon/`. For another path, pass `-- --base-href /other/` (keep the trailing slash). The site has no routes, so refreshing never needs server rewrites. The output contains only static files: the bundle with the seed, original demo system pictograms, fonts and licenses. Demo covers are served locally. The desktop `npm.cmd run build` never includes demo code.
 
 `npm.cmd test` runs the Vitest unit tests (currently the web demo backend in `src/demo/`). To regenerate the demo's library seed from fictional data, see [web demo data](DEMO_DATA.md#regenerate-the-library).
 

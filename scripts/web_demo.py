@@ -14,6 +14,14 @@ SITE = BUILD / 'browser'
 IMAGE_DIRS = {'src/demo/system-icons': 'assets/system-logos', 'src/demo/covers': 'assets/covers'}
 MEDIA = {'Imgs/branding', 'src/theme-assets'}
 BASE = '/romnomicon-demo/'
+# Shared UI code is published from main without a pinned digest. Artwork, fonts,
+# licenses and notices are not: they need a reviewed entry in the manifest.
+CODE = ['angular.json', 'package.json', 'package-lock.json', 'tsconfig.json',
+        'core/src/minui-layout.json', 'core/src/system-folders.json',
+        'scripts/build-demo.cjs', 'scripts/web_demo.py', 'tools/generate-art.py',
+        'tools/demo-seed/*.mjs', 'tools/demo-seed/*.py',
+        'src/*.ts', 'src/*.html', 'src/*.css', 'src/*.json',
+        ':(exclude)src/*.spec.ts', ':(exclude)src/backend/tauri-*.ts']
 
 
 def require(ok, reason):
@@ -57,15 +65,18 @@ def web_file(path):
 
 def sources():
     standalone = Path('REVISION.txt')
+    pinned = json.loads(normalized(MANIFEST))
+    code = []
     if standalone.exists() and not Path('.git').exists():
         rev = standalone.read_text().strip()
     else:
         require(not subprocess.check_output(['git', 'status', '--porcelain']),
                 'Use a clean checkout for distribution, or start:demo for development.')
         rev = subprocess.check_output(['git', 'rev-parse', 'HEAD']).decode().strip()
+        code = subprocess.check_output(['git', 'ls-files', '-z', '--', *CODE]).decode().split('\0')[:-1]
     require(re.fullmatch('[0-9a-f]{40}', rev), 'Invalid revision')
-    files = {MANIFEST.as_posix(): normalized(MANIFEST), 'REVISION.txt': (rev + '\n').encode()}
-    for name, expected in json.loads(files[MANIFEST.as_posix()]).items():
+    files = {'REVISION.txt': (rev + '\n').encode()}
+    for name in sorted({*pinned, *code}):
         path = Path(name)
         require(path.as_posix() == name and not path.is_absolute() and '..' not in path.parts
                 and path.resolve().is_relative_to(Path.cwd()) and not path.is_symlink()
@@ -76,8 +87,11 @@ def sources():
                 and (not name.startswith('core/') or name in ('core/src/system-folders.json', 'core/src/minui-layout.json')),
                 'Invalid source selection')
         value = web_file(path)
-        require(sha(value) == expected, f'Review changed web input {name} before publication.')
+        require(name not in pinned or sha(value) == pinned[name],
+                f'Review changed web input {name} before publication.')
         files[name] = value
+    # The published archive has no Git metadata, so its manifest lists every file.
+    files[MANIFEST.as_posix()] = encode({k: sha(v) for k, v in files.items() if k != 'REVISION.txt'})
     return rev, files
 
 
