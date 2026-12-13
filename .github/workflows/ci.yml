@@ -1,6 +1,6 @@
 name: CI
 
-# Private application validation. The manual demo workflow has independent web checks.
+# Application validation. The manual demo workflow has independent web checks.
 on:
   pull_request:
   workflow_dispatch:
@@ -32,6 +32,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: python3 scripts/check-publication.py
+      - name: Verify isolated desktop source and artwork
+        run: |
+          python3 -m venv "$RUNNER_TEMP/desktop-check"
+          "$RUNNER_TEMP/desktop-check/bin/python" -m pip install Pillow==11.3.0
+          "$RUNNER_TEMP/desktop-check/bin/python" scripts/test-desktop-source.py
       - run: npm ci
       - name: Shared UI imports no native runtime
         run: npm run check:native-boundary

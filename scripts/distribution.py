@@ -95,7 +95,14 @@ def source(commit):
 
 
 def verify_artwork(root, artwork):
-    for folder, prefix in [(root / LOGOS, LOGOS), (root / SYSTEMS, SYSTEMS),
+    # Rust embeds the entire defaults directory, including non-image files.
+    pinned = json.loads((root / 'scripts/desktop-assets.json').read_bytes())
+    expected = {k: v for k, v in pinned.items() if k.startswith(DEFAULTS)}
+    expected.update({k: digest(v) for k, v in artwork.items() if k.startswith(SYSTEMS)})
+    require({p.relative_to(root).as_posix(): digest(p.read_bytes())
+             for p in (root / DEFAULTS).rglob('*') if p.is_file()} == expected,
+            'Unexpected MinUI build inputs.')
+    for folder, prefix in [(root / LOGOS, LOGOS),
                            (root / 'dist/rom-curator/browser/assets/system-logos', LOGOS)]:
         actual = {prefix + p.relative_to(folder).as_posix(): p.read_bytes()
                   for p in folder.rglob('*') if p.is_file()}
@@ -103,17 +110,18 @@ def verify_artwork(root, artwork):
                 'Unexpected staged or emitted desktop artwork.')
 
 
-def materials(build, commit, bundle):
+def materials(root, commit, bundle):
+    build = root / 'dist/rom-curator'
     angular = read(build / '3rdpartylicenses.txt')
     packages = set(re.findall(r'^Package: (.+)$', angular, re.M))
     expected = {'@angular/core', '@angular/common', '@angular/platform-browser', 'rxjs'}
     expected.update(['@tauri-apps/api', '@tauri-apps/plugin-dialog'])
     require(packages == expected, 'Review the emitted Angular package list.')
-    inventory = json.loads(read(BASE / 'inventory.json'))
+    inventory = json.loads(read(root / BASE / 'inventory.json'))
     for lock, value in inventory['locks'].items():
-        require(digest(read(Path(lock)).encode()) == value, 'Review changed dependencies.')
+        require(digest(read(root / lock).encode()) == value, 'Review changed dependencies.')
     sections = [f'ROMnomicon GPL-3.0-only\nRevision {commit}\nSOURCE.zip SHA256 {digest(bundle)}',
-                *(read(Path(f)) for f in ASSETS), angular, read(BASE / 'dependencies.txt')]
+                *(read(root / f) for f in ASSETS), angular, read(root / BASE / 'dependencies.txt')]
     return {'NOTICES.txt': '\n\n'.join(sections).encode(), 'SOURCE.zip': bundle,
-            'inventory.json': (BASE / 'inventory.json').read_bytes(),
+            'inventory.json': (root / BASE / 'inventory.json').read_bytes(),
             'REVISION.txt': (commit + '\n').encode()}

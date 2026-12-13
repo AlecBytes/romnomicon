@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory(prefix='rom-build-') as directory:
                     ['npm.cmd', '--silent', 'run', 'release']):
         subprocess.run(command, cwd=root, env=env, check=True)
     verify_artwork(root, artwork)
-    files = materials(root / 'dist/rom-curator', commit, bundle)
+    files = materials(root, commit, bundle)
     files['ROMnomicon.exe'] = (root / 'target' / TARGET / 'release/ROMnomicon.exe').read_bytes()
 require(revision() == commit, 'Source changed during build.')
 require(files['ROMnomicon.exe'].startswith(b'MZ'), 'Unexpected Windows executable')

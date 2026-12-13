@@ -8,7 +8,7 @@ The [source repository](https://github.com/AlecBytes/romnomicon) is public. The 
 | --- | --- | --- |
 | Application repository | Angular, Rust, desktop build inputs, documentation and Git history | The [tracked desktop artwork](DESKTOP_ARTWORK.md) is accessible here. Its redistribution review remains open. |
 | Web demo | Synthetic library, original covers, generic device icons, real system names and shared themes | The banner links to [matching source](https://www.alecbytes.com/romnomicon-demo/SOURCE.zip) and [notices](https://www.alecbytes.com/romnomicon-demo/NOTICES.txt). Both web outputs exclude the desktop logo and MinUI packs. |
-| Windows builds | A developer can build an executable and a local candidate ZIP | The existing packaging command includes desktop assets under review. Do not upload its output as an official release. |
+| Windows builds | A developer can build an executable and a local candidate ZIP | The candidate uses reviewed pictograms. Ordinary checkout builds retain the original artwork. Do not upload its output as an official release. |
 
 ## Verification on 2026-12-12
 
@@ -21,7 +21,7 @@ The [source repository](https://github.com/AlecBytes/romnomicon) is public. The 
 | Issue | Next decision |
 | --- | --- |
 | [#50 - Repository and history](https://github.com/AlecBytes/romnomicon/issues/50) | Resolve flagged historical personal information, prior artwork, reference snapshots and hosted copies. Document any unavailable evidence and the disposition. Obtain separate approval for a history rewrite. |
-| [#51 - Artwork](https://github.com/AlecBytes/romnomicon/issues/51) | Decide which desktop images can remain publicly distributed. Address the tracked source files as well as future ZIPs. The [reference workflow](REFERENCE_DATA.md) already limits the bundled data to No-Intro. |
+| [#51 - Artwork](https://github.com/AlecBytes/romnomicon/issues/51) | Decide which desktop images can remain publicly distributed. The candidate excludes those originals, but they remain in the public tree. The [reference workflow](REFERENCE_DATA.md) already limits the bundled data to No-Intro. |
 | [#52 - Desktop distribution](https://github.com/AlecBytes/romnomicon/issues/52) | Complete native license and source review and validate the actual candidate on Windows. |
 
 The reviewed [web process](DEPLOYMENT.md) builds only from selected inputs. It does not remove files from repository history or control what is visible in a checkout.
