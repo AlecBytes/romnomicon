@@ -97,7 +97,7 @@ An optional personal ScreenScraper login can be saved in **Settings → Artwork 
 
 ## Build a Windows x64 release
 
-For distribution, install Python 3.11+, cargo-deny 0.22.3 and 7-Zip (with `7z.exe` on PATH). Run `npm.cmd run package:windows` from a clean, reviewed revision. Follow the [release checklist](DISTRIBUTION.md). The packager invokes the local build below in filtered staging, then runs Tauri bundle there with binary patching disabled. Keep automatic bundling off in the checkout. Packaging downloads build tools and needs network access.
+For distribution, install Python 3.11+, cargo-deny 0.22.3 and 7-Zip 26.06 (with `7z.exe` on PATH). Run `npm.cmd run package:windows` from a clean, reviewed revision. Follow the [release checklist](DISTRIBUTION.md). The packager invokes the local build below in filtered staging, then runs Tauri bundle there with binary patching disabled. Keep automatic bundling off in the checkout. Packaging downloads build tools and needs network access.
 
 This command builds a local executable for testing. It does not publish a release or assemble a distributable ZIP. See the [desktop checklist](DISTRIBUTION.md#desktop-release-checklist) before distributing binaries.
 

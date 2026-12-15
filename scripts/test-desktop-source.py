@@ -10,7 +10,7 @@ from unittest.mock import patch
 import zipfile
 
 from distribution import DEFAULTS, LOGOS, SYSTEMS, git, reviewed_art, source, verify_artwork
-from windows_installer import PLUGINS, verify_payload
+from windows_installer import PLUGINS, verify_members, verify_payload
 
 
 class DesktopSource(unittest.TestCase):
@@ -65,7 +65,7 @@ class DesktopSource(unittest.TestCase):
 
 class InstallerPayload(unittest.TestCase):
     def test_reject_unknown_and_duplicate_members_before_extraction(self):
-        names = ['ROMnomicon.exe', *('$PLUGINSDIR/' + name for name in PLUGINS)]
+        names = ['ROMnomicon.exe', 'uninstall.exe', *('$PLUGINSDIR/' + name for name in PLUGINS)]
         for extra in ('personal.png', 'ROMnomicon.exe', '../outside'):
             listing = ''.join(f'Path = {name}\n' for name in names + [extra])
             with patch('subprocess.check_output', return_value=listing), self.assertRaises(SystemExit):
@@ -81,17 +81,17 @@ class InstallerPayload(unittest.TestCase):
                 (out / 'ROMnomicon.exe').write_bytes(b'app')
 
             listing = 'Path = ROMnomicon.exe\nPath = $PLUGINSDIR/test.dll\n'
-            plugins = {'test.dll': hashlib.sha256(b'plugin').hexdigest()}
-            with patch('windows_installer.PLUGINS', plugins), patch('subprocess.run', extract), \
-                    patch('subprocess.check_output', return_value=listing):
-                verify_payload('setup.exe', b'app', out)
+            expected = {'$PLUGINSDIR/test.dll': hashlib.sha256(b'plugin').hexdigest(),
+                        'ROMnomicon.exe': hashlib.sha256(b'app').hexdigest()}
+            with patch('subprocess.run', extract), patch('subprocess.check_output', return_value=listing):
+                verify_members('setup.exe', out, expected)
                 out = Path(directory) / 'changed-app'
                 with self.assertRaises(SystemExit):
-                    verify_payload('setup.exe', b'different', out)
+                    verify_members('setup.exe', out, {**expected, 'ROMnomicon.exe': 'different'})
                 out = Path(directory) / 'changed-plugin'
-                plugins['test.dll'] = 'different'
+                expected['$PLUGINSDIR/test.dll'] = 'different'
                 with self.assertRaises(SystemExit):
-                    verify_payload('setup.exe', b'app', out)
+                    verify_members('setup.exe', out, expected)
 
 
 if __name__ == '__main__':

@@ -20,13 +20,27 @@ PLUGINS = {
 def verify_payload(setup, binary, output):
     expected = {'$PLUGINSDIR/' + name: sha for name, sha in PLUGINS.items()}
     expected['ROMnomicon.exe'] = digest(binary)
-    listing = subprocess.check_output(['7z.exe', 'l', '-slt', '-ba', setup], text=True)
+    # 7-Zip 26.06 exposes the generated NSIS uninstaller. Its stub varies
+    # with the release, so verify its nested payload separately.
+    verify_members(setup, output, expected, nested='uninstall.exe')
+    verify_members(output / 'uninstall.exe', output / 'unpacked', {
+        '$PLUGINSDIR/System.dll': PLUGINS['System.dll'],
+        '$PLUGINSDIR/nsis_tauri_utils.dll': PLUGINS['nsis_tauri_utils.dll'],
+        '$PLUGINSDIR/LangDLL.dll': '3c8b2629048c118e4fcf80188cbcdaad3a668270e49fd95d2809feccc98fe220',
+    })
+
+
+def verify_members(setup, output, expected, nested=None):
+    listing = subprocess.check_output(['7z.exe', 'l', '-tNSIS', '-slt', '-ba', setup], text=True)
     names = [line[7:].replace('\\', '/') for line in listing.splitlines() if line.startswith('Path = ')]
-    require(sorted(names) == sorted(expected), 'Unreviewed installer members.')
+    allowed = list(expected) + ([nested] if nested else [])
+    require(sorted(names) == sorted(allowed), 'Unexpected NSIS members. Check 7-Zip (26.06) and payload.')
     output.mkdir()
-    subprocess.run(['7z.exe', 'x', '-y', f'-o{output}', setup], check=True)
+    subprocess.run(['7z.exe', 'x', '-tNSIS', '-y', f'-o{output}', setup], check=True)
     actual = {p.relative_to(output).as_posix(): digest(p.read_bytes())
               for p in output.rglob('*') if p.is_file()}
+    if nested:
+        require(actual.pop(nested, None), 'Missing generated uninstaller.')
     require(actual == expected, 'Installer support files or application differ from reviewed inputs.')
 
 

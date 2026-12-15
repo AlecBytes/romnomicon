@@ -12,7 +12,7 @@ Local desktop candidates are for testing. The repository is public and the [brow
 
 ## Prepare a local candidate
 
-Use a clean Git checkout, the [Windows prerequisites](DEVELOPMENT.md#prerequisites) with cargo-deny 0.22.3 and Python 3.11+, plus 7-Zip on PATH (tested with 24.08). Start in a shell without custom Rust flags. From the repository root run the following commands, stopping on any failure.
+Use a clean Git checkout, the [Windows prerequisites](DEVELOPMENT.md#prerequisites) with cargo-deny 0.22.3 and Python 3.11+, plus 7-Zip 26.06 on PATH (needed to inspect the nested NSIS uninstaller). Start in a shell without custom Rust flags. From the repository root run the following commands, stopping on any failure.
 
 ```powershell
 python scripts/test-desktop-source.py
