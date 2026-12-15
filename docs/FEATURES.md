@@ -2,6 +2,12 @@
 
 This is the detailed reference for ROMnomicon's current features, workflows, limitations, and saved data. Load the relevant sections alongside the applicable [architecture](ARCHITECTURE.md) and [testing scenarios](TESTING.md), and update this reference when behavior changes. Start with [AGENTS.md](../AGENTS.md) for task routing and the [decision index](DECISIONS.md) for established choices. The [README](../README.md) provides the app overview; the [developer guide](DEVELOPMENT.md) covers working on the project.
 
+## Help Center
+
+Open **Help** after Settings for Getting Started, or choose **?** beside Help for the current page. Search across the bundled topics, steps and cautions, then select a topic or jump directly to a matching guide. Use Tab to move between controls and Enter or Space to expand and collapse guides. Clear the search to see all topics again.
+
+Help works without a library, a card or an internet connection. Each page guide has an **Open** shortcut using the normal workspace navigation. Library, Saves, ROM Lists and Art need an open library. The web demo uses the same manual with simulated pages. Online artwork searches still require a connection on desktop.
+
 ## Managed master library
 
 If the app cannot load its settings, systems or drives when it starts, Setup and Library show the error with **Try again**. Sizes are shown in decimal units throughout the app (1 GB is 1,000,000,000 bytes), the way card capacities are sold.

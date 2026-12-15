@@ -12,16 +12,15 @@
 <header class="bar"><div class="bar-inner">
   <strong class="brand"><span class="brand-logo" aria-hidden="true"></span><span class="visually-hidden">ROMnomicon</span></strong>
   <nav aria-label="Workspace">
-    <button type="button" [attr.aria-current]="page === 'setup' ? 'page' : null" (click)="pickLibrary()" [disabled]="!!busy">Setup</button>
-    <button type="button" [attr.aria-current]="page === 'library' ? 'page' : null" (click)="showLibrary()" [disabled]="!!busy || !settings.left">Library</button>
-    <button type="button" [attr.aria-current]="page === 'cards' ? 'page' : null" (click)="showCards()" [disabled]="!!busy">SD Cards</button>
-    <button type="button" [attr.aria-current]="page === 'saves' ? 'page' : null" (click)="showSaves()" [disabled]="!!busy || !settings.left">Saves</button>
-    <button type="button" [attr.aria-current]="page === 'compare' ? 'page' : null" (click)="showCompare()" [disabled]="!!busy">Compare</button>
-    <button type="button" [attr.aria-current]="page === 'lists' ? 'page' : null" (click)="showLists()" [disabled]="!!busy || !settings.left">ROM Lists</button>
-    <button type="button" [attr.aria-current]="page === 'art' ? 'page' : null" (click)="showArtworkLibrary()" [disabled]="!!busy || !settings.left">Art</button>
-    <button type="button" [attr.aria-current]="page === 'bios' ? 'page' : null" (click)="showBios()" [disabled]="!!busy">BIOS</button>
-    <button type="button" [attr.aria-current]="page === 'minui' ? 'page' : null" (click)="showMinui()" [disabled]="!!busy">MinUI</button>
-    <button type="button" [attr.aria-current]="page === 'settings' ? 'page' : null" (click)="showSettings()" [disabled]="!!busy">Settings</button>
+    @for (item of pages; track item) {
+      <button type="button" [attr.aria-current]="page === item ? 'page' : null" (click)="openPage(item)"
+        [disabled]="!!busy || (needsLibrary(item) && !settings.left)">{{pageNames[item]}}</button>
+    }
+    <button type="button" [attr.aria-current]="page === 'help' ? 'page' : null" (click)="showHelp()" [disabled]="!!busy">Help</button>
+    @if (page !== 'help') {
+      <button type="button" class="context-help" [attr.aria-label]="'Help for ' + pageNames[page]"
+        [title]="'Help for ' + pageNames[page]" (click)="showHelp(page)" [disabled]="!!busy">?</button>
+    }
   </nav>
 </div></header>
 <main>
@@ -64,6 +63,8 @@
   @if ((page === 'setup' || page === 'library') && !loaded) {
     <p role="status">{{error || busy}}</p>
     @if (error && !busy) { <button type="button" (click)="loadApp()">Try again</button> }
+  } @else if (page === 'help') {
+    <help-center [initial]="helpTopic" [hasLibrary]="!!settings.left" (navigate)="openPage($event)" />
   } @else if (page === 'setup') {
     <managed-library [systems]="systems" [source]="importSource" [preferred]="importEntry" (changed)="libraryChanged()" (activity)="busy=$event" (openLibrary)="showLibrary($event)"></managed-library>
   } @else if (page === 'library') {

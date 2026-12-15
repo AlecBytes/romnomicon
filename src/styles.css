@@ -188,6 +188,17 @@ nav [aria-current=page] {
   color: var(--accent-dark);
 }
 
+nav button.context-help {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 2px solid var(--accent);
+  color: var(--accent-dark);
+  font-weight: bold;
+}
+
 .app-shell.menu-left,
 .app-shell.menu-right {
   grid-template-rows: minmax(0,1fr);
@@ -1790,7 +1801,13 @@ button.stepper-step:not(:disabled) { cursor: pointer; }
 /* The top navigation wraps instead of pushing the page wider than the window. */
 .bar-inner { flex-wrap: wrap; row-gap: 8px; }
 nav { flex-wrap: wrap; min-width: 0; }
-@media (max-width: 980px) { nav button { padding-inline: 8px; } .bar-inner { gap: 12px; } }
+@media (max-width: 1200px) { nav button { padding-inline: 6px; } .bar-inner { gap: 12px; } }
+@media (max-width: 1049px) {
+  help-center :is(button, input, h1) { scroll-margin-top: 72px; }
+}
+@media (max-width: 650px) {
+  help-center :is(button, input, h1) { scroll-margin-top: 240px; }
+}
 .review-summary th, .review-summary td { padding: 9px 10px; }
 .review-systems { min-width: 520px; }
 

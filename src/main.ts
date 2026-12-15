@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectorRef, Component, Injector, OnInit, inject } from '@angular/core';
+import { afterNextRender, viewChild, ChangeDetectorRef, Component, Injector, OnInit, inject } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Backend, DemoMode, NativePlatform } from './backend/backend';
@@ -16,6 +16,8 @@ import { SdCards } from './sd-cards';
 import { GamerSettings } from './gamer-settings';
 import { SaveBackupSettings } from './save-backup-settings';
 import { SavesPage } from './saves-page';
+import { HelpCenter } from './help-center';
+import { needsLibrary, pages, pageNames, Topic, WorkspacePage } from './help-content';
 import { MinuiPage } from './minui-page';
 import {
   driveLetter, ejectCard, firmwareOptions, formatCardCapacity,
@@ -50,7 +52,7 @@ interface ScrapeSetupPrompt {
   linkError?: string;
 }
 
-@Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings, ManagedLibrary, LibraryBrowser, SdCards, GamerSettings, SaveBackupSettings, SavesPage, MinuiPage], templateUrl: './app.html' })
+@Component({ selector: 'rom-curator', imports: [DatePipe, NgTemplateOutlet, RomThumbnail, ScraperAccountSettings, ManagedLibrary, LibraryBrowser, SdCards, GamerSettings, SaveBackupSettings, SavesPage, MinuiPage, HelpCenter], templateUrl: './app.html' })
 class RomCurator implements OnInit {
   private readonly change = inject(ChangeDetectorRef);
   private readonly injector = inject(Injector);
@@ -108,7 +110,38 @@ class RomCurator implements OnInit {
   systems: Systems = [];
   importSource:string|null=null;
   importEntry:string|null=null;
-  page: 'setup' | 'library' | 'cards' | 'saves' | 'compare' | 'lists' | 'art' | 'bios' | 'minui' | 'settings' = 'setup';
+  page: WorkspacePage | 'help' = 'setup';
+  readonly pages = pages;
+  readonly pageNames = pageNames;
+  readonly needsLibrary = needsLibrary;
+  readonly help = viewChild(HelpCenter);
+  helpTopic: Topic = 'start';
+
+  showHelp(topic: Topic = 'start') {
+    if (this.busy) return;
+    if (this.page === 'help') return this.help()?.reset();
+    this.confirmDiscard(() => {
+      this.helpTopic = topic;
+      this.page = 'help';
+      this.focusAfterRender('article-title');
+    });
+  }
+
+  openPage(page: WorkspacePage) {
+    if (this.busy || (needsLibrary(page) && !this.settings.left)) return;
+    switch (page) {
+      case 'setup': return this.pickLibrary();
+      case 'library': return this.showLibrary();
+      case 'cards': return this.showCards();
+      case 'saves': return this.showSaves();
+      case 'compare': return this.showCompare();
+      case 'lists': return this.showLists();
+      case 'art': return this.showArtworkLibrary();
+      case 'bios': return this.showBios();
+      case 'minui': return this.showMinui();
+      case 'settings': return this.showSettings();
+    }
+  }
   librarySystem: string | null = null;
   listArtwork: ListArt = 'boxArt';
   private savedListArtwork: ListArt = 'boxArt';
