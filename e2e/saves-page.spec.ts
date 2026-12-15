@@ -62,7 +62,7 @@ test('lists games first and keeps each gamer\'s divergent histories of one game 
   await expect(technical.getByText('RetroArch/saves/Gambatte/', { exact: false })).toBeVisible();
   await expect(technical).toContainText('Latest SHA-256');
   await detail(page).getByRole('button', { name: 'Open card' }).click();
-  await expect(page.getByRole('navigation', { name: 'Workspace' }).getByRole('button', { name: 'SD Cards' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: 'Workspace' }).getByRole('button', { name: 'SD Cards', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('#card-workspace-title')).toHaveText(RETROID);
 });
 
