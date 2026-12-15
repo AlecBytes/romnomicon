@@ -6,9 +6,11 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from distribution import DEFAULTS, LOGOS, SYSTEMS, git, reviewed_art, source, verify_artwork
+from windows_installer import PLUGINS, verify_payload
 
 
 class DesktopSource(unittest.TestCase):
@@ -22,6 +24,10 @@ class DesktopSource(unittest.TestCase):
             self.assertEqual(z.comment.decode(), self.commit)
             self.assertEqual(z.read('REVISION.txt').decode().strip(), self.commit)
             self.assertIsNone(z.testzip())
+            self.assertIn('src-tauri/installer.nsh', z.namelist())
+            self.assertIn('scripts/windows_installer.py', z.namelist())
+            for notice in ('nsis-3.13', 'nsisdl', 'nsis-utils-MIT', 'tauri-installer-MIT'):
+                self.assertTrue(z.read(f'notices/{notice}.txt'))
             self.assertEqual(len(set(z.namelist())), len(z.namelist()))
             self.assertEqual(sum(k.startswith('Imgs/branding/') for k in z.namelist()), 5)
             self.assertNotIn('.env', z.namelist())
@@ -55,6 +61,37 @@ class DesktopSource(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     verify_artwork(root, self.art)
                 path.unlink()
+
+
+class InstallerPayload(unittest.TestCase):
+    def test_reject_unknown_and_duplicate_members_before_extraction(self):
+        names = ['ROMnomicon.exe', *('$PLUGINSDIR/' + name for name in PLUGINS)]
+        for extra in ('personal.png', 'ROMnomicon.exe', '../outside'):
+            listing = ''.join(f'Path = {name}\n' for name in names + [extra])
+            with patch('subprocess.check_output', return_value=listing), self.assertRaises(SystemExit):
+                verify_payload('setup.exe', b'app', None)
+
+    def test_reject_changed_app_or_plugin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory) / 'payload'
+
+            def extract(*args, **kwargs):
+                (out / '$PLUGINSDIR').mkdir()
+                (out / '$PLUGINSDIR/test.dll').write_bytes(b'plugin')
+                (out / 'ROMnomicon.exe').write_bytes(b'app')
+
+            listing = 'Path = ROMnomicon.exe\nPath = $PLUGINSDIR/test.dll\n'
+            plugins = {'test.dll': hashlib.sha256(b'plugin').hexdigest()}
+            with patch('windows_installer.PLUGINS', plugins), patch('subprocess.run', extract), \
+                    patch('subprocess.check_output', return_value=listing):
+                verify_payload('setup.exe', b'app', out)
+                out = Path(directory) / 'changed-app'
+                with self.assertRaises(SystemExit):
+                    verify_payload('setup.exe', b'different', out)
+                out = Path(directory) / 'changed-plugin'
+                plugins['test.dll'] = 'different'
+                with self.assertRaises(SystemExit):
+                    verify_payload('setup.exe', b'app', out)
 
 
 if __name__ == '__main__':

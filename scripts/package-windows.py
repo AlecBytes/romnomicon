@@ -9,6 +9,7 @@ import io
 import tempfile
 from distribution import materials, revision, source, verify_artwork
 from licenses import TARGET, digest, require
+from windows_installer import build_installer
 
 commit = revision()
 subprocess.run([sys.executable, 'scripts/check-publication.py'], check=True)
@@ -19,6 +20,7 @@ with tempfile.TemporaryDirectory(prefix='rom-build-') as directory:
     with zipfile.ZipFile(io.BytesIO(bundle)) as z:
         z.extractall(root)
     env = os.environ.copy()
+    env['CARGO_TARGET_DIR'] = str(root / 'target')
     require(not env.get('RUSTFLAGS') and not env.get('CARGO_ENCODED_RUSTFLAGS'),
             'Run packaging in a clean shell without Rust flags.')
     flags = [f'--remap-path-prefix={root}=/romnomicon',
@@ -33,19 +35,32 @@ with tempfile.TemporaryDirectory(prefix='rom-build-') as directory:
     verify_artwork(root, artwork)
     files = materials(root, commit, bundle)
     files['ROMnomicon.exe'] = (root / 'target' / TARGET / 'release/ROMnomicon.exe').read_bytes()
+    version, installer = build_installer(root, env, files['ROMnomicon.exe'])
 require(revision() == commit, 'Source changed during build.')
-require(files['ROMnomicon.exe'].startswith(b'MZ'), 'Unexpected Windows executable')
-binary = files['ROMnomicon.exe']
-for content in (binary, binary.replace(b'\0', b'')):
-    require(not re.search(rb'[a-z]:[\\/]+users[\\/]+', content, re.I)
-            and all(str(p).lower().encode() not in content.lower() for p in (root, Path.cwd())),
-            'Local path in executable. Keep private and review compiler path remapping.')
+for binary in (files['ROMnomicon.exe'], installer):
+    require(binary.startswith(b'MZ'), 'Unexpected Windows executable')
+    for content in (binary, binary.replace(b'\0', b'')):
+        require(not re.search(rb'[a-z]:[\\/]+users[\\/]+', content, re.I)
+                and all(str(p).lower().encode() not in content.lower() for p in (root, Path.cwd())),
+                'Local path in executable. Keep private and review compiler path remapping.')
 Path('target').mkdir(exist_ok=True)
-archive = Path('target') / f'ROMnomicon-{commit}-private.zip'
+out = Path(tempfile.mkdtemp(prefix=f'candidate-{commit}-', dir=Path('target').absolute()))
+stem = f'ROMnomicon-v{version}-Windows-x64'
+archive = out / f'{stem}.zip'
 with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as z:
     for name, data in files.items():
         z.writestr(name, data)
 with zipfile.ZipFile(archive) as z:
     require(set(z.namelist()) == set(files) and all(z.read(k) == v for k, v in files.items()),
             'Distribution verification failed.')
-print(archive, digest(archive.read_bytes()))
+artifacts = {k: v for k, v in files.items() if k != 'ROMnomicon.exe'}
+artifacts[f'{stem}-Setup.exe'] = installer
+for name, data in artifacts.items():
+    (out / name).write_bytes(data)
+artifacts[archive.name] = archive.read_bytes()
+sums = ''.join(f'{digest(data)}  {name}\n' for name, data in sorted(artifacts.items()))
+(out / 'SHA256SUMS.txt').write_bytes(sums.encode())
+for line in (out / 'SHA256SUMS.txt').read_text().splitlines():
+    sha, name = line.split('  ')
+    require(digest((out / name).read_bytes()) == sha, 'Candidate checksum mismatch.')
+print(out, sums, sep='\n')
