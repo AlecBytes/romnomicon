@@ -12,5 +12,18 @@
     "windows": [{ "label": "main", "title": "ROMnomicon", "width": 1050, "height": 760, "minWidth": 760, "minHeight": 560 }],
     "security": { "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' blob:" }
   },
-  "bundle": { "active": false }
+  "bundle": {
+    "active": false,
+    "targets": ["nsis"],
+    "useLocalToolsDir": true,
+    "icon": ["icons/icon.ico"],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": {
+        "installMode": "currentUser",
+        "compression": "zlib",
+        "installerHooks": "installer.nsh"
+      }
+    }
+  }
 }

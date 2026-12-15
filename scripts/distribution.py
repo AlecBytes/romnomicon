@@ -68,7 +68,8 @@ def source(commit):
                 continue
             name = item.filename
             require(not name.startswith(LOGOS) and
-                    (name in ROOT_FILES or name == 'reference/rom-reference.sqlite.gz' or
+                    (name == 'src-tauri/installer.nsh' or
+                     name in ROOT_FILES or name == 'reference/rom-reference.sqlite.gz' or
                      (Path(name).suffix.lower() in ALLOWED and '/.env' not in name)),
                     'Unexpected source archive input. Review privately.')
             files[name] = z.read(item)
@@ -112,7 +113,11 @@ def materials(root, commit, bundle):
     for lock, value in inventory['locks'].items():
         require(digest(read(root / lock).encode()) == value, 'Review changed dependencies.')
     sections = [f'ROMnomicon GPL-3.0-only\nRevision {commit}\nSOURCE.zip SHA256 {digest(bundle)}',
-                *(read(root / f) for f in ASSETS), angular, read(root / BASE / 'dependencies.txt')]
+                *(read(root / f) for f in ASSETS), angular, read(root / BASE / 'dependencies.txt'),
+                'Windows Setup: Tauri CLI 2.12.6 NSIS template and nsis-tauri-utils 0.5.3',
+                read(root / BASE / 'tauri-installer-MIT.txt'), read(root / BASE / 'nsis-utils-MIT.txt'),
+                'NSIS 3.13 (zlib), including NSISdl. WebView2 is obtained from Microsoft at setup if missing.',
+                read(root / BASE / 'nsis-3.13.txt'), read(root / BASE / 'nsisdl.txt')]
     return {'NOTICES.txt': '\n\n'.join(sections).encode(), 'SOURCE.zip': bundle,
             'inventory.json': (root / BASE / 'inventory.json').read_bytes(),
             'REVISION.txt': (commit + '\n').encode()}

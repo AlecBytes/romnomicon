@@ -52,6 +52,8 @@ These checks validate the shared UI and the simulated demo only. They do not est
 
 ## Manual test checklists
 
+Use the [Windows installer checklist](../testing/UI/windows-installer-manual-tests.html) on disposable x64 VMs. Record results for the exact candidate separately from CI and retain them with the [release review](DISTRIBUTION.md).
+
 Checklists the owner runs by hand against the Windows executable are interactive HTML files in `testing/UI/`, named `<feature>-manual-tests.html`. [managed-library-manual-tests.html](../testing/UI/managed-library-manual-tests.html) is the reference example. Each checklist:
 
 - is a single self-contained file that opens directly from disk with no build step, server, or network access (inline CSS and JavaScript only);
