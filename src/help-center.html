@@ -1,0 +1,58 @@
+<aside class="panel" aria-labelledby="help-title">
+  <h2 id="help-title">Help Center</h2>
+  <label class="field">Search help
+    <input type="search" placeholder="Try “backup”" [value]="query()" (input)="query.set($any($event.target).value)">
+  </label>
+  <div class="topics">
+    @for (group of results(); track group.name) {
+      <section>
+        <h3 class="muted">{{group.name}}</h3>
+        @for (result of group.results; track result.id) {
+          <button type="button" class="card-nav-row" [attr.aria-current]="topic === result.id ? 'true' : null"
+            (click)="select(result.id)">{{titles[result.id]}}</button>
+          @for (guide of result.guides; track guide.title) {
+            <button type="button" class="card-nav-row match" (click)="select(result.id, guide)">{{guide.title}}</button>
+          }
+        }
+      </section>
+    } @empty {
+      <p role="status">No matching topics. Try a shorter phrase or clear your search.</p>
+      <button type="button" (click)="query.set('')">Clear search</button>
+    }
+  </div>
+</aside>
+<article class="panel" aria-labelledby="article-title">
+  <header>
+    <h1 id="article-title" tabindex="-1">{{titles[topic]}}</h1>
+    @if (shortcut; as page) {
+      <button type="button" class="primary" (click)="navigate.emit(page)"
+        [disabled]="needsLibrary(page) && !hasLibrary()">Open {{titles[page]}}</button>
+    }
+  </header>
+  @if (shortcut && needsLibrary(shortcut) && !hasLibrary()) {
+    <p class="muted">Open a library in Setup to use this page.</p>
+  }
+  <p>{{article.overview}}</p>
+  <section>
+    <h2>Features</h2>
+    <ul>@for (feature of article.features; track feature) { <li>{{feature}}</li> }</ul>
+  </section>
+  <section>
+    <h2>Step-by-step guides</h2>
+    @for (guide of article.guides; track guide.title; let i = $index) {
+      <h3>
+        <button type="button" class="guide" [id]="'guide-' + i" [attr.aria-expanded]="expanded.has(i)"
+          [attr.aria-controls]="'steps-' + i" (click)="toggle(i)">
+          <span aria-hidden="true">{{expanded.has(i) ? '−' : '+'}}</span>{{guide.title}}
+        </button>
+      </h3>
+      <ol [id]="'steps-' + i" [hidden]="!expanded.has(i)">
+        @for (step of guide.steps; track step) { <li>{{step}}</li> }
+      </ol>
+    }
+  </section>
+  <section class="notes">
+    <h2>Things to know</h2>
+    <ul>@for (note of article.notes; track note) { <li>{{note}}</li> }</ul>
+  </section>
+</article>
