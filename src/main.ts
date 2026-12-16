@@ -1,6 +1,7 @@
 import { afterNextRender, viewChild, ChangeDetectorRef, Component, Injector, OnInit, inject } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { version } from '../package.json';
 import { Backend, DemoMode, NativePlatform } from './backend/backend';
 import { provideBackend } from './backend/providers';
 import type {
@@ -59,6 +60,8 @@ class RomCurator implements OnInit {
   private readonly backend = inject(Backend);
   private readonly platform = inject(NativePlatform);
   /** Present only in the web demo build. */
+  readonly appVersion = version;
+  readonly releaseStage = 'Beta';
   readonly demo = inject(DemoMode, { optional: true });
   readonly resizableWindow = this.platform.resizableWindow;
   settings: Settings = { left: null, menu_position: 'top', theme: 'retro-vibes', systems_sidebar_width: 380, window_width: 1050, window_height: 760, bios_folder: null, bios_scan: null, profiles: [], devices: {}, library_display: libraryDisplayDefaults };

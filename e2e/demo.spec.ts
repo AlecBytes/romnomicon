@@ -40,7 +40,8 @@ test('opens on Library under /romnomicon/ with the banner, logos and box art', a
   await openDemo(page);
   expect(new URL(page.url()).pathname).toBe('/romnomicon/');
   const banner = page.getByRole('complementary', { name: 'Demo notice' });
-  await expect(banner).toContainText('Live demo');
+  await expect(banner).toContainText('Live demo \u00b7 Beta');
+  await expect(page.locator('.brand .badge')).toHaveText(/^v\d+\.\d+\.\d+ Beta$/);
   await expect(banner).toContainText('ROMnomicon is an independent ROM library and SD card management application.');
   await expect(banner).toContainText('This interactive demo uses simulated library data and does not distribute ROMs or BIOS files.');
   await expect(banner).toContainText('ROMnomicon is not affiliated with or endorsed by any game publisher or console manufacturer.');
