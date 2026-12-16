@@ -29,6 +29,8 @@ test('navigation filters only the menu and preserves hidden page shortcuts', asy
   const entry = (name: string) => menu.getByRole('button', { name, exact: true });
   await expect(entry('MinUI')).toHaveCount(0);
   await nav(page, 'Settings');
+  await expect(page.getByRole('button', { name: 'Check stored saves' })).toBeEnabled();
+  await idle(page);
   const section = page.getByRole('region', { name: 'Navigation' });
   const choices = section.getByRole('checkbox');
   await expect(choices).toHaveCount(9);
@@ -36,9 +38,11 @@ test('navigation filters only the menu and preserves hidden page shortcuts', asy
   await page.setViewportSize({ width: 390, height: 760 });
   for (const name of ['MinUI', 'Library']) {
     const option = section.getByRole('checkbox', { name, exact: true });
+    await expect(option).toBeEnabled();
     await option.press('Space');
     await idle(page);
     await expect(option).toBeFocused();
+    await expect(option).toBeChecked({ checked: name === 'MinUI' });
   }
   await expect(entry('MinUI')).toBeVisible();
   await expect(entry('Library')).toHaveCount(0);
@@ -66,8 +70,10 @@ test('stale and protected IDs cannot remove Settings or Help', async ({ page }) 
   await page.evaluate(() => localStorage.setItem('romnomicon.demo.hiddenPages',
     JSON.stringify(['obsolete', 'settings', 'help', 'bios'])));
   await page.reload();
-  await idle(page);
+  await expect(page.getByText('368 ROMs in 12 systems')).toBeVisible();
   await nav(page, 'Settings');
+  await expect(page.getByRole('button', { name: 'Check stored saves' })).toBeEnabled();
+  await idle(page);
   await expect(page.getByRole('checkbox', { name: 'BIOS', exact: true })).not.toBeChecked();
   await nav(page, 'Help');
   await expect(page.locator('article')).toBeVisible();
