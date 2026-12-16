@@ -35,6 +35,20 @@ The Rust sources are hand-formatted, not rustfmt-formatted. Do not run `cargo fm
 
 For the Windows x64 build, the Rust target is `x86_64-pc-windows-msvc`.
 
+## Build from a checkout
+
+For a local Windows x64 build, install [the prerequisites](#prerequisites), including the WebView2 Runtime. From PowerShell, run these commands in order and stop if a command fails.
+
+```powershell
+git clone https://github.com/AlecBytes/romnomicon.git
+Set-Location romnomicon
+npm.cmd ci
+npm.cmd --silent run release
+.\target\x86_64-pc-windows-msvc\release\ROMnomicon.exe
+```
+
+The build runs locally. No API credentials or SD card are needed to open the app.
+
 ## Install and validate
 
 The lockfile works with `npm ci` on npm 10.9.2. For lockfile maintenance use npm 11 if npm 10 fails with `edgesOut`. The four `overrides` in `package.json` pin patched development dependencies beyond the ranges used by Angular 21 tooling. Recheck them when upgrading Angular. Review the production package graph and run both builds, unit tests and browser tests before updating the license inventory. Only pinned media, license and notice inputs require a web manifest update.
