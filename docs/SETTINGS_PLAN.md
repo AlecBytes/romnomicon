@@ -12,6 +12,10 @@ The Settings page provides controls for app appearance, Library browsing, artwor
 
 Appearance changes save immediately to the app settings file.
 
+## Navigation
+
+The menu and visibility controls use the same ordered page registry. Settings and Help remain accessible. Restore defaults hides only MinUI. Desktop stores stable IDs in `hidden_pages`. A missing settings file uses fresh defaults, while a missing field in an existing file means all pages are visible. Unknown IDs have no effect.
+
 ## Library
 
 | Setting | Options | Default |

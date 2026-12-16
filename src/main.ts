@@ -18,7 +18,7 @@ import { GamerSettings } from './gamer-settings';
 import { SaveBackupSettings } from './save-backup-settings';
 import { SavesPage } from './saves-page';
 import { HelpCenter } from './help-center';
-import { needsLibrary, pages, pageNames, Topic, WorkspacePage } from './help-content';
+import { configurablePages, defaultHiddenPages, needsLibrary, pages, pageNames, Topic, WorkspacePage } from './help-content';
 import { MinuiPage } from './minui-page';
 import {
   driveLetter, ejectCard, firmwareOptions, formatCardCapacity,
@@ -64,7 +64,7 @@ class RomCurator implements OnInit {
   readonly releaseStage = 'Beta';
   readonly demo = inject(DemoMode, { optional: true });
   readonly resizableWindow = this.platform.resizableWindow;
-  settings: Settings = { left: null, menu_position: 'top', theme: 'retro-vibes', systems_sidebar_width: 380, window_width: 1050, window_height: 760, bios_folder: null, bios_scan: null, profiles: [], devices: {}, library_display: libraryDisplayDefaults };
+  settings: Settings = { left: null, hidden_pages: [...defaultHiddenPages], menu_position: 'top', theme: 'retro-vibes', systems_sidebar_width: 380, window_width: 1050, window_height: 760, bios_folder: null, bios_scan: null, profiles: [], devices: {}, library_display: libraryDisplayDefaults };
   readonly libraryDisplayControls: readonly LibraryDisplayControl[] = [
     { key: 'listingArt', label: 'ROM listing art type', options: libraryRomArtOptions },
     { key: 'detailsArt', label: 'ROM Details art type', options: libraryRomArtOptions },
@@ -114,7 +114,12 @@ class RomCurator implements OnInit {
   importSource:string|null=null;
   importEntry:string|null=null;
   page: WorkspacePage | 'help' = 'setup';
-  readonly pages = pages;
+  readonly configurablePages = configurablePages;
+  readonly defaultHiddenPages = defaultHiddenPages;
+
+  get visiblePages() {
+    return pages.filter(page => page === 'settings' || !this.settings.hidden_pages.includes(page));
+  }
   readonly pageNames = pageNames;
   readonly needsLibrary = needsLibrary;
   readonly help = viewChild(HelpCenter);
@@ -866,6 +871,20 @@ class RomCurator implements OnInit {
       } else {
         this.focusAfterRender('settings-heading');
       }
+    });
+  }
+
+  togglePage(page: WorkspacePage, input: HTMLInputElement) {
+    const show = input.checked;
+    // Keep the saved value until the write succeeds, including on errors.
+    input.checked = !show;
+    return this.saveNavigation(configurablePages.filter(item =>
+      item === page ? !show : this.settings.hidden_pages.includes(item)));
+  }
+
+  saveNavigation(hiddenPages: string[]) {
+    return this.perform('Saving navigation…', async () => {
+      this.settings = await this.backend.call('update_navigation', { hiddenPages });
     });
   }
 

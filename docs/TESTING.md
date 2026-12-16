@@ -34,7 +34,7 @@ The tests cover:
 - automatic backups and retention: opting in, a simulated removal and insertion creating an automatic session, shared and archived refusals, **Back up now**, a cleanup preview keeping pinned and latest versions, cleanup removing versions from the timeline, the automatic-cleanup preview requirement, storage and integrity reports, a narrow window and reset (`e2e/save-automation.spec.ts`);
 - honest native limits;
 - theme changes, Reset demo and reload;
-- independent browser contexts with no browser storage.
+- independent browser contexts, menu visibility across reloads, keyboard toggles, navigation reset and Help shortcuts to hidden pages.
 
 A shared fixture fails any test with:
 

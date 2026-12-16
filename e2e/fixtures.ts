@@ -41,6 +41,12 @@ export async function nav(page: Page, name: string) {
   await page.getByRole('navigation', { name: 'Workspace' }).getByRole('button', { name, exact: true }).click();
 }
 
+export async function enableMinui(page: Page) {
+  await nav(page, 'Settings');
+  await page.getByRole('checkbox', { name: 'MinUI', exact: true }).click();
+  await idle(page);
+}
+
 /** Waits until no busy work is shown in the app shell. */
 export async function idle(page: Page) {
   await expect(page.locator('.app-shell')).toBeVisible();

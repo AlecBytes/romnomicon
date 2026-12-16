@@ -18,7 +18,7 @@ export interface Profile { artworkType?: ListArt; id: string; name: string; entr
 export type MenuPosition = 'top' | 'left' | 'right';
 export type Theme = 'retro-vibes' | 'retro-emo' | 'dark-mode' | 'nintendo-purple' | 'matrix';
 export interface Settings {
-  left: string | null; menu_position: MenuPosition; theme: Theme; systems_sidebar_width: number;
+  left: string | null; menu_position: MenuPosition; hidden_pages: string[]; theme: Theme; systems_sidebar_width: number;
   window_width: number; window_height: number; bios_folder: string | null; bios_scan: BiosScan | null;
   profiles: Profile[]; devices: Record<string, DeviceProfile>; scraper?: ScraperPreferences;
   library_display: LibraryDisplaySettings;

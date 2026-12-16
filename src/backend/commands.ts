@@ -39,6 +39,7 @@ export interface BackendCommands {
   // Settings, appearance and window
   dashboard: Command<void, Settings>;
   system_options: Command<void, Systems>;
+  update_navigation: Command<{ hiddenPages: string[] }, Settings>;
   update_appearance: Command<{ menuPosition: MenuPosition; theme: Theme }, Settings>;
   update_systems_sidebar_width: Command<{ width: number }, Settings>;
   save_window_size: Command<{ width: number; height: number }, Settings>;

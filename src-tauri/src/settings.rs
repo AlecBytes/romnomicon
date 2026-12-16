@@ -54,6 +54,9 @@ pub(crate) struct Settings {
     pub(crate) scanned: u64,
     #[serde(default)]
     pub(crate) menu_position: MenuPosition,
+    // Older files without this field showed every page.
+    #[serde(default)]
+    pub(crate) hidden_pages: Vec<String>,
     #[serde(default)]
     pub(crate) theme: Theme,
     #[serde(default)]
@@ -138,6 +141,7 @@ impl Default for Settings {
             left: None,
             managed: None,scanned:0,
             menu_position: MenuPosition::default(),
+            hidden_pages: vec!["minui".into()],
             theme: Theme::default(),
             library_display: library_display::LibraryDisplay::default(),
             library_last_systems: BTreeMap::new(),
@@ -278,6 +282,18 @@ impl State {
 
 #[tauri::command]
 pub(crate) fn dashboard(state: tauri::State<'_, State>) -> Outcome<Settings> {
+    state.snapshot()
+}
+
+#[tauri::command]
+pub(crate) fn update_navigation(
+    state: tauri::State<'_, State>,
+    hidden_pages: Vec<String>,
+) -> Outcome<Settings> {
+    state.update(|settings| {
+        settings.hidden_pages = hidden_pages;
+        Ok(())
+    })?;
     state.snapshot()
 }
 
@@ -435,6 +451,16 @@ mod tests {
     }
 
     #[test]
+    fn navigation_defaults_only_apply_to_new_profiles() {
+        assert_eq!(Settings::default().hidden_pages, ["minui"]);
+        let legacy: Settings = serde_json::from_str(r#"{"theme":"matrix"}"#).unwrap();
+        assert!(legacy.hidden_pages.is_empty());
+        let bytes = serde_json::to_vec(&legacy).unwrap();
+        let upgraded: Settings = serde_json::from_slice(&bytes).unwrap();
+        assert!(upgraded.hidden_pages.is_empty());
+    }
+
+    #[test]
     fn appearance_sidebar_and_window_preferences_are_saved_and_restored() {
         let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
@@ -456,6 +482,7 @@ mod tests {
                 .update(|settings| {
                     settings.menu_position = menu_position;
                     settings.theme = theme;
+                    settings.hidden_pages = vec!["bios".into()];
                     settings.systems_sidebar_width = 440;
                     settings.window_width = 1280;
                     settings.window_height = 900;
@@ -474,6 +501,7 @@ mod tests {
         assert_eq!(saved.window_width, 1440);
         assert_eq!(saved.window_height, 900);
         let persisted = read_settings(&state.path).unwrap().unwrap();
+        assert_eq!(persisted.hidden_pages, ["bios"]);
         assert_eq!(persisted.window_width, 1440);
         assert_eq!(persisted.window_height, 900);
         drop(state);

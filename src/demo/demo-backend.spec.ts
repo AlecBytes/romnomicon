@@ -64,6 +64,22 @@ describe('demo seed', () => {
 });
 
 describe('DemoBackend', () => {
+  it('persists only navigation across reloads and clears it on demo reset', async () => {
+    const demo = backend();
+    expect((await demo.call('dashboard')).hidden_pages).toEqual(['minui']);
+    try {
+      await demo.call('update_appearance', { menuPosition: 'left', theme: 'matrix' });
+      const saved = await demo.call('update_navigation', { hiddenPages: ['bios'] });
+      expect(saved.theme).toBe('matrix');
+      const reloaded = await backend().call('dashboard');
+      expect(reloaded.hidden_pages).toEqual(['bios']);
+      expect(reloaded.menu_position).toBe('top');
+    } finally {
+      demo.reset();
+    }
+    expect((await backend().call('dashboard')).hidden_pages).toEqual(['minui']);
+  });
+
   it('rejects commands it does not simulate instead of pretending to succeed', async () => {
     const call = backend().call as (command: string, args?: unknown) => Promise<unknown>;
     await expect(call.call(backend(), 'format_drive', {})).rejects.toBe('format_drive is not available in the ROMnomicon demo.');
