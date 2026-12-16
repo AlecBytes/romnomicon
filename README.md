@@ -51,15 +51,20 @@ Keep one master library on your PC and choose what goes on each handheld. Make a
 
 ## Download and installation
 
-**[Windows x64 public beta v1.3.0](https://github.com/AlecBytes/romnomicon/releases/tag/v1.3.0)** is available as a portable ZIP. The Setup installer is still in testing. [Send feedback or report a bug](https://github.com/AlecBytes/romnomicon/issues/new).
+**[Download the Windows x64 public beta](https://github.com/AlecBytes/romnomicon/releases)** as a portable ZIP. The Windows installer will be available in a future release. [Send feedback or report a bug](https://github.com/AlecBytes/romnomicon/issues/new).
 
-1. Download `ROMnomicon-v1.3.0-Windows-x64.zip` and `SHA256SUMS.txt` from the release assets.
-2. In PowerShell, run `Get-FileHash .\ROMnomicon-v1.3.0-Windows-x64.zip -Algorithm SHA256` in the download folder. Continue only if the hash matches the ZIP's entry in `SHA256SUMS.txt`.
+1. Under **Assets** on the newest release, download the file ending in `-Windows-x64.zip` and its accompanying `SHA256SUMS.txt`.
+2. Open PowerShell in the download folder and run the command below. Find the ZIP you just downloaded by its filename. Continue only if its hash matches the entry for that exact filename in `SHA256SUMS.txt`.
+
+   ```powershell
+   Get-FileHash .\ROMnomicon-v*-Windows-x64.zip -Algorithm SHA256 | Format-List Path, Hash
+   ```
+
 3. Make sure the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) is installed. Extract the ZIP to a new folder and run `ROMnomicon.exe`. The beta is unsigned, so Windows may show an unknown publisher warning.
 
 Keep your library outside the app folder. Before upgrading, back up your data and close ROMnomicon. Use the same Windows account to keep your settings and personal MinUI media. If you later switch to Setup, leave **Delete app data** unchecked when uninstalling to preserve them.
 
-The Windows ZIP includes `SOURCE.zip` and license notices. The [release assets](https://github.com/AlecBytes/romnomicon/releases/tag/v1.3.0) also include the matching source and `NOTICES.txt`. Use that source to reproduce the release's generic system artwork. A [build from a Git checkout](docs/DEVELOPMENT.md#build-from-a-checkout) uses the original console logos. Both use generic MinUI defaults.
+The Windows ZIP includes `SOURCE.zip` and license notices. The [release assets](https://github.com/AlecBytes/romnomicon/releases) also include the matching source and `NOTICES.txt`. Use that source to reproduce the release's generic system artwork. A [build from a Git checkout](docs/DEVELOPMENT.md#build-from-a-checkout) uses the original console logos. Both use generic MinUI defaults.
 
 ## Getting started
 

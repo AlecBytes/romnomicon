@@ -38,7 +38,7 @@ Keep numeric tags such as `v1.3.1` and `v1.4.0`. Public Beta describes product m
 - [ ] Keep [v1.3.0](https://github.com/AlecBytes/romnomicon/releases/tag/v1.3.0) and its assets intact. Never rebuild published files for a metadata change.
 - [ ] Once [#52](https://github.com/AlecBytes/romnomicon/issues/52), VM review and exact owner approval are complete, publish manually. Select **Set as a pre-release** and title the release `ROMnomicon vX.Y.Z – Public Beta`. For GitHub CLI use `gh release create` with `--prerelease --verify-tag` against the reviewed numeric tag and attach the approved files and notes.
 - [ ] Verify the published release shows **Pre-release**. While signed out, check source, notices and checksums and verify both public downloads against the approved hashes. Use versioned URLs or the [release list](https://github.com/AlecBytes/romnomicon/releases). GitHub's latest stable release may be absent or outdated.
-- [ ] Only then switch the README headline and the AlecBytes/portfolio download button to the verified versioned Setup asset. Keep the portable link secondary and test both links. Leave demo deployment unchanged.
+- [ ] When Setup first ships, replace the README's installer availability note with Setup instructions and keep portable instructions secondary. Keep README download links pointed at the release list across versions. Switch the AlecBytes/portfolio download button to the verified versioned Setup asset and test both download paths. Leave demo deployment unchanged.
 
 ## License review
 
