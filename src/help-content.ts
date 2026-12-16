@@ -4,6 +4,9 @@ export const pageNames = {
 };
 export type WorkspacePage = keyof typeof pageNames;
 export const pages = Object.keys(pageNames) as WorkspacePage[];
+export const configurablePages = pages.filter(page => page !== 'settings');
+export const defaultHiddenPages: WorkspacePage[] = ['minui'];
+
 export function needsLibrary(page: WorkspacePage) {
   return ['library', 'lists', 'saves', 'art'].includes(page);
 }
@@ -184,7 +187,7 @@ export const articles: Record<Topic, Article> = {
       'Placement depends on firmware and system support. MinUI uses case-sensitive Bios paths. Conflicting files are preserved.'],
   },
   minui: {
-    overview: 'Prepare a registered Miyoo Mini Plus or Mini Flip card from your own MinUI release, then maintain its tools and appearance.',
+    overview: 'To show MinUI in the menu, check MinUI under Settings → Navigation. Prepare a registered Miyoo Mini Plus or Mini Flip card from your own MinUI release, then maintain its tools and appearance.',
     features: ['Reusable local releases', 'Reviewed installation and first boot', 'Tools, menu images, maps, boot logos and shortcuts'],
     guides: [
       guide('Install and finish the first boot',
@@ -214,6 +217,10 @@ export const articles: Record<Topic, Article> = {
         'Under Display, select Menu position and Theme. Changes save immediately. Side menus return to the top on narrow screens.',
         'On desktop enter width and height and choose Apply size, use Save Size after resizing or choose Reset to default.',
         'Under Library choose artwork separately for listings and details. Use Reset Library settings to restore defaults.'),
+      guide('Customize navigation',
+        'In Settings under Navigation, check a page to show it in the menu or uncheck it to hide it. Settings and Help always stay visible.',
+        'If a page is missing, open its Help article and use its Open button. Hiding a page keeps its data and shortcuts intact.',
+        'Choose Restore defaults to show every page except MinUI. Upgrades keep the previous menu.'),
       guide('Check reference data and artwork preferences',
         'Under ROM reference database, inspect versions and supported systems. Identification works offline using installed data.',
         'Under Artwork Scraper choose provider, default artwork type and region. Choose Save artwork preferences. Use Test connection to diagnose a configured ScreenScraper account.'),

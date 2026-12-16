@@ -2,6 +2,7 @@ import catalogueJson from '../../core/src/system-folders.json';
 import librarySeedJson from './seed/library.json';
 import scenarioSeedJson from './seed/scenario.json';
 import type { CardRecord, DeviceProfile, FirmwareDetection } from '../cards-shared';
+import { defaultHiddenPages } from '../help-content';
 import type { Profile, ReferenceStatus, Settings } from '../backend/contracts';
 import { assertValidSeed } from './seed-validate';
 import type { DemoCardGamer, DemoGamerCatalog } from './demo-gamers';
@@ -87,7 +88,7 @@ export function nowIso() {
 
 /**
  * The complete simulated world. It is rebuilt from the seed on construction and
- * on `reset()`, and never persisted, so every page load and tab starts fresh.
+ * on `reset()`. DemoBackend restores menu visibility separately on load.
  */
 export class DemoState {
   entries: DemoEntry[] = [];
@@ -139,7 +140,7 @@ export class DemoState {
     this.mappings.clear();
     this.importSources = scenario.importSources;
     this.bios = scenario.bios;
-    this.settings = { ...scenario.settings, bios_folder: null, bios_scan: null };
+    this.settings = { ...scenario.settings, hidden_pages: [...defaultHiddenPages], bios_folder: null, bios_scan: null };
     this.devices = scenario.devices;
     this.lists = scenario.lists.map(list => ({
       id: list.id, name: list.name, artworkType: list.artworkType,

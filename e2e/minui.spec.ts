@@ -1,7 +1,8 @@
-import { expect, nav, openDemo, test } from './fixtures';
+import { enableMinui, expect, nav, openDemo, test } from './fixtures';
 
 test('keeps the selected boot logo when reopening MinUI', async ({ page }) => {
   await openDemo(page);
+  await enableMinui(page);
   await nav(page, 'MinUI');
   await page.getByRole('button', { name: 'Add images…' }).click();
   const choices = page.getByRole('list', { name: 'Boot logos' }).getByRole('radio');
@@ -16,6 +17,7 @@ test('keeps the selected boot logo when reopening MinUI', async ({ page }) => {
 
 test('sets up a MinUI card from the kit, reviewing each step before it writes', async ({ page }) => {
   await openDemo(page);
+  await enableMinui(page);
   await nav(page, 'MinUI');
   // The rail shows what is still needed: the card is chosen, the release is not.
   await expect(page.locator('#minui-kit-status')).toHaveText('Needed: Import a MinUI release');
@@ -150,6 +152,7 @@ test('sets up a MinUI card from the kit, reviewing each step before it writes', 
 
 test('reuses saved menu images', async ({ page }) => {
   await openDemo(page);
+  await enableMinui(page);
   await nav(page, 'MinUI');
   await expect(page.getByRole('button', { name: 'Choose a saved image for Collections.png' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Choose image for Recently Played.png' }).click();
@@ -171,6 +174,7 @@ test('reuses saved menu images', async ({ page }) => {
 
 test('after an install, guides the first boot and then opens Compare with the card', async ({ page }) => {
   await openDemo(page);
+  await enableMinui(page);
   await nav(page, 'MinUI');
   await page.getByRole('button', { name: 'Import MinUI folder…' }).click();
   await page.getByRole('button', { name: 'Review install…' }).click();
@@ -188,6 +192,7 @@ test('after an install, guides the first boot and then opens Compare with the ca
 
 test('a card ejected for its first boot must be back before Continue', async ({ page }) => {
   await openDemo(page);
+  await enableMinui(page);
   await nav(page, 'MinUI');
   await page.getByRole('button', { name: 'Import MinUI folder…' }).click();
   await page.getByRole('button', { name: 'Review install…' }).click();

@@ -96,10 +96,11 @@ function fail(message: string): never {
 
 const titleOf = (system: string) => systemById.get(system)?.label ?? system;
 
+const navigationKey = 'romnomicon.demo.hiddenPages';
+
 /**
  * Browser-only backend for the web demo. Every command acts on an in-memory
- * `DemoState` built from the JSON seed; nothing touches disks, storage or
- * accounts. Commands without a simulation reject explicitly.
+ * `DemoState` built from the JSON seed. Only menu visibility uses browser storage. Commands without a simulation reject explicitly.
  */
 export class DemoBackend extends Backend {
   private session: Session | null = null;
@@ -120,6 +121,10 @@ export class DemoBackend extends Backend {
     private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
   ) {
     super();
+    try {
+      const saved = JSON.parse(localStorage.getItem(navigationKey) ?? 'null');
+      if (Array.isArray(saved)) state.settings.hidden_pages = saved.filter(id => typeof id === 'string');
+    } catch { /* Storage unavailable or invalid. Keep seed defaults. */ }
     this.gamers = new DemoGamers(state);
     this.saveBackups = new DemoSaveBackups(state, this.gamers);
     this.savesLibrary = new DemoSavesLibrary(state, this.gamers);
@@ -171,6 +176,7 @@ export class DemoBackend extends Backend {
     this.automation.reset();
     this.minui.reset();
     this.state.reset();
+    try { localStorage.removeItem(navigationKey); } catch { /* Storage unavailable. */ }
   }
 
   async call<K extends CommandName>(command: K, ...[args]: CallArgs<K>): Promise<ResultOf<K>> {
@@ -367,6 +373,12 @@ export class DemoBackend extends Backend {
     // ----- Settings, appearance and window -----
     dashboard: () => this.settingsView(),
     system_options: () => systemCatalogue.map(system => [system.id, system.label, system.aliases] as [string, string, string[]]),
+    update_navigation: ({ hiddenPages }) => {
+      this.state.settings.hidden_pages = [...hiddenPages];
+      try { localStorage.setItem(navigationKey, JSON.stringify(hiddenPages)); }
+      catch { /* Keep this tab usable when browser storage is blocked. */ }
+      return this.settingsView();
+    },
     update_appearance: ({ menuPosition, theme }) => {
       this.state.settings.menu_position = menuPosition;
       this.state.settings.theme = theme;

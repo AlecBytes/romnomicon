@@ -214,7 +214,7 @@ test('theme changes apply, and Reset demo and reload restore the sample state', 
   await expect(page.locator('.app-shell')).toHaveAttribute('data-theme', 'retro-vibes');
 });
 
-test('separate browser contexts never share changes or use browser storage', async ({ browser }) => {
+test('theme changes stay isolated between browser contexts and use no browser storage', async ({ browser }) => {
   const first = await browser.newContext();
   const second = await browser.newContext();
   const [a, b] = [await first.newPage(), await second.newPage()];

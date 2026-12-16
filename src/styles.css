@@ -317,6 +317,11 @@ main {
   gap: 8px;
 }
 
+.settings-options.navigation-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  margin-block: 14px;
+}
+
 .theme-options {
   padding-top: 14px;
 }

@@ -8,7 +8,7 @@ ROMnomicon is a local Windows desktop app for organizing ROM lists and maintaini
 
 ROMnomicon is currently in public beta. Core features are available, but the application is still undergoing active development and compatibility testing. [Feedback and bug reports](https://github.com/AlecBytes/romnomicon/issues/new) are welcome.
 
-**[Download Beta for Windows x64 — portable ZIP (v1.3.0)](https://github.com/AlecBytes/romnomicon/releases/download/v1.3.0/ROMnomicon-v1.3.0-Windows-x64.zip)** | **[Try the live web demo](https://www.alecbytes.com/romnomicon-demo)** (also at [alecbytes.github.io/romnomicon-demo](https://alecbytes.github.io/romnomicon-demo/)). It runs the same interface in your browser with a sample library and SD cards. It uses fictional games and original covers. Changes reset on refresh. The banner links to the [matching source](https://www.alecbytes.com/romnomicon-demo/SOURCE.zip) and [license notices](https://www.alecbytes.com/romnomicon-demo/NOTICES.txt). See [web demo data](docs/DEMO_DATA.md) and [deployment](docs/DEPLOYMENT.md).
+**[Download Beta for Windows x64 — portable ZIP (v1.3.0)](https://github.com/AlecBytes/romnomicon/releases/download/v1.3.0/ROMnomicon-v1.3.0-Windows-x64.zip)** | **[Try the live web demo](https://www.alecbytes.com/romnomicon-demo)** (also at [alecbytes.github.io/romnomicon-demo](https://alecbytes.github.io/romnomicon-demo/)). It runs the same interface in your browser with a sample library and SD cards. It uses fictional games and original covers. Only menu visibility survives a refresh. **Reset demo** clears it too. The banner links to the [matching source](https://www.alecbytes.com/romnomicon-demo/SOURCE.zip) and [license notices](https://www.alecbytes.com/romnomicon-demo/NOTICES.txt). See [web demo data](docs/DEMO_DATA.md) and [deployment](docs/DEPLOYMENT.md).
 
 ## Features
 
@@ -24,7 +24,7 @@ ROMnomicon is currently in public beta. Core features are available, but the app
 - **MinUI card setup:** Import your MinUI release, collections, images, map.txt files and boot logos once, then install MinUI on a Miyoo Mini Plus or Mini Flip card, choose which tools stay enabled, and set a boot logo and fast-forward shortcuts. Every step is previewed before it writes.
 - **Card maintenance:** Preview and confirm removal of unlisted ROMs, then safely eject the card or reader.
 - **Gamers and save backups:** Keep family members' game progress apart with local gamer profiles, and back up a card's saves and states into versioned, deduplicated per-gamer history after reviewing exactly what will be copied. Browse every gamer's history on the Saves page with version timelines, notes, pins and safe export, and restore a reviewed version to a compatible card after backing up what it replaces. Opt-in automatic backups run when a card is connected, and a retention policy keeps history in check. Backup scans are read-only. A confirmed restore writes to the selected card.
-- **Appearance:** Choose five pixel-styled themes, top or side navigation, and remembered window dimensions.
+- **Appearance:** Choose five pixel-styled themes, top or side navigation, visible menu pages, and remembered window dimensions.
 
 See the [feature reference](docs/FEATURES.md) for detailed workflows, supported BIOS placement rules, and current limitations.
 

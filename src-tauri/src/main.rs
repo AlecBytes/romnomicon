@@ -105,6 +105,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             settings::dashboard,
             settings::update_appearance,
+            settings::update_navigation,
             settings::update_systems_sidebar_width,
             settings::save_window_size,
             settings::apply_window_size,

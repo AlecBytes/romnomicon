@@ -1,7 +1,8 @@
-import { expect, idle, nav, openDemo, test } from './fixtures';
+import { enableMinui, expect, idle, nav, openDemo, test } from './fixtures';
 
 test('contextual help and page shortcuts round-trip through the workspace', async ({ page }) => {
   await openDemo(page);
+  await enableMinui(page);
   const readyButtons: Record<string, string> = {
     Setup: 'Refresh status', Library: 'Verify files', 'SD Cards': 'Refresh', Saves: 'Refresh', MinUI: 'Refresh', Settings: 'Check stored saves',
   };
@@ -20,6 +21,56 @@ test('contextual help and page shortcuts round-trip through the workspace', asyn
     await expectPage(name);
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
+});
+
+test('navigation filters only the menu and preserves hidden page shortcuts', async ({ page }) => {
+  await openDemo(page);
+  const menu = page.getByRole('navigation', { name: 'Workspace' });
+  const entry = (name: string) => menu.getByRole('button', { name, exact: true });
+  await expect(entry('MinUI')).toHaveCount(0);
+  await nav(page, 'Settings');
+  const section = page.getByRole('region', { name: 'Navigation' });
+  const choices = section.getByRole('checkbox');
+  await expect(choices).toHaveCount(9);
+  await expect(section.getByRole('checkbox', { name: /Settings|Help/ })).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 760 });
+  for (const name of ['MinUI', 'Library']) {
+    const option = section.getByRole('checkbox', { name, exact: true });
+    await option.press('Space');
+    await idle(page);
+    await expect(option).toBeFocused();
+  }
+  await expect(entry('MinUI')).toBeVisible();
+  await expect(entry('Library')).toHaveCount(0);
+  expect(await section.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(await section.evaluate(el => el.clientWidth));
+  await page.reload();
+  await expect(page.getByText('368 ROMs in 12 systems')).toBeVisible();
+  await expect(entry('Library')).toHaveCount(0);
+  await expect(entry('MinUI')).toBeVisible();
+  await nav(page, 'Help for Library');
+  await page.getByRole('button', { name: 'Open Library', exact: true }).click();
+  await expect(page.getByText('368 ROMs in 12 systems')).toBeVisible();
+  await nav(page, 'Settings');
+  await page.getByRole('radio', { name: 'Matrix' }).click();
+  await idle(page);
+  await section.getByRole('button', { name: 'Restore defaults' }).click();
+  await idle(page);
+  await expect(entry('Library')).toBeVisible();
+  await expect(entry('MinUI')).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Matrix' })).toBeChecked();
+  await expect(entry('Help')).toBeEnabled();
+});
+
+test('stale and protected IDs cannot remove Settings or Help', async ({ page }) => {
+  await openDemo(page);
+  await page.evaluate(() => localStorage.setItem('romnomicon.demo.hiddenPages',
+    JSON.stringify(['obsolete', 'settings', 'help', 'bios'])));
+  await page.reload();
+  await idle(page);
+  await nav(page, 'Settings');
+  await expect(page.getByRole('checkbox', { name: 'BIOS', exact: true })).not.toBeChecked();
+  await nav(page, 'Help');
+  await expect(page.locator('article')).toBeVisible();
 });
 
 test('contextual help respects the unsaved list prompt', async ({ page }) => {
