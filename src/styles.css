@@ -149,8 +149,9 @@ html:has(.app-shell:not(.menu-left):not(.menu-right)) {
 
 .brand {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 2px;
   font-size: 17px;
   letter-spacing: -.025em;
   white-space: nowrap;

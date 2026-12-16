@@ -31,7 +31,14 @@ Extract `SOURCE.zip` into an empty folder. Check `REVISION.txt` against the cand
 2. **Portable ZIP** requires WebView2 already installed. Extract into a fresh directory. Both downloads are unsigned and may trigger SmartScreen. Verify checksums before running.
 3. Close ROMnomicon before changing versions. Use the same Windows account, keep managed libraries outside the application directory and leave the uninstall data deletion box clear. Both formats share the existing `local.romcurator.desktop` data. Keep private credentials separate and back up personal files before upgrading.
 
-Once [#52](https://github.com/AlecBytes/romnomicon/issues/52), VM review and exact owner approval are complete, publish manually. Verify both public downloads against the approved hashes. Only then switch the README headline and the AlecBytes/portfolio download button to the verified versioned Setup asset. Keep the portable link secondary and test both links. Leave demo deployment unchanged.
+## Manual publication
+
+Keep numeric tags such as `v1.3.1` and `v1.4.0`. Public Beta describes product maturity. It requires no tag suffix, separate channel or major version change. The owner decides when beta ends.
+
+- [ ] Keep [v1.3.0](https://github.com/AlecBytes/romnomicon/releases/tag/v1.3.0) and its assets intact. Never rebuild published files for a metadata change.
+- [ ] Once [#52](https://github.com/AlecBytes/romnomicon/issues/52), VM review and exact owner approval are complete, publish manually. Select **Set as a pre-release** and title the release `ROMnomicon vX.Y.Z – Public Beta`. For GitHub CLI use `gh release create` with `--prerelease --verify-tag` against the reviewed numeric tag and attach the approved files and notes.
+- [ ] Verify the published release shows **Pre-release**. While signed out, check source, notices and checksums and verify both public downloads against the approved hashes. Use versioned URLs or the [release list](https://github.com/AlecBytes/romnomicon/releases). GitHub's latest stable release may be absent or outdated.
+- [ ] Only then switch the README headline and the AlecBytes/portfolio download button to the verified versioned Setup asset. Keep the portable link secondary and test both links. Leave demo deployment unchanged.
 
 ## License review
 
