@@ -1,6 +1,6 @@
 # General ROM system folder recognition
 
-**Status: Implemented resolver design.** The filename is retained for existing links. Historical card observations below are not instructions to modify live media. See [current comparison behavior](FEATURES.md#compare-and-copy) and [card architecture](ARCHITECTURE.md#card-operations).
+**Status: Implemented resolver design.** The filename is retained for existing links. Historical card observations below are not instructions to modify live media. See [current comparison behavior](features/compare.md#compare-and-copy) and [card architecture](architecture/card-operations.md#card-operations).
 
 ## Goal
 

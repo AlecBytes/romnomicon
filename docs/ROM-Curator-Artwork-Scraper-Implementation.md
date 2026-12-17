@@ -1,6 +1,6 @@
 # ROMnomicon — Native Artwork Scraper
 
-**Document role: Historical implementation and provider design.** Current managed artwork lives under the library's `.romnomicon/artwork`, keyed by entry ID and media type; the app-data/path-keyed store described below is superseded. Compare now has its own transfer artwork choice. Read [current artwork behavior](FEATURES.md#scrape-library-artwork), [architecture](ARCHITECTURE.md#artwork), and the [transfer options design](plans/compare-artwork-transfer-options.md) before using this background.
+**Document role: Historical implementation and provider design.** Current managed artwork lives under the library's `.romnomicon/artwork`, keyed by entry ID and media type; the app-data/path-keyed store described below is superseded. Compare now has its own transfer artwork choice. Read [current artwork behavior](features/artwork.md#scrape-library-artwork), [architecture](architecture/artwork.md#artwork), and the [transfer options design](plans/compare-artwork-transfer-options.md) before using this background.
 
 **Status:** V1.0–V1.2 implemented. The credential setup described below is historical. Live ScreenScraper uses approved ROMnomicon developer credentials from the [local `.env` file](DEVELOPMENT.md#configure-screenscraper).
 **Stack:** Angular + Tauri + Rust

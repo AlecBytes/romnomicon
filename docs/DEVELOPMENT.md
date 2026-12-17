@@ -9,7 +9,7 @@ For app behavior, read the [feature reference](FEATURES.md). See the [architectu
 ## Project layout
 
 - `src/`: Angular presentation, styles, and bundled theme assets.
-- `src/backend/`: the typed backend contracts the UI injects, plus the Tauri adapters (`tauri-*.ts`), the only frontend files allowed to import Tauri ([boundary](ARCHITECTURE.md#frontend-backend-boundary)).
+- `src/backend/`: the typed backend contracts the UI injects, plus the Tauri adapters (`tauri-*.ts`), the only frontend files allowed to import Tauri ([boundary](architecture/frontend-backend-boundary.md#frontend-backend-boundary)).
 - `src/demo/`: the browser-only demo backend, its JSON seed data and its unit tests ([web demo data](DEMO_DATA.md)).
 - `tools/demo-seed/`: generators for the fictional demo catalogue and generic system pictograms.
 - `src-tauri/`: desktop integration, native dialogs, persistence, and artwork provider clients. `main.rs` only sets up the app and registers commands; commands live by subsystem in `settings.rs` (settings, shared `State`, appearance and window), `cards.rs`, `transfer.rs` (copy previews, copies and unlisted ROM removal), `lists.rs`, `mappings.rs`, `bios_commands.rs`, `managed.rs`, `compare.rs`, `gamers.rs` and the `saves*.rs` modules. Shared helpers: `blocking` in `main.rs` runs a command body off the window thread, `jobs.rs` holds the self-clearing single-job slot used for cancellable jobs, `fsutil.rs` writes settings files atomically, and `shell.rs` opens folders and links.

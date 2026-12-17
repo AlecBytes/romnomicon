@@ -1,6 +1,6 @@
 # Settings
 
-**Status: Implemented settings specification.** Despite the filename, this describes settings behavior rather than a pending implementation request. Use [Features](FEATURES.md#settings) for the maintained behavior summary and [architecture](ARCHITECTURE.md#persistence) for storage boundaries.
+**Status: Implemented settings specification.** Despite the filename, this describes settings behavior rather than a pending implementation request. Use [Features](features/settings.md#settings) for the maintained behavior summary and [architecture](architecture/persistence.md#persistence) for storage boundaries.
 
 The Settings page provides controls for app appearance, Library browsing, artwork scraping, and the master ROM and BIOS library locations.
 

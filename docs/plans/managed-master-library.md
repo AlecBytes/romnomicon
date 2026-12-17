@@ -1,6 +1,6 @@
 ﻿# Managed master ROM library implementation plan
 
-**Status: Historical implementation plan; managed-library operation is implemented with later changes.** User-imported DATs and DAT-import IPC described below were superseded by the developer-built bundled reference database. This plan does not establish that every proposed control shipped. Use [Features](../FEATURES.md#managed-master-library), [architecture](../ARCHITECTURE.md#library-and-import-flow), and the [reference-data workflow](../REFERENCE_DATA.md) for current behavior.
+**Status: Historical implementation plan; managed-library operation is implemented with later changes.** User-imported DATs and DAT-import IPC described below were superseded by the developer-built bundled reference database. This plan does not establish that every proposed control shipped. Use [Features](../features/managed-library.md#managed-master-library), [architecture](../architecture/library-import.md#library-and-import-flow), and the [reference-data workflow](../REFERENCE_DATA.md) for current behavior.
 
 ROMnomicon will use one active, portable managed library. Users can create it empty, open an existing library, or populate it through a reviewed, copy-only import. Lists will select managed launch entries exclusively. **Import from SD** will use the same importer as other sources. Activate managed-only operation after onboarding, recovery, and the existing card workflows pass integration tests.
 
