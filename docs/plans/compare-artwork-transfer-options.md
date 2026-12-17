@@ -1,6 +1,6 @@
 # Compare artwork transfer options
 
-**Status: Implemented in the current working tree; retained as design and acceptance context.** This notice does not claim release or physical-media validation. The introductory description of the previous list-only behavior is historical. See [current Compare behavior](../FEATURES.md#compare-and-copy), [artwork architecture](../ARCHITECTURE.md#artwork), and [testing](../TESTING.md#artwork).
+**Status: Implemented in the current working tree; retained as design and acceptance context.** This notice does not claim release or physical-media validation. The introductory description of the previous list-only behavior is historical. See [current Compare behavior](../features/compare.md#compare-and-copy), [artwork architecture](../architecture/artwork.md#artwork), and [testing](../TESTING.md#artwork).
 
 ## Outcome
 

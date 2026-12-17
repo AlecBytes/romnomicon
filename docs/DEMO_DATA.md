@@ -1,6 +1,6 @@
 # Web demo data
 
-The browser demo (epic #9) runs the shared Angular UI against `DemoBackend` in `src/demo/`, an in-memory implementation of the [frontend backend boundary](ARCHITECTURE.md#frontend-backend-boundary). This page covers its seed data and simulation rules. Status: the backend and seed are implemented (issue #11), and so is the demo build with its banner and reset control (issue #12; run it with `npm.cmd run start:demo`, see [development](DEVELOPMENT.md#web-demo)). Automated browser tests and deployment are issues #13 and #14.
+The browser demo (epic #9) runs the shared Angular UI against `DemoBackend` in `src/demo/`, an in-memory implementation of the [frontend backend boundary](architecture/frontend-backend-boundary.md#frontend-backend-boundary). This page covers its seed data and simulation rules. Status: the backend and seed are implemented (issue #11), and so is the demo build with its banner and reset control (issue #12; run it with `npm.cmd run start:demo`, see [development](DEVELOPMENT.md#web-demo)). Automated browser tests and deployment are issues #13 and #14.
 
 ## Rules
 
@@ -61,7 +61,7 @@ The seeded scenario has four cards:
 
 ## Simulated behavior
 
-- **Compare** follows [card operations](ARCHITECTURE.md#card-operations).
+- **Compare** follows [card operations](architecture/card-operations.md#card-operations).
   - Matching uses exact filenames per canonical system, regardless of subfolder.
   - A list source has one row per listed title; other sources have one row per name across both sides.
   - Capabilities come from the endpoint kinds, and the managed library is never a write target.

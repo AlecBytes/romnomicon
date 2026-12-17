@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented (2026-11-30): phases 1 and 2 (the SD Cards page, local card registry and Compare handoff) and phase 3 (generalized Compare). The [feature reference](FEATURES.md#compare-and-copy) describes current behavior. The owner reported the manual tests for all three phases passing on 2026-11-30; the phase 3 steps are in the [Compare endpoint checklist](../testing/UI/compare-endpoints-manual-tests.html).
+Implemented (2026-11-30): phases 1 and 2 (the SD Cards page, local card registry and Compare handoff) and phase 3 (generalized Compare). The [feature reference](features/compare.md#compare-and-copy) describes current behavior. The owner reported the manual tests for all three phases passing on 2026-11-30; the phase 3 steps are in the [Compare endpoint checklist](../testing/UI/compare-endpoints-manual-tests.html).
 
 Open items:
 
