@@ -24,7 +24,7 @@ Open **MinUI** to set up a registered card for the **Miyoo Mini Plus** or **Miyo
   - **File format** opens a short explanation with an example: one game per line, the exact file name, a tab, then the name to show. A name starting with `.` hides the game.
   - **Save copy…** writes `<folder name> map.txt` into a folder you choose and never replaces an existing file. A popup then shows where it was saved, with **Open containing folder**, which opens that folder in File Explorer.
   - **Upload…** takes a UTF-8 file with at least one `file<TAB>name` line. **Reset** returns to the built-in file.
-- **Extra tools** (hidden for now) lists tools the release does not include for the chosen device. It was hidden on 2026-12-09 when MinPoke, its only built-in tool, was removed because it will become an mGBA ROM. Tools added earlier are still installed.
+- **Extra tools** (hidden for now) lists tools the release does not include for the chosen device. It was hidden on 2026-12-09 when MinPoke, its only built-in tool, was removed as part of a planned move to an mGBA ROM. Tools added earlier are still installed.
   - **Add tool…** adds any other tool from its `<Name>.pak` folder, which must contain `launch.sh` and be at most 64 MB. A name that comes with MinUI, or one already in the kit, is refused. A new tool starts ticked under **Tools**.
   - **Load new version…** replaces a tool's copy. **Reset** returns to the built-in copy, and **Remove** drops a tool you added.
 

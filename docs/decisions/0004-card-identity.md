@@ -52,7 +52,7 @@ A standard reader that reports itself as `Generic MassStorageClass` with a blank
 
 ## Related history and supersession
 
-[Card Settings checkpoint](https://github.com/AlecBytes/romnomicon/tree/card-settings-checkpoint) preserves the earlier workflow. Current identity rules are documented here.
+The [project instructions](../../AGENTS.md#essential-constraints) identify `card-settings-checkpoint` as the historical Card Settings workflow. Use the [portable card metadata specification](../CARD_METADATA_FEATURE.md) for the current format.
 
 ## Implementation and issue evidence
 

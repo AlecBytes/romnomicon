@@ -10,15 +10,19 @@ Restore can overwrite progress and retention can remove stored versions. Both de
 
 ### Restores are reviewed, single-version, conservative and backed up first (issue #32)
 
-A restore writes one version's group to one connected, registered card from a backend plan whose every destination path comes from the card's validated save rule and ROM identity. Moving a save to another card requires the same verified ROM (SHA-1) and the same save format, rule pattern set and core; extension renaming is never evidence, and no converter is built. Save states only go back to the card, location and profile they came from. Anything replaced is first committed to the destination gamer's history (the confirmed destination gamer, not the source), a journal record precedes card writes, and a failed group is rolled back and reported honestly. There is no bulk or automatic restore, and Compare stays additive.
+The backend plans one version's file group for one connected, registered card. On the original card it uses captured paths at the same location and active profile. This is the only route for save states.
 
-[Restore a save](../features/saves.md#restore-a-save), [persistence](../architecture/persistence.md#persistence), [card operations](../architecture/saves.md).
+Cross-card restore is limited to battery saves and RTC files. Require one destination ROM matching the verified system and SHA-1, compatible rules and naming, and the same core for per-core layouts. Custom folders cannot establish cross-card compatibility. Renaming an extension cannot convert a save.
+
+Commit any replaced contents to the confirmed destination gamer's history and journal the restore before writing. On failure, attempt rollback and identify the pre-restore session if recovery is incomplete. There is no bulk or automatic restore, and Compare stays additive.
+
+[Restore a save](../features/saves.md#restore-a-save), [persistence](../architecture/persistence.md#persistence), [save operations](../architecture/saves.md#save-restore).
 
 ### Automatic backups are opt-in, app-running and conservative; retention never deletes the latest, pinned or protected versions (issue #33)
 
 Automatic backups need a confirmed, explicitly assigned, non-shared gamer, the confirmed library and identity, and an unambiguous active profile; they run only while the app is open, once per connection, through the manual backup path, and never restore. Retention limits apply per history line, saving a policy never deletes, automatic cleanup needs a preview of the same limits and runs only after complete backups, and contents are deleted only when no kept version references them, after the removals are recorded.
 
-[Automatic backups](../features/saves.md#automatic-backups), [Save backup settings](../features/saves.md#save-backup-settings), [card operations](../architecture/saves.md).
+[Automatic backups](../features/saves.md#automatic-backups), [Save backup settings](../features/saves.md#save-backup-settings), [save operations](../architecture/saves.md#automatic-backups-and-retention).
 
 ## Implementation and issue evidence
 

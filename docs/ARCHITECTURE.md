@@ -10,7 +10,7 @@ Dependency versions are maintained in [package.json](../package.json), the [core
 
 ## Subsystem boundaries
 
-Angular has **Setup**, **Library**, **SD Cards**, **Compare**, **ROM Lists**, **Art**, **BIOS**, and **Settings** views. SD Cards (`src/sd-cards.ts`) owns card registration, details, identity conflicts, Explorer, eject and the Compare handoff; it shares card types and helpers with Compare through `src/cards-shared.ts`. Setup (`src/library.ts`) owns library location and the reviewed import flow; Library (`src/library-browser.ts`) browses managed records and runs index maintenance; both share types, status labels and the progress component in `src/library-shared.ts`. Folder pickers and window access go through `NativePlatform`; Tauri handles list/settings storage. Rust handles inventory, comparison and additive copies.
+Angular provides **Setup**, **MinUI**, **Library**, **ROM Lists**, **SD Cards**, **Saves**, **Compare**, **Art**, **BIOS**, **Settings** and **Help**. SD Cards (`src/sd-cards.ts`) owns card registration, details, identity conflicts, Explorer, eject and the Compare handoff; it shares card types and helpers with Compare through `src/cards-shared.ts`. Setup (`src/library.ts`) owns library location and the reviewed import flow; Library (`src/library-browser.ts`) browses managed records and runs index maintenance; both share types, status labels and the progress component in `src/library-shared.ts`. Folder pickers and window access go through `NativePlatform`; Tauri handles list/settings storage. Rust handles inventory, comparison and additive copies.
 
 ### Frontend backend boundary
 

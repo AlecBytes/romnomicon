@@ -16,4 +16,4 @@ Preserve sources and descriptor references. Custom display naming and renamed SD
 
 ## Related history and supersession
 
-[Custom naming checkpoint](https://github.com/AlecBytes/romnomicon/tree/custom-naming-checkpoint) preserves the abandoned implementation. The owner constraint remains in [AGENTS.md](../../AGENTS.md#essential-constraints).
+The [project instructions](../../AGENTS.md#essential-constraints) identify `custom-naming-checkpoint` as the historical implementation. Installing existing MinUI map files is a separate [setup decision](0010-minui-setup.md).

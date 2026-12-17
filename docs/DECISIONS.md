@@ -5,7 +5,7 @@ Browse established choices and exclusions. The [ADR guide](decisions/README.md) 
 ## Managed collection and identity
 
 - [0001 Portable managed library](decisions/0001-portable-managed-library.md)
-- [0006 Bundled cartridges and local disc reference data](decisions/0006-reference-data.md)
+- [0006 Bundled cartridge metadata and local disc reference data](decisions/0006-reference-data.md)
 - [0011 Abandoned custom ROM naming](decisions/0011-custom-naming.md)
 
 ## Identification and card operations
@@ -13,7 +13,7 @@ Browse established choices and exclusions. The [ADR guide](decisions/README.md) 
 - [0002 Backend-owned additive Compare](decisions/0002-compare-sessions.md)
 - [0003 Separate previews for destructive operations](decisions/0003-destructive-previews.md)
 - [0004 Card identity, registry and firmware](decisions/0004-card-identity.md)
-- [0006 Bundled cartridges and local disc reference data](decisions/0006-reference-data.md)
+- [0006 Bundled cartridge metadata and local disc reference data](decisions/0006-reference-data.md)
 - [0007 Portable gamer identity and local assignments](decisions/0007-gamer-identity.md)
 - [0008 Save discovery, manifests and history](decisions/0008-save-backups.md)
 - [0009 Conservative restore, automation and retention](decisions/0009-save-restore-retention.md)

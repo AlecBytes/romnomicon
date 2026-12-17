@@ -1,19 +1,21 @@
-# 0006 Bundled cartridges and local disc reference data
+# 0006 Bundled cartridge metadata and local disc reference data
 
 **Status** Accepted. Retrospective record.
 
 ## Context
 
-Offline identification needs reference coverage subject to the distribution choices documented in issue #51.
+The desktop app supports offline identification. The reference data that can ship with a public build determines which systems work without local files.
 
 ## Decision and consequences
 
 ### Offline identification with bundled cartridges and optional local discs (#51)
 
-The prior bundled Redump decision is superseded. Regenerate No-Intro only and index local Redump DATs in memory.
+Bundle only No-Intro cartridge metadata. Rebuild with `tools/reference-builder` from owner-supplied snapshots, recheck provider terms and update the notice for every snapshot. Keep raw archives and extracted DATs out of version control.
+
+Users can supply authorized Redump DATs locally. The app indexes them in memory. Without usable disc data, the importer can still import discs as unidentified entries.
 
 [Reference-data workflow](../REFERENCE_DATA.md), [notice](../../reference/NOTICE.md).
 
 ## Related history and supersession
 
-The earlier bundled Redump decision is superseded. See [issue #51](https://github.com/AlecBytes/romnomicon/issues/51) and the [reference notice](../../reference/NOTICE.md).
+The earlier bundled Redump decision is superseded. See [issue #51](https://github.com/AlecBytes/romnomicon/issues/51) and the [reference builder](../../tools/reference-builder).

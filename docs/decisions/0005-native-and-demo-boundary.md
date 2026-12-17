@@ -1,6 +1,6 @@
 # 0005 Desktop and demo backend boundary
 
-**Status** Accepted. The frontend split is recorded separately as a historical proposal. Retrospective record.
+**Status** Accepted. Retrospective record.
 
 ## Context
 
@@ -28,7 +28,7 @@ Hidden page IDs survive reloads in browser storage. Reset demo clears them. All 
 
 ### Group desktop commands by subsystem
 
-The owner deferred the frontend page split from the 2026-12-08 cleanup pass to a follow-up. `src-tauri/src/main.rs` only wires modules and registers commands.
+The owner deferred the frontend page split from the 2026-12-08 cleanup pass to a follow-up. The [desktop entry point](../../src-tauri/src/main.rs) registers commands, loads settings and mappings, initializes shared state and manages the save monitor.
 
 [Project layout](../DEVELOPMENT.md#project-layout).
 

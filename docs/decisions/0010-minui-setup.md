@@ -16,13 +16,13 @@ A deliberate firmware-specific workflow. The owner's release, collections, image
 
 ### MinUI defaults are built into the app; card import removed (owner request, 2026-12-09)
 
-The original card-derived defaults were superseded by original examples in #50. The owner can override and reset each one on the page, and can download any `map.txt`. Import from a reference card was removed because the folder import and the defaults cover it. Each imported release is kept, and the newest becomes the default.
+The original card-derived defaults were superseded by original examples in #50. The owner can override and reset each one on the page, and can download any `map.txt`. Import from a reference card was removed because the folder import and the defaults cover it. Each imported release is kept, and the most recently imported one becomes the default.
 
 [MinUI card setup](../features/minui.md#minui-card-setup), [architecture](../architecture/minui.md#minui-card-setup).
 
 ### MinPoke removed from the MinUI defaults; Extra tools hidden (owner request, 2026-12-09)
 
-MinPoke will become an mGBA ROM instead of a MinUI tool. The bundled `MinPoke.pak` (still on the owner's H:\ card) and its default keep-list entry were removed, and the Extra tools step is hidden behind `showExtraTools` in `src/minui-page.ts`. The add, replace and remove commands for extra tools stay, so the step can return without backend work.
+The owner planned to move MinPoke to an mGBA ROM. The bundled `MinPoke.pak` and its default keep-list entry were removed from the app, and the Extra tools step is hidden behind `showExtraTools` in `src/minui-page.ts`. The add, replace and remove commands for extra tools stay, so the step can return without backend work.
 
 [MinUI card setup](../features/minui.md#minui-card-setup).
 
@@ -36,7 +36,7 @@ The owner asked to add `09) Sega 32X (MD)` and `10) Sega CD (MD)` and skip Atari
 
 The owner asked only to put their existing `map.txt` files in place during setup (2026-12-09). This does not reintroduce custom naming: ROM files, managed names and the app's display names are unchanged.
 
-[MinUI card setup](../features/minui.md#minui-card-setup), [abandoned custom naming](../DECISIONS.md#historical-checkpoints-and-document-maintenance).
+[MinUI card setup](../features/minui.md#minui-card-setup), [abandoned custom naming](0011-custom-naming.md).
 
 ## Related history and supersession
 

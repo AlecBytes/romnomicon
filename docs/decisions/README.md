@@ -9,7 +9,7 @@ These retrospective records carry forward the project’s established decisions 
 - [0003 Separate previews for destructive operations](0003-destructive-previews.md)
 - [0004 Card identity, registry and firmware](0004-card-identity.md)
 - [0005 Desktop and demo backend boundary](0005-native-and-demo-boundary.md)
-- [0006 Bundled cartridges and local disc reference data](0006-reference-data.md)
+- [0006 Bundled cartridge metadata and local disc reference data](0006-reference-data.md)
 - [0007 Portable gamer identity and local assignments](0007-gamer-identity.md)
 - [0008 Save discovery, manifests and history](0008-save-backups.md)
 - [0009 Conservative restore, automation and retention](0009-save-restore-retention.md)

@@ -61,7 +61,7 @@ The seeded scenario has four cards:
 
 ## Simulated behavior
 
-- **Compare** follows [card operations](architecture/card-operations.md#card-operations).
+- **Compare** follows [comparison sessions and transfers](architecture/compare.md).
   - Matching uses exact filenames per canonical system, regardless of subfolder.
   - A list source has one row per listed title; other sources have one row per name across both sides.
   - Capabilities come from the endpoint kinds, and the managed library is never a write target.
